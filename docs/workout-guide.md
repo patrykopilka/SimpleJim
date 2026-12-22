@@ -7,6 +7,8 @@
 3. Choose **Add blank set** for different values, or **Copy last set** to copy the immediately preceding set for that exercise, if it is complete. The copy is editable independently of the original.
 4. Use **Add New Exercise** for another lift and **Workout notes (optional)** for session notes.
 
+Use **Next** on the keyboard to move from weight to reps and then to the next set in that exercise. The final reps field offers **Done**.
+
 Enter a decimal weight with one point or comma. The app displays `102,5` as `102.5`. Leave out thousands separators and units. Invalid numeric edits, including pasted values such as `95 lb`, leave the previous input unchanged.
 
 For example, enter `95` lb and `8` reps for a squat. Tap **Copy last set**, then change the second row to `6` reps. The first row stays at `95 lb × 8`.

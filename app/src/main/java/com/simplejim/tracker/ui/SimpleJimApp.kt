@@ -386,7 +386,7 @@ private fun QuickAddRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExerciseEditorCard(
+internal fun ExerciseEditorCard(
     index: Int,
     exercise: DraftExercise,
     canRemoveExercise: Boolean,
@@ -445,7 +445,9 @@ private fun ExerciseEditorCard(
             exercise.sets.forEachIndexed { setIndex, set ->
                 key(set.id) {
                     SetEditorRow(
+                        exerciseNumber = index + 1,
                         setNumber = setIndex + 1,
+                        hasNextSet = setIndex < exercise.sets.lastIndex,
                         weight = set.weight,
                         reps = set.reps,
                         onWeightChange = { onWeightChange(set.id, it) },
@@ -473,7 +475,9 @@ private fun ExerciseEditorCard(
 
 @Composable
 private fun SetEditorRow(
+    exerciseNumber: Int,
     setNumber: Int,
+    hasNextSet: Boolean,
     weight: String,
     reps: String,
     onWeightChange: (String) -> Unit,
@@ -491,11 +495,12 @@ private fun SetEditorRow(
                 fontWeight = FontWeight.SemiBold,
             )
         }
+        val setLabel = "Exercise $exerciseNumber, set $setNumber"
         val weightField: @Composable (Modifier) -> Unit = { modifier ->
             OutlinedTextField(
                 value = weight,
                 onValueChange = onWeightChange,
-                modifier = modifier,
+                modifier = modifier.semantics { contentDescription = "$setLabel, weight in pounds" },
                 label = { Text("Weight (lb)") },
                 shape = shape,
                 keyboardOptions = KeyboardOptions(
@@ -509,12 +514,12 @@ private fun SetEditorRow(
             OutlinedTextField(
                 value = reps,
                 onValueChange = onRepsChange,
-                modifier = modifier,
+                modifier = modifier.semantics { contentDescription = "$setLabel, reps" },
                 label = { Text("Reps") },
                 shape = shape,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done,
+                    imeAction = if (hasNextSet) ImeAction.Next else ImeAction.Done,
                 ),
                 singleLine = true,
             )
@@ -541,7 +546,7 @@ private fun SetEditorRow(
 }
 
 @Composable
-private fun HistoryScreen(
+internal fun HistoryScreen(
     modifier: Modifier,
     history: List<WorkoutSession>,
     lastSavedAt: Long?,
