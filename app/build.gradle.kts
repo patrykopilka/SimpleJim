@@ -59,7 +59,7 @@ android {
 // Local upgrade rehearsal only. Release metadata stays on the original baseline.
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
-        variant.outputs.forEach { it.versionCode.set(6) }
+        variant.outputs.forEach { it.versionCode.set(7) }
     }
 }
 
