@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.simplejim.tracker.WorkoutDraftJson
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -19,6 +20,12 @@ class CardioMigrationTest {
     fun upgradeRetainsStrengthRecordsAndPersistsBothTypesOfCardio() = runBlocking<Unit> {
         val name = "room-cardio-migration-" + UUID.randomUUID()
         val path = context.getDatabasePath(name)
+        val original = WorkoutSessionEntity(
+            9, 123, "synthetic", """[{"name":"Squat","sets":[{"weight":95,"reps":8}]}]""",
+        )
+        // Real schema-2 format from 1.2.0, before draft sets had IDs.
+        val payload = """{"version":1,"notes":"","exercises":[{"id":2,"name":"Squat","sets":[{"weight":"102.","reps":""}]}]}"""
+        val draft = WorkoutDraftEntity(revision = 5, payloadJson = payload)
         path.parentFile?.mkdirs()
         try {
             SQLiteDatabase.openOrCreateDatabase(path, null).use { database ->
@@ -30,8 +37,8 @@ class CardioMigrationTest {
                     "CREATE TABLE IF NOT EXISTS workout_draft (id INTEGER NOT NULL PRIMARY KEY, " +
                         "revision INTEGER NOT NULL, payload_json TEXT)",
                 )
-                database.execSQL("INSERT INTO workout_sessions VALUES (9, 123, 'synthetic', '[]')")
-                database.execSQL("INSERT INTO workout_draft VALUES (1, 5, 'synthetic draft')")
+                database.execSQL("INSERT INTO workout_sessions VALUES (9, 123, 'synthetic', ?)", arrayOf(original.exercisesJson))
+                database.execSQL("INSERT INTO workout_draft VALUES (1, 5, ?)", arrayOf(payload))
                 database.version = 2
             }
             val treadmill = CardioEntryEntity(
@@ -41,9 +48,8 @@ class CardioMigrationTest {
             val stairs = CardioEntryEntity("stairs", 102, "STAIRS", 930, floorThousandths = 70500, levelThousandths = 7000)
             open(name).apply {
                 try {
-                    assertEquals(9L, workoutDao().getAllSessions().single().id)
-                    assertEquals(5L, workoutDao().readDraft().revision)
-                    assertEquals("synthetic draft", workoutDao().readDraft().payloadJson)
+                    assertEquals(original, workoutDao().getAllSessions().single())
+                    assertEquals(draft, workoutDao().readDraft())
                     assertTrue(cardioDao().entries().isEmpty())
                     assertTrue(cardioDao().insert(treadmill) != -1L)
                     assertEquals(-1L, cardioDao().insert(treadmill))
@@ -64,8 +70,8 @@ class CardioMigrationTest {
                     assertEquals(listOf(stairs, treadmill), cardioDao().entries())
                     cardioDao().insert(outdoorRun)
                     cardioDao().insert(outdoorWalk)
-                    assertEquals("synthetic draft", workoutDao().readDraft().payloadJson)
-                    assertEquals(9L, workoutDao().getAllSessions().single().id)
+                    assertEquals(draft, workoutDao().readDraft())
+                    assertEquals(original, workoutDao().getAllSessions().single())
                 } finally {
                     close()
                 }
@@ -73,6 +79,12 @@ class CardioMigrationTest {
             open(name).apply {
                 try {
                     assertEquals(listOf(outdoorWalk, outdoorRun, stairs, treadmill), cardioDao().entries())
+                    assertEquals(original, workoutDao().getAllSessions().single())
+                    val restored = workoutDao().readDraft()
+                    assertEquals(draft, restored)
+                    val set = WorkoutDraftJson.decode(requireNotNull(restored.payloadJson)).exercises.single().sets.single()
+                    assertEquals("102.", set.weight)
+                    assertEquals("", set.reps)
                 } finally {
                     close()
                 }

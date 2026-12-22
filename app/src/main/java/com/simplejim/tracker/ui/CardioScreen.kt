@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -189,7 +190,7 @@ private fun CardioHistoryRecord(entry: CardioEntryEntity) {
             )
         }
     }.filterNotNull().joinToString(" · ")
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().testTag("cardio-${entry.id}")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${kind.label()} · ${clock(entry.durationSeconds)}", style = MaterialTheme.typography.titleSmall)
             Text(details)
