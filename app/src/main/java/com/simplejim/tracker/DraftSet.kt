@@ -1,10 +1,12 @@
 package com.simplejim.tracker
 
 import com.simplejim.tracker.data.WorkoutSet
+import java.util.UUID
 
 data class DraftSet(
     val weight: String = "",
     val reps: String = "",
+    val id: String = UUID.randomUUID().toString(),
 )
 
 // Treat a comma from a decimal keyboard as a decimal point. Reject an invalid edit
@@ -27,5 +29,5 @@ internal fun DraftSet.toWorkoutSetOrNull(): WorkoutSet? {
 
 internal fun List<DraftSet>.withCopiedLastSet(): List<DraftSet> {
     val lastSet = lastOrNull() ?: return this
-    return if (lastSet.toWorkoutSetOrNull() == null) this else this + lastSet.copy()
+    return if (lastSet.toWorkoutSetOrNull() == null) this else this + DraftSet(lastSet.weight, lastSet.reps)
 }

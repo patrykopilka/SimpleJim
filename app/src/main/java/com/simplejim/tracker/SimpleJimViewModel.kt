@@ -291,31 +291,15 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun updateSetWeight(exerciseId: Long, setIndex: Int, weight: String) {
+    fun updateSetWeight(exerciseId: Long, setId: String, weight: String) {
         updateExercise(exerciseId) { exercise ->
-            exercise.copy(
-                sets = exercise.sets.mapIndexed { index, draftSet ->
-                    if (index == setIndex) {
-                        draftSet.withWeightInput(weight)
-                    } else {
-                        draftSet
-                    }
-                },
-            )
+            exercise.editSet(setId) { it.withWeightInput(weight) }
         }
     }
 
-    fun updateSetReps(exerciseId: Long, setIndex: Int, reps: String) {
+    fun updateSetReps(exerciseId: Long, setId: String, reps: String) {
         updateExercise(exerciseId) { exercise ->
-            exercise.copy(
-                sets = exercise.sets.mapIndexed { index, draftSet ->
-                    if (index == setIndex) {
-                        draftSet.withRepsInput(reps)
-                    } else {
-                        draftSet
-                    }
-                },
-            )
+            exercise.editSet(setId) { it.withRepsInput(reps) }
         }
     }
 

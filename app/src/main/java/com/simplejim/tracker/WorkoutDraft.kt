@@ -9,6 +9,9 @@ data class DraftExercise(
     val sets: List<DraftSet> = listOf(DraftSet()),
 )
 
+internal fun DraftExercise.editSet(setId: String, update: (DraftSet) -> DraftSet): DraftExercise =
+    copy(sets = sets.map { if (it.id == setId) update(it) else it })
+
 internal fun List<DraftExercise>.withPreset(name: String, nextId: () -> Long): List<DraftExercise> {
     val last = lastOrNull()
     val set = last?.sets?.singleOrNull()
@@ -39,6 +42,7 @@ internal object WorkoutDraftJson {
                     put("sets", JSONArray().apply {
                         exercise.sets.forEach { set ->
                             put(JSONObject().apply {
+                                put("id", set.id)
                                 put("weight", set.weight)
                                 put("reps", set.reps)
                             })
@@ -59,13 +63,18 @@ internal object WorkoutDraftJson {
             val id = row.getLong("id")
             require(id in 1L until Long.MAX_VALUE - 1 && ids.add(id)) { "Invalid exercise ID" }
             val sets = row.getJSONArray("sets")
+            val setIds = mutableSetOf<String>()
             require(sets.length() > 0) { "Missing workout set" }
             DraftExercise(
                 id = id,
                 name = readString(row, "name"),
                 sets = List(sets.length()) { setIndex ->
                     val set = sets.getJSONObject(setIndex)
-                    DraftSet(readString(set, "weight"), readString(set, "reps"))
+                    // Older drafts have no set IDs. Give each original row a stable ID
+                    // without writing on restore. The next edit persists these IDs.
+                    val setId = if (set.has("id")) readString(set, "id") else "legacy:$id:$setIndex"
+                    require(setId.isNotBlank() && setIds.add(setId)) { "Invalid set ID" }
+                    DraftSet(readString(set, "weight"), readString(set, "reps"), setId)
                 },
             )
         }

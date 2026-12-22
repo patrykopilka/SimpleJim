@@ -39,6 +39,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -235,8 +236,8 @@ private fun TrackScreen(
     state: SimpleJimUiState,
     onNotesChange: (String) -> Unit,
     onExerciseNameChange: (Long, String) -> Unit,
-    onSetWeightChange: (Long, Int, String) -> Unit,
-    onSetRepsChange: (Long, Int, String) -> Unit,
+    onSetWeightChange: (Long, String, String) -> Unit,
+    onSetRepsChange: (Long, String, String) -> Unit,
     onAddExercise: () -> Unit,
     onAddPresetExercise: (String) -> Unit,
     onRemoveExercise: (Long) -> Unit,
@@ -326,8 +327,8 @@ private fun TrackScreen(
                     exercise = exercise,
                     canRemoveExercise = state.draftExercises.size > 1,
                     onNameChange = { onExerciseNameChange(exercise.id, it) },
-                    onWeightChange = { setIdx, weight -> onSetWeightChange(exercise.id, setIdx, weight) },
-                    onRepsChange = { setIdx, reps -> onSetRepsChange(exercise.id, setIdx, reps) },
+                    onWeightChange = { setId, weight -> onSetWeightChange(exercise.id, setId, weight) },
+                    onRepsChange = { setId, reps -> onSetRepsChange(exercise.id, setId, reps) },
                     onAddSet = { onAddSet(exercise.id) },
                     onCopyLastSet = { onCopyLastSet(exercise.id) },
                     onRemoveLastSet = { onRemoveLastSet(exercise.id) },
@@ -390,8 +391,8 @@ private fun ExerciseEditorCard(
     exercise: DraftExercise,
     canRemoveExercise: Boolean,
     onNameChange: (String) -> Unit,
-    onWeightChange: (Int, String) -> Unit,
-    onRepsChange: (Int, String) -> Unit,
+    onWeightChange: (String, String) -> Unit,
+    onRepsChange: (String, String) -> Unit,
     onAddSet: () -> Unit,
     onCopyLastSet: () -> Unit,
     onRemoveLastSet: () -> Unit,
@@ -442,13 +443,15 @@ private fun ExerciseEditorCard(
             )
 
             exercise.sets.forEachIndexed { setIndex, set ->
-                SetEditorRow(
-                    setNumber = setIndex + 1,
-                    weight = set.weight,
-                    reps = set.reps,
-                    onWeightChange = { onWeightChange(setIndex, it) },
-                    onRepsChange = { onRepsChange(setIndex, it) },
-                )
+                key(set.id) {
+                    SetEditorRow(
+                        setNumber = setIndex + 1,
+                        weight = set.weight,
+                        reps = set.reps,
+                        onWeightChange = { onWeightChange(set.id, it) },
+                        onRepsChange = { onRepsChange(set.id, it) },
+                    )
+                }
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
