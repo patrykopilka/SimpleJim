@@ -169,20 +169,43 @@ private fun CardioFieldInput(
 
 @Composable
 private fun CardioHistoryRecord(entry: CardioEntryEntity) {
-    val kind = CardioKind.entries.firstOrNull { it.name == entry.kind } ?: return
-    val details = when (kind) {
+    val kind = CardioKind.entries.firstOrNull { it.name == entry.kind }
+    val details = cardioDetails(entry, kind)
+    Card(Modifier.fillMaxWidth().testTag("cardio-${entry.id}")) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val title = kind?.label() ?: "Cardio"
+            Text(
+                if (details == null) title else "$title · ${clock(entry.durationSeconds)}",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(details ?: "Details unavailable. The saved entry is unchanged.")
+            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.recordedAt)))
+        }
+    }
+}
+
+internal fun cardioDetails(entry: CardioEntryEntity, kind: CardioKind?): String? {
+    if (kind == null || entry.durationSeconds <= 0) return null
+    return when (kind) {
         CardioKind.TREADMILL, CardioKind.OUTDOOR_RUN, CardioKind.OUTDOOR_WALK -> {
-            val unit = DistanceUnit.entries.firstOrNull { it.name == entry.distanceUnit } ?: return
-            val distance = DisplayedDistance(entry.distanceThousandths ?: return, unit)
-            val timedDistance = TimedDistanceEntry(entry.durationSeconds, distance)
+            val unit = DistanceUnit.entries.firstOrNull { it.name == entry.distanceUnit } ?: return null
+            val amount = entry.distanceThousandths?.takeIf { it > 0 } ?: return null
+            val distance = DisplayedDistance(amount, unit)
+            val pace = try {
+                TimedDistanceEntry(entry.durationSeconds, distance).averagePaceSecondsPerEnteredUnit()
+            } catch (_: ArithmeticException) {
+                // A corrupt duration can put the derived pace outside Long range.
+                return null
+            }
             listOf(
                 "${decimal(distance.thousandths)} ${unit.shortLabel()}",
-                "${clock(timedDistance.averagePaceSecondsPerEnteredUnit())}/${unit.shortLabel()} average",
+                "${clock(pace)}/${unit.shortLabel()} average",
                 entry.inclineThousandths?.takeIf { kind == CardioKind.TREADMILL }?.let { "${decimal(it)}% incline" },
             )
         }
         CardioKind.STAIRS -> {
-            val stair = StairMachineEntry(entry.durationSeconds, entry.floorThousandths ?: return, entry.levelThousandths)
+            val floors = entry.floorThousandths?.takeIf { it > 0 } ?: return null
+            val stair = StairMachineEntry(entry.durationSeconds, floors, entry.levelThousandths)
             listOf(
                 "${decimal(stair.floorThousandths)} floors",
                 "${stair.averageFloorsPerMinute().toPlainString()} floors/min average",
@@ -190,13 +213,6 @@ private fun CardioHistoryRecord(entry: CardioEntryEntity) {
             )
         }
     }.filterNotNull().joinToString(" · ")
-    Card(Modifier.fillMaxWidth().testTag("cardio-${entry.id}")) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${kind.label()} · ${clock(entry.durationSeconds)}", style = MaterialTheme.typography.titleSmall)
-            Text(details)
-            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.recordedAt)))
-        }
-    }
 }
 
 private fun CardioKind.label() = when (this) {
