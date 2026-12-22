@@ -27,9 +27,11 @@ All paths above are under `app/src/main/java/com/simplejim/tracker/`. The app is
 | Table | What is stored |
 | --- | --- |
 | `workout_sessions` | Completed session ID, performed time in epoch milliseconds, notes, and JSON containing the named exercises and numeric weights/reps. The numeric weight in the current UI is pounds. |
-| `workout_draft` | One lazily created row with ID 1, monotonic revision and nullable versioned JSON. The JSON retains exercise IDs, exact draft text, notes and incomplete sets. A null payload means no saved draft. |
+| `workout_draft` | One lazily created row with ID 1, monotonic revision and nullable versioned JSON. The JSON retains exercise and set IDs, draft input, notes and incomplete sets. Legacy sets get deterministic IDs on read. The next edit persists those IDs. Copies get new IDs. A null payload means no saved draft. |
 
 History and drafts are deliberately separate. The history structure contains completed strength logs, not cardio metrics, bodyweight, custom PR rankings, or charts. Changing any of those should not rewrite older raw observations just to fit a new metric.
+
+If a session contains unreadable exercise data, History keeps its date, notes and any readable sets, and displays a warning. A missing weight is distinct from a logged zero. The app blocks Repeat for an incomplete or empty latest session and never stores the partial display as a replacement.
 
 ## Database migration 1 → 2
 

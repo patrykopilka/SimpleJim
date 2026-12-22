@@ -14,14 +14,14 @@ The [successful strength history job for PR #9](https://github.com/patrykopilka/
 
 ## Android checks
 
-The instrumentation APK contains seven tests.
+The baseline instrumentation APK contains seven tests. The development branch adds an eighth test for keyboard navigation and accessibility labels on identical sets. On an isolated API 34 x86_64 emulator, the baseline passed 7/7 Android tests and the development build passed 8/8. The development JVM suite passed 46/46, including legacy drafts, decimal input, partial rows, unreadable history and backdated records across units.
 
 - Three Room migration and transaction tests cover history retention, draft restore, stale writes, reset, and rollback.
 - One repository test checks that strength reads use committed sets and preserve the draft.
 - Two Compose tests check empty strength history and distinguish observed and estimated loads.
 - One Compose smoke test copies and edits a set, checks for one saved session and a cleared draft, then relaunches the Activity and checks History.
 
-Run `./gradlew :app:connectedDebugAndroidTest` only with a disposable emulator or dedicated test phone as the sole connected target. The smoke test writes synthetic data to the app under test. Record the target, source revision, and test results separately from APK assembly. For process death, follow the [cold-launch check](android-smoke.md#separate-cold-launch-check). The Activity relaunch stays in the same process.
+Run `./gradlew :app:connectedDebugAndroidTest` only with a disposable emulator or dedicated test phone as the sole connected target. The smoke test writes synthetic data to the app under test. Gradle can remove test packages after a connected run. For upgrade rehearsals run the fixture test APK directly with the serial-scoped command below, keeping the installation intact. Record the target, source revision, and test results separately from APK assembly. For process death, follow the [cold-launch check](android-smoke.md#separate-cold-launch-check). The Activity relaunch stays in the same process.
 
 ## Isolated fixture
 
@@ -31,5 +31,12 @@ An earlier tester reported a successful synthetic schema 1 → 2 upgrade on a ph
 2. Disable backup and restore on the disposable target. Save and cold-reopen a synthetic workout on v1. Record its ID and values, the package UID and first install time, and a unique marker in the fixture's `noBackupFilesDir`.
 3. Update to v2 **in place**. Never uninstall or clear storage. Confirm the marker, UID, first install time, and original workout are unchanged.
 4. Cold-reopen an incomplete draft, save it exactly once, and verify the draft clears. Reset a new draft and cold-reopen again. Both saved sessions must remain.
+
+After validating the merged app and test manifests and installing the matching fixture test APK, run the tests on the verified emulator. Run them after comparing the upgrade snapshots because the smoke test adds a workout.
+
+```sh
+adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
+  com.simplejim.tracker.migrationfixture.test/androidx.test.runner.AndroidJUnitRunner
+```
 
 Record source or APK hashes, version codes, device and API level, force-stops, checks performed, and failures. Use synthetic input and keep personal device logs and records out of the report.

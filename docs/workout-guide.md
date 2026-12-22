@@ -13,7 +13,7 @@ Enter a decimal weight with one point or comma. The app displays `102,5` as `102
 
 For example, enter `95` lb and `8` reps for a squat. Tap **Copy last set**, then change the second row to `6` reps. The first row stays at `95 lb × 8`.
 
-**Repeat Last Workout** starts an editable draft from the latest completed workout’s exercises and sets. It replaces the current draft; the app asks first if the draft contains a name, notes, or any set input. Past sessions are unchanged, and previous notes are not copied. It is not a save.
+**Repeat Last Workout** starts an editable draft from the latest completed workout’s exercises and sets. It is available when the latest session has complete, readable exercises. The app asks before replacing your draft if the draft contains a name, notes, or any set input. Past sessions are unchanged, and previous notes are not copied. It is not a save.
 
 ## Finish explicitly
 
