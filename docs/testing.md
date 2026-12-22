@@ -2,11 +2,15 @@
 
 ## Local cardio preview
 
-The combined preview passed 58 JVM tests on the build host and 12 instrumentation tests on a dedicated API 34 x86_64 emulator. Both APKs assembled. Debug lint reported 0 errors and 15 warnings. These results cover the local preview only.
+Debug code 8 passed 62 JVM tests on the build host and 19 instrumentation tests on a dedicated API 34 x86_64 emulator. Both APKs assembled. Debug lint reported 0 errors and 15 warnings. These results cover the local preview only.
 
 - Installations with schema 1 and schema 2 each upgraded directly to schema 3. The legacy saved workout survived. The schema 2 workout and incomplete draft survived byte for byte.
 - A separate schema 2 installation upgraded to the machine build, then to the outdoor build and the final preview. Both machine records survived. The retained strength draft committed once. Clearing a later draft preserved both histories.
 - With backup and restore disabled, the package UID, first install time and private marker matched across each in-place update. Compare all saved rows and draft revisions after cold launches before running the smoke tests. They add synthetic workouts.
+
+The regression tests cover a treadmill retry after a stair save for both a rejected insert and a lost result after commit. They check that a changed measurement receives a new ID and that two intentional saves of the same measurement remain distinct. Other tests edit a legacy draft containing Arabic-Indic reps across database reopens and reject trailing exercise data for Repeat and strength calculations.
+
+**Run the full suite with an empty strength draft on a dedicated test package.** The logging smoke test replaces fields and commits the current draft. The suite adds one synthetic workout and four cardio entries. When checking a restored draft, finish the save and reset checks first or run only the database tests with `-e package com.simplejim.tracker.data`.
 
 Use the dedicated emulator after verifying its serial and the app and test package IDs. The following commands build both APKs and exercise an already installed, matching debug pair.
 
@@ -30,7 +34,7 @@ The [successful strength history job for PR #9](https://github.com/patrykopilka/
 
 ## Android checks
 
-The baseline instrumentation APK contains seven tests. The development branch adds an eighth test for keyboard navigation and accessibility labels on identical sets. On an isolated API 34 x86_64 emulator, the baseline passed 7/7 Android tests and the development build passed 8/8. The development JVM suite passed 46/46, including legacy drafts, decimal input, partial rows, unreadable history and backdated records across units.
+The baseline instrumentation APK contains seven tests. The earlier strength-only development build added an eighth test for keyboard navigation and accessibility labels on identical sets. On an isolated API 34 x86_64 emulator, the baseline passed 7/7 Android tests and the development build passed 8/8. The development JVM suite passed 46/46, including legacy drafts, decimal input, partial rows, unreadable history and backdated records across units.
 
 - Three Room migration and transaction tests cover history retention, draft restore, stale writes, reset, and rollback.
 - One repository test checks that strength reads use committed sets and preserve the draft.
