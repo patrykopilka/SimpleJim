@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.simplejim.tracker.data.CardioDao
 import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutDatabase
 import java.util.UUID
@@ -35,12 +36,18 @@ internal data class CardioState(
     val draft: CardioDraft get() = fieldValues[kind] ?: CardioDraft()
 }
 
-internal class CardioViewModel(application: Application) : AndroidViewModel(application) {
-    private val dao by lazy { WorkoutDatabase.getInstance(application).cardioDao() }
+internal class CardioViewModel(
+    application: Application,
+    daoProvider: () -> CardioDao,
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, { WorkoutDatabase.getInstance(application).cardioDao() })
+
+    private val dao by lazy(daoProvider)
     var state by mutableStateOf(CardioState())
         private set
-    // A retry of unchanged input reuses the same record ID.
-    private var pendingEntry: CardioEntryEntity? = null
+
+    // Each form owns its retry ID until the normalized input changes or the save succeeds.
+    private val pendingEntries = mutableMapOf<CardioKind, CardioEntryEntity>()
     private var historyRequest = 0L
 
     fun select(kind: CardioKind) {
@@ -96,9 +103,9 @@ internal class CardioViewModel(application: Application) : AndroidViewModel(appl
                 }
             }
         }
-        val pending = pendingEntry?.takeIf { it.copy(id = "", recordedAt = 0) == entry }
+        val pending = pendingEntries[kind]?.takeIf { it.copy(id = "", recordedAt = 0) == entry }
             ?: entry.copy(id = UUID.randomUUID().toString(), recordedAt = System.currentTimeMillis())
-        pendingEntry = pending
+        pendingEntries[kind] = pending
         state = state.copy(saving = true, issues = emptyList(), message = null)
         viewModelScope.launch {
             try {
@@ -109,7 +116,7 @@ internal class CardioViewModel(application: Application) : AndroidViewModel(appl
                 state = state.copy(saving = false, message = "Could not save cardio. Your entries are still here.")
                 return@launch
             }
-            pendingEntry = null
+            pendingEntries.remove(kind)
             state = state.copy(fieldValues = state.fieldValues - kind, saving = false, message = "Cardio saved.")
             loadEntries()
         }
