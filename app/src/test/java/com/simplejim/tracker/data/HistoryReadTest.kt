@@ -1,12 +1,35 @@
 package com.simplejim.tracker.data
 
 import com.simplejim.tracker.SimpleJimUiState
+import com.simplejim.tracker.strength.legacyStrengthSets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryReadTest {
+    @Test
+    fun aValidPrefixCannotBeRepeatedOrCountedAsARecord() {
+        val array = """[{"name":"Squat","sets":[{"weight":95,"reps":8}]}]"""
+        for (suffix in listOf(array, " \n[]", "junk", " /* tail */", "\u0000junk")) {
+            val raw = array + suffix
+            val row = WorkoutSessionEntity(2, 300, "Original note", raw).toDomainModel()
+            assertEquals(WorkoutSession(2, 300, "Original note", emptyList(), hasUnreadableDetails = true), row)
+            assertFalse(SimpleJimUiState(history = listOf(row)).canRepeatLastWorkout)
+            assertTrue(legacyStrengthSets(2, 300, raw).isEmpty())
+        }
+    }
+
+    @Test
+    fun jsonWhitespaceAndBracketsInsideNamesAreValid() {
+        val array = """[{"name":"Squat ] [","sets":[{"weight":95,"reps":8}]}]"""
+        val raw = " \n$array\r\n\t "
+        val row = WorkoutSessionEntity(2, 300, "", raw).toDomainModel()
+        assertTrue(SimpleJimUiState(history = listOf(row)).canRepeatLastWorkout)
+        assertEquals("Squat ] [", row.exercises.single().name)
+        assertEquals("Squat ] [", legacyStrengthSets(2, 300, raw).single().exerciseName)
+    }
+
     @Test
     fun unreadableExerciseJsonKeepsSessionMetadataAndDoesNotBlockOtherRows() {
         val unreadable = WorkoutSessionEntity(2, 300, "Original note", "not JSON")

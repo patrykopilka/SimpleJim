@@ -1,7 +1,9 @@
 package com.simplejim.tracker.data
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 
 data class WorkoutSet(
     val weight: Double,
@@ -46,8 +48,18 @@ fun List<WorkoutExercise>.toJsonString(): String {
 
 internal data class DecodedExercises(val exercises: List<WorkoutExercise>, val incomplete: Boolean)
 
+// Both org.json implementations can stop at the first complete array. Only JSON
+// whitespace may follow it. A literal NUL can look like EOF to the JVM tokenizer.
+internal fun readExerciseArray(rawJson: String): JSONArray {
+    if ('\u0000' in rawJson) throw JSONException("Unexpected NUL in exercises")
+    val tokens = JSONTokener(rawJson.trimEnd(' ', '\t', '\r', '\n'))
+    val rows = JSONArray(tokens)
+    if (tokens.more()) throw JSONException("Unexpected content after exercises")
+    return rows
+}
+
 internal fun exercisesFromJson(rawJson: String): DecodedExercises {
-    val rows = JSONArray(rawJson)
+    val rows = readExerciseArray(rawJson)
     var incomplete = false
     val exercises = mutableListOf<WorkoutExercise>()
     for (i in 0 until rows.length()) {

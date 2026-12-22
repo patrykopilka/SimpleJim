@@ -1,7 +1,7 @@
 package com.simplejim.tracker.strength
 
+import com.simplejim.tracker.data.readExerciseArray
 import java.util.Locale
-import org.json.JSONArray
 import org.json.JSONException
 
 internal enum class LoadUnit {
@@ -90,7 +90,7 @@ internal fun legacyStrengthSets(
 ): List<SavedStrengthSet> {
     if (exercisesJson == null || sessionId <= 0 || performedAt <= 0) return emptyList()
     val exercises = try {
-        JSONArray(exercisesJson)
+        readExerciseArray(exercisesJson)
     } catch (_: JSONException) {
         return emptyList()
     }
