@@ -3,6 +3,7 @@ package com.simplejim.tracker.data
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import org.json.JSONException
 
 @Entity(tableName = "workout_sessions")
 data class WorkoutSessionEntity(
@@ -20,7 +21,13 @@ fun WorkoutSessionEntity.toDomainModel(): WorkoutSession {
         id = id,
         performedAt = performedAt,
         notes = notes,
-        exercises = exercisesFromJson(exercisesJson),
+        // One unreadable session must not prevent restoring an unrelated draft.
+        // Keep its date and notes visible. Never persist this display fallback.
+        exercises = try {
+            exercisesFromJson(exercisesJson)
+        } catch (_: JSONException) {
+            emptyList()
+        },
     )
 }
 

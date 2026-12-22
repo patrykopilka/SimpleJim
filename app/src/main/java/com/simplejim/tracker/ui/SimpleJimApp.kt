@@ -316,7 +316,7 @@ private fun TrackScreen(
                 )
             }
 
-            if (state.history.isNotEmpty()) {
+            if (state.canRepeatLastWorkout) {
                 item {
                     TextButton(onClick = onRepeatLastWorkout) { Text("Repeat Last Workout") }
                 }
@@ -619,6 +619,9 @@ private fun HistorySessionCard(session: WorkoutSession) {
                 modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (session.exercises.isEmpty()) {
+                    Text("Exercise details unavailable. The saved workout is unchanged.")
+                }
                 session.exercises.forEach { exercise ->
                     ExerciseSummaryRow(exercise)
                 }

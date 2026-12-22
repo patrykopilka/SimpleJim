@@ -50,7 +50,12 @@ data class SimpleJimUiState(
     val canDiscardUnreadableDraft: Boolean = false,
     val pendingDraftReplacement: DraftReplacementAction? = null,
     val quickPresets: List<String> = DEFAULT_PRESET_EXERCISES,
-)
+) {
+    val canRepeatLastWorkout: Boolean
+        get() = history.firstOrNull()?.exercises?.let { exercises ->
+            exercises.isNotEmpty() && exercises.all { it.sets.isNotEmpty() }
+        } == true
+}
 
 internal data class StrengthHistoryState(
     val isOpen: Boolean = false,
@@ -330,7 +335,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         if (uiState.draftBusy) return false
         return when (action) {
             DraftReplacementAction.Reset -> uiState.draftReady || uiState.canDiscardUnreadableDraft
-            DraftReplacementAction.Repeat -> uiState.draftReady && uiState.history.isNotEmpty()
+            DraftReplacementAction.Repeat -> uiState.draftReady && uiState.canRepeatLastWorkout
         }
     }
 

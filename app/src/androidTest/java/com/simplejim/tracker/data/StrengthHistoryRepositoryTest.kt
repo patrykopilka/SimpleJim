@@ -31,6 +31,11 @@ class StrengthHistoryRepositoryTest {
             val revision = repository.writeDraft(initial.revision, payload)
 
             val originalSessions = dao.getAllSessions()
+            // Startup reads all sessions before restoring the draft, including malformed rows.
+            val history = repository.loadWorkouts()
+            assertEquals(listOf(3L, 2L, 1L), history.map { it.id })
+            assertEquals(emptyList<WorkoutExercise>(), history.first().exercises)
+            assertEquals(draft, WorkoutDraftJson.decode(requireNotNull(repository.readDraft().payloadJson)))
             repeat(2) {
                 val result = repository.loadStrengthHistory()
                 assertEquals(setOf("squat"), result.keys)
