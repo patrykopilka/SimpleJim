@@ -35,7 +35,7 @@ On Windows, use `gradlew.bat`. The app APK is `app/build/outputs/apk/debug/app-d
 
 ## Safe in-place update
 
-The 1.2.0 baseline uses `com.simplejim.tracker`, code 4 and Room schema 2. The local cardio preview uses `com.simplejim.tracker.cardioqa`, debug code 7 and Room schema 3. It registers both the 1 → 2 draft migration and the 2 → 3 cardio migration. Release metadata still specifies code 4. Do not distribute this preview or install it over a personal copy.
+The 1.2.0 baseline uses `com.simplejim.tracker`, code 4 and Room schema 2. The local cardio preview uses `com.simplejim.tracker.cardioqa`, debug code 8 and Room schema 3. It registers both the 1 → 2 draft migration and the 2 → 3 cardio migration. Release metadata still specifies code 4. Do not distribute this preview or install it over a personal copy.
 
 Use a dedicated fixture for the checks below. A future release needs separate approval, a higher version code and verified signing continuity.
 
