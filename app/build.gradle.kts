@@ -18,6 +18,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep the schema 3 preview away from the strength-only installation.
+            applicationIdSuffix = ".cardioqa"
+        }
+
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -48,6 +53,13 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// Local upgrade rehearsal only. Release metadata stays on the original baseline.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.outputs.forEach { it.versionCode.set(6) }
     }
 }
 
