@@ -63,6 +63,7 @@ import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
 import com.simplejim.tracker.toWorkoutSetOrNull
+import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import java.text.SimpleDateFormat
@@ -70,7 +71,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun SimpleJimApp(viewModel: SimpleJimViewModel) {
+internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: CardioViewModel) {
     val state = viewModel.uiState
     val strength = viewModel.strengthHistory
     BackHandler(enabled = state.selectedTab == SimpleJimTab.History && strength.isOpen) {
@@ -161,6 +162,8 @@ fun SimpleJimApp(viewModel: SimpleJimViewModel) {
                         onStrengthHistory = viewModel::openStrengthHistory,
                     )
                 }
+
+                SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel)
             }
             if (state.selectedTab == SimpleJimTab.Track && state.draftReady && !keyboardVisible) {
                 SaveBar(onSaveWorkout = viewModel::saveWorkout, enabled = !state.draftBusy)
