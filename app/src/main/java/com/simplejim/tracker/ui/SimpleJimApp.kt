@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -57,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftReplacementAction
-import androidx.compose.ui.res.stringResource
 import com.simplejim.tracker.R
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
@@ -127,6 +127,7 @@ fun SimpleJimApp(viewModel: SimpleJimViewModel) {
 
             when (state.selectedTab) {
                 SimpleJimTab.Track -> TrackScreen(
+                    keyboardVisible = keyboardVisible,
                     modifier = Modifier.weight(1f),
                     state = state,
                     onNotesChange = viewModel::updateNotes,
@@ -232,6 +233,7 @@ private fun SaveBar(onSaveWorkout: () -> Unit, enabled: Boolean) {
 
 @Composable
 private fun TrackScreen(
+    keyboardVisible: Boolean,
     modifier: Modifier,
     state: SimpleJimUiState,
     onNotesChange: (String) -> Unit,
@@ -249,7 +251,9 @@ private fun TrackScreen(
     onRepeatLastWorkout: () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        state.validationMessage?.let { message ->
+        // Leave the focused field visible on small screens. Restore the warning on dismiss
+        // if the user has not edited the draft. Storage failures remain visible.
+        state.validationMessage?.takeUnless { keyboardVisible }?.let { message ->
             StatusCard(
                 title = "Can't save yet",
                 body = message,
