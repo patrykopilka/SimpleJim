@@ -619,8 +619,8 @@ private fun HistorySessionCard(session: WorkoutSession) {
                 modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (session.exercises.isEmpty()) {
-                    Text("Exercise details unavailable. The saved workout is unchanged.")
+                if (session.hasUnreadableDetails) {
+                    Text("Some exercise details could not be read. The saved workout is unchanged.")
                 }
                 session.exercises.forEach { exercise ->
                     ExerciseSummaryRow(exercise)

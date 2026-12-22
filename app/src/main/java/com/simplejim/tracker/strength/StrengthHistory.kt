@@ -81,8 +81,7 @@ internal fun calculateStrengthHistory(
 
 /**
  * Adapter for the v1/v2 completed strength-session JSON. All legacy weights were entered in lb.
- * Read numeric fields directly rather than using the History decoder's display defaults for
- * missing data. This avoids treating an absent weight as a legitimate unweighted set.
+ * Read numeric fields directly from the original JSON. This avoids treating an absent weight as a legitimate unweighted set.
  */
 internal fun legacyStrengthSets(
     sessionId: Long,

@@ -52,9 +52,7 @@ data class SimpleJimUiState(
     val quickPresets: List<String> = DEFAULT_PRESET_EXERCISES,
 ) {
     val canRepeatLastWorkout: Boolean
-        get() = history.firstOrNull()?.exercises?.let { exercises ->
-            exercises.isNotEmpty() && exercises.all { it.sets.isNotEmpty() }
-        } == true
+        get() = history.firstOrNull()?.let { !it.hasUnreadableDetails && it.exercises.isNotEmpty() } == true
 }
 
 internal data class StrengthHistoryState(

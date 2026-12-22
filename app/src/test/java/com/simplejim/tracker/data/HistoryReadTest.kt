@@ -12,9 +12,32 @@ class HistoryReadTest {
         val unreadable = WorkoutSessionEntity(2, 300, "Original note", "not JSON")
         val valid = WorkoutSessionEntity(1, 200, "", """[{"name":"Squat","sets":[{"weight":95,"reps":8}]}]""")
         val history = listOf(unreadable, valid).map { it.toDomainModel() }
-        assertEquals(WorkoutSession(2, 300, "Original note", emptyList()), history.first())
+        assertEquals(WorkoutSession(2, 300, "Original note", emptyList(), hasUnreadableDetails = true), history.first())
         assertFalse(SimpleJimUiState(history = history).canRepeatLastWorkout)
         assertTrue(SimpleJimUiState(history = history.reversed()).canRepeatLastWorkout)
         assertEquals(WorkoutSet(95.0, 8), history.last().exercises.single().sets.single())
+    }
+
+    @Test
+    fun missingWeightIsNotARepeatableZeroAndOtherValidSetsStayVisible() {
+        val mixed = WorkoutSessionEntity(
+            1, 200, "", """[{"name":"Squat","sets":[{"weight":0,"reps":7},{"reps":7}]}]""",
+        ).toDomainModel()
+        assertTrue(runCatching { mixed.toEntity() }.exceptionOrNull() is IllegalArgumentException)
+        assertFalse(SimpleJimUiState(history = listOf(mixed)).canRepeatLastWorkout)
+        assertEquals(listOf(WorkoutSet(0.0, 7)), mixed.exercises.single().sets)
+
+        val zero = WorkoutSessionEntity(
+            2, 300, "", """[{"name":"Squat","sets":[{"weight":0,"reps":7}]}]""",
+        ).toDomainModel()
+        assertTrue(SimpleJimUiState(history = listOf(zero)).canRepeatLastWorkout)
+    }
+
+    @Test
+    fun emptyLegacySessionRemainsReadableButCannotReplaceTheDraft() {
+        val original = WorkoutSession(1, 200, "Old notes", emptyList())
+        val restored = original.toEntity().toDomainModel()
+        assertEquals(original, restored)
+        assertFalse(SimpleJimUiState(history = listOf(restored)).canRepeatLastWorkout)
     }
 }
