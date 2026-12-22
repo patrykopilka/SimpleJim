@@ -3,11 +3,13 @@ package com.simplejim.tracker
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
@@ -15,9 +17,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,22 +52,43 @@ class CardioLoggingSmokeTest {
             save(scenario, 2) { runBlocking { dao.entries().count { it.id !in before } } }
         }
 
-        val saved = runBlocking { dao.entries().filter { it.id !in before }.associateBy { it.kind } }
-        assertEquals(setOf("TREADMILL", "STAIRS"), saved.keys)
-        assertEquals(-1500L, saved.getValue("TREADMILL").inclineThousandths)
-        assertEquals(70500L, saved.getValue("STAIRS").floorThousandths)
-        assertEquals(7000L, saved.getValue("STAIRS").levelThousandths)
+        val after = runBlocking { dao.entries() }
+        val inserted = after.filter { it.id !in before }
+        assertEquals(2, inserted.size)
+        assertEquals(2, inserted.map { it.id }.distinct().size)
+        assertTrue(inserted.all { it.id.isNotBlank() })
+        assertEquals(before, after.map { it.id }.toSet() - inserted.map { it.id }.toSet())
+        val treadmill = inserted.single { it.kind == "TREADMILL" }
+        val stairs = inserted.single { it.kind == "STAIRS" }
+        assertEquals(
+            CardioEntryEntity(
+                treadmill.id, treadmill.recordedAt, "TREADMILL", 1575L,
+                distanceThousandths = 2500L, distanceUnit = "MILE", inclineThousandths = -1500L,
+            ),
+            treadmill,
+        )
+        assertEquals(
+            CardioEntryEntity(
+                stairs.id, stairs.recordedAt, "STAIRS", 930L,
+                floorThousandths = 70500L, levelThousandths = 7000L,
+            ),
+            stairs,
+        )
 
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithText("Cardio", substring = false).performClick()
-            // Exercise the UI's history load and distinct optional fields.
-            compose.waitUntil(timeoutMillis = 5_000) {
-                runCatching { scrollTo("Stair machine · 15:30") }.isSuccess
-            }
-            compose.onNodeWithText("70.5 floors · 4.5 floors/min average · Level 7").assertIsDisplayed()
-            scrollTo("Treadmill · 26:15")
-            compose.onNodeWithText("2.5 mi · 10:30/mi average · -1.5% incline").assertIsDisplayed()
+            assertHistoryRow(stairs.id, "Stair machine · 15:30", "70.5 floors · 4.5 floors/min average · Level 7")
+            assertHistoryRow(treadmill.id, "Treadmill · 26:15", "2.5 mi · 10:30/mi average · -1.5% incline")
         }
+    }
+
+    private fun assertHistoryRow(id: String, title: String, details: String) {
+        // Earlier runs can have identical text. Scroll by the new Room ID used as the LazyColumn key.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            runCatching { compose.onNode(verticalList).performScrollToKey(id) }.isSuccess
+        }
+        compose.onAllNodes(hasText(title) and hasAnySibling(hasText(details)))[0].assertIsDisplayed()
+        compose.onAllNodes(hasText(details) and hasAnySibling(hasText(title)))[0].assertIsDisplayed()
     }
 
     private fun type(label: String, value: String) {
