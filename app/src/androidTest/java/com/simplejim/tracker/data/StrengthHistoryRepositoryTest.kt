@@ -30,15 +30,20 @@ class StrengthHistoryRepositoryTest {
             val payload = WorkoutDraftJson.encode(draft)
             val revision = repository.writeDraft(initial.revision, payload)
 
-            val result = repository.loadStrengthHistory()
-            assertEquals(setOf("squat"), result.keys)
-            val set = result.getValue("squat").sessions.single().heaviestActual
-            assertEquals(1L, set.sessionId)
-            assertEquals(LoadUnit.Pounds, set.load.unit)
-            assertEquals(95.0, set.load.value, 0.0)
-            assertEquals(revision, repository.readDraft().revision)
-            assertEquals(payload, repository.readDraft().payloadJson)
-            assertEquals(3, dao.getAllSessions().size)
+            val originalSessions = dao.getAllSessions()
+            repeat(2) {
+                val result = repository.loadStrengthHistory()
+                assertEquals(setOf("squat"), result.keys)
+                val set = result.getValue("squat").sessions.single().heaviestActual
+                assertEquals(1L, set.sessionId)
+                assertEquals(LoadUnit.Pounds, set.load.unit)
+                assertEquals(95.0, set.load.value, 0.0)
+                assertEquals(43.09127515, set.load.toKilograms(), 1e-9)
+                // Compare complete rows, including the exact original JSON of invalid sets.
+                assertEquals(originalSessions, dao.getAllSessions())
+                assertEquals(revision, repository.readDraft().revision)
+                assertEquals(payload, repository.readDraft().payloadJson)
+            }
         } finally {
             database.close()
         }

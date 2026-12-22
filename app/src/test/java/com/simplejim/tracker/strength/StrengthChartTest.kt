@@ -25,6 +25,25 @@ class StrengthChartTest {
         assertEquals(0f, result.yFraction(result.maximumKg))
     }
 
+    @Test fun backdatedKilogramSingleBeatsPoundRecordWithoutDisplacingRecentSessions() {
+        val recent = (2..13).map { set(it, 1, 220.0, LoadUnit.Pounds) }
+        val before = calculateStrengthHistory(recent).getValue("squat")
+        assertEquals(recent.first(), before.heaviestSingle)
+
+        // The highest ID arrived last but predates all twelve sessions on the chart.
+        val older = set(14, 1, 100.0, LoadUnit.Kilograms).copy(performedAt = 1L)
+        val history = calculateStrengthHistory(recent + older).getValue("squat")
+        assertEquals(older, history.heaviestActual)
+        assertEquals(older, history.heaviestSingle)
+        assertTrue(sourceSetLabel(history.heaviestActual).startsWith("100 kg,"))
+
+        val result = strengthChart(history)
+        assertEquals(2..13, result.ordinals)
+        assertEquals(recent, result.observed.map { it.sourceSet })
+        assertTrue(sourceSetLabel(result.observed.last().sourceSet).startsWith("220 lb,"))
+        assertEquals(99.7903214, result.maximumKg, 1e-9)
+    }
+
     @Test fun usesRecentWindowWithStableOrdinalsAndSharedZeroScale() {
         val result = chart(*(1..14).map { set(it, 3, 0.0) }.toTypedArray())
         assertEquals(3..14, result.ordinals)
