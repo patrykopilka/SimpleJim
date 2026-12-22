@@ -256,7 +256,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun addPresetExercise(name: String) {
-        editDraft { copy(draftExercises = draftExercises + newDraftExercise(name = name)) }
+        editDraft { copy(draftExercises = draftExercises.withPreset(name, ::nextId)) }
     }
 
     fun removeExercise(exerciseId: Long) {
@@ -296,7 +296,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
             exercise.copy(
                 sets = exercise.sets.mapIndexed { index, draftSet ->
                     if (index == setIndex) {
-                        draftSet.copy(weight = sanitizeDecimal(weight))
+                        draftSet.withWeightInput(weight)
                     } else {
                         draftSet
                     }
@@ -310,7 +310,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
             exercise.copy(
                 sets = exercise.sets.mapIndexed { index, draftSet ->
                     if (index == setIndex) {
-                        draftSet.copy(reps = reps.filter(Char::isDigit))
+                        draftSet.withRepsInput(reps)
                     } else {
                         draftSet
                     }
@@ -440,35 +440,12 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun currentDraft() = WorkoutDraft(uiState.draftNotes, uiState.draftExercises)
 
-    private fun newDraftExercise(name: String = ""): DraftExercise {
-        return DraftExercise(id = nextId(), name = name)
-    }
+    private fun newDraftExercise() = DraftExercise(id = nextId())
 
     private fun nextId(): Long {
         val currentId = idCounter
         idCounter += 1
         return currentId
-    }
-
-    private fun sanitizeDecimal(input: String): String {
-        val filtered = input.filter { it.isDigit() || it == '.' }
-        if (filtered.count { it == '.' } <= 1) {
-            return filtered
-        }
-
-        var dotSeen = false
-        return buildString {
-            filtered.forEach { character ->
-                if (character == '.') {
-                    if (!dotSeen) {
-                        dotSeen = true
-                        append(character)
-                    }
-                } else {
-                    append(character)
-                }
-            }
-        }
     }
 
     companion object {

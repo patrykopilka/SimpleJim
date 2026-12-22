@@ -7,6 +7,17 @@ data class DraftSet(
     val reps: String = "",
 )
 
+// Treat a comma from a decimal keyboard as a decimal point. Reject an invalid edit
+// as a whole instead of merging digits around a sign, unit or extra separator.
+internal fun DraftSet.withWeightInput(input: String): DraftSet {
+    val value = input.replace(',', '.')
+    if (value.count { it == '.' } > 1 || value.any { it != '.' && it !in '0'..'9' }) return this
+    return copy(weight = value)
+}
+
+internal fun DraftSet.withRepsInput(input: String): DraftSet =
+    if (input.all { it in '0'..'9' }) copy(reps = input) else this
+
 internal fun DraftSet.toWorkoutSetOrNull(): WorkoutSet? {
     val parsedWeight = weight.toDoubleOrNull() ?: return null
     val parsedReps = reps.toIntOrNull() ?: return null

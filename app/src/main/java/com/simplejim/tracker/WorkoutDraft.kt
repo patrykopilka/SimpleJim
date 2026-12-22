@@ -9,6 +9,16 @@ data class DraftExercise(
     val sets: List<DraftSet> = listOf(DraftSet()),
 )
 
+internal fun List<DraftExercise>.withPreset(name: String, nextId: () -> Long): List<DraftExercise> {
+    val last = lastOrNull()
+    val set = last?.sets?.singleOrNull()
+    return if (last != null && last.name.isEmpty() && set != null && set.weight.isEmpty() && set.reps.isEmpty()) {
+        dropLast(1) + last.copy(name = name)
+    } else {
+        this + DraftExercise(id = nextId(), name = name)
+    }
+}
+
 internal data class WorkoutDraft(val notes: String, val exercises: List<DraftExercise>) {
     fun hasMeaningfulInput(): Boolean = notes.isNotBlank() || exercises.any { exercise ->
         exercise.name.isNotBlank() || exercise.sets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }
