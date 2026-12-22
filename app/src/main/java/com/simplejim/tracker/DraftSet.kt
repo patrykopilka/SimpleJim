@@ -18,7 +18,7 @@ internal fun DraftSet.withWeightInput(input: String): DraftSet {
 }
 
 internal fun DraftSet.withRepsInput(input: String): DraftSet =
-    if (input.all { it in '0'..'9' }) copy(reps = input) else this
+    if (input.all(Char::isDigit)) copy(reps = input) else this
 
 internal fun DraftSet.toWorkoutSetOrNull(): WorkoutSet? {
     val parsedWeight = weight.toDoubleOrNull() ?: return null

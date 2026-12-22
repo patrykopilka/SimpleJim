@@ -42,6 +42,38 @@ class DraftEntryTest {
     }
 
     @Test
+    fun legacyArabicIndicRepsRemainEditableAndSurviveDraftRoundTrip() {
+        val legacy = """
+            {"version":1,"notes":"","exercises":[{"id":1,"name":"Squat","sets":[{"weight":"95","reps":"١٢"}]}]}
+        """.trimIndent()
+        val draft = WorkoutDraftJson.decode(legacy)
+        val exercise = draft.exercises.single()
+        val row = exercise.sets.single()
+        assertEquals("١٢", row.reps)
+        val shortened = exercise.editSet(row.id) { it.withRepsInput("١") }
+        assertEquals("١", shortened.sets.single().reps)
+        val updated = shortened.editSet(row.id) { it.withRepsInput("١٥") }
+        val edited = draft.copy(exercises = listOf(updated))
+        val reopened = WorkoutDraftJson.decode(WorkoutDraftJson.encode(edited))
+        assertEquals(row.copy(reps = "١٥"), reopened.exercises.single().sets.single())
+        assertEquals(WorkoutSet(95.0, 15), reopened.exercises.single().sets.single().toWorkoutSetOrNull())
+    }
+
+    @Test
+    fun repsPreserveDecimalDigitsButRejectMalformedEditsAsAWhole() {
+        val row = DraftSet("95", "١٢")
+        for (input in listOf("०८", "０８", "٠٨", "08")) {
+            val edited = row.withRepsInput(input)
+            assertEquals(input, edited.reps)
+            assertEquals(WorkoutSet(95.0, 8), edited.toWorkoutSetOrNull())
+        }
+        for (invalid in listOf("١٫٥", "٢x٨", "-٥", "١ ٢", "٣²")) {
+            assertEquals(row, row.withRepsInput(invalid))
+        }
+        assertEquals("", row.withRepsInput("").reps)
+    }
+
+    @Test
     fun malformedPastesAreNotReinterpretedAsOtherNumbers() {
         val original = DraftSet("95", "8")
         for (input in listOf("-5", "2x10", "1.2.3", "1,100.5", "60 kg")) {
