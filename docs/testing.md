@@ -1,5 +1,21 @@
 # Test coverage and evidence
 
+## Local cardio preview
+
+The combined preview passed 58 JVM tests on the build host and 12 instrumentation tests on a dedicated API 34 x86_64 emulator. Both APKs assembled. Debug lint reported 0 errors and 15 warnings. These results cover the local preview only.
+
+- Installations with schema 1 and schema 2 each upgraded directly to schema 3. The legacy saved workout survived. The schema 2 workout and incomplete draft survived byte for byte.
+- A separate schema 2 installation upgraded to the machine build, then to the outdoor build and the final preview. Both machine records survived. The retained strength draft committed once. Clearing a later draft preserved both histories.
+- With backup and restore disabled, the package UID, first install time and private marker matched across each in-place update. Compare all saved rows and draft revisions after cold launches before running the smoke tests. They add synthetic workouts.
+
+Use the dedicated emulator after verifying its serial and the app and test package IDs. The following commands build both APKs and exercise an already installed, matching debug pair.
+
+```sh
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
+adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
+  com.simplejim.tracker.cardioqa.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## SimpleJim 1.2.0 baseline
 
 At [`2aba66d`](https://github.com/patrykopilka/SimpleJim/commit/2aba66d24fd738041dc76661a9c53d9df8020132), the local command `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed all 31 JVM tests and built the debug app APK. The JVM suite covers set validation and draft handling (10), strength calculations (9), labels (4), charts (5), and stale strength reads (3).
