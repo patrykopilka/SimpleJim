@@ -9,7 +9,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.data.DraftRevisionConflict
-import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutRepository
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
@@ -370,22 +369,13 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun saveWorkout() {
         if (!uiState.draftReady || uiState.draftBusy || uiState.pendingDraftReplacement != null) return
-        val cleanedExercises = uiState.draftExercises.mapNotNull { draftExercise ->
-            val name = draftExercise.name.trim()
-            val sets = draftExercise.sets.mapNotNull(DraftSet::toWorkoutSetOrNull)
-
-            if (name.isNotEmpty() && sets.isNotEmpty()) {
-                WorkoutExercise(name = name, sets = sets)
-            } else {
-                null
+        val validation = currentDraft().validateForSave()
+        val cleanedExercises = when (validation) {
+            is DraftValidation.Ready -> validation.exercises
+            is DraftValidation.Invalid -> {
+                uiState = uiState.copy(validationMessage = validation.message)
+                return
             }
-        }
-
-        if (cleanedExercises.isEmpty()) {
-            uiState = uiState.copy(
-                validationMessage = "Add at least one named exercise with valid weight and reps before saving.",
-            )
-            return
         }
 
         val timestamp = System.currentTimeMillis()

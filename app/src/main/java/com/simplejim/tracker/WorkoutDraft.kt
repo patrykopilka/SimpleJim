@@ -1,5 +1,7 @@
 package com.simplejim.tracker
 
+import com.simplejim.tracker.data.WorkoutExercise
+import com.simplejim.tracker.data.WorkoutSet
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -25,6 +27,38 @@ internal fun List<DraftExercise>.withPreset(name: String, nextId: () -> Long): L
 internal data class WorkoutDraft(val notes: String, val exercises: List<DraftExercise>) {
     fun hasMeaningfulInput(): Boolean = notes.isNotBlank() || exercises.any { exercise ->
         exercise.name.isNotBlank() || exercise.sets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }
+    }
+}
+
+internal sealed interface DraftValidation {
+    data class Ready(val exercises: List<WorkoutExercise>) : DraftValidation
+    data class Invalid(val message: String) : DraftValidation
+}
+
+internal fun WorkoutDraft.validateForSave(): DraftValidation {
+    // Committing clears the entire draft. Only completely blank placeholders may be skipped.
+    val completed = mutableListOf<WorkoutExercise>()
+    for ((index, exercise) in exercises.withIndex()) {
+        val name = exercise.name.trim()
+        val number = index + 1
+        val sets = mutableListOf<WorkoutSet>()
+        for ((setIndex, row) in exercise.sets.withIndex()) {
+            if (row.weight.isBlank() && row.reps.isBlank()) continue
+            if (name.isEmpty()) return DraftValidation.Invalid("Name exercise $number before saving.")
+            val set = row.toWorkoutSetOrNull() ?: return DraftValidation.Invalid(
+                "Exercise $number, set ${setIndex + 1} needs a weight of 0 or more and at least 1 rep. " +
+                    "Complete it or clear both fields.",
+            )
+            sets.add(set)
+        }
+        if (name.isEmpty()) continue
+        if (sets.isEmpty()) return DraftValidation.Invalid("Add a set to exercise $number or clear its name.")
+        completed.add(WorkoutExercise(name, sets))
+    }
+    return if (completed.isEmpty()) {
+        DraftValidation.Invalid("Add at least one named exercise with valid weight and reps before saving.")
+    } else {
+        DraftValidation.Ready(completed)
     }
 }
 
