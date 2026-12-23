@@ -3,6 +3,8 @@ package com.simplejim.tracker.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +49,9 @@ import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.ExerciseTemplate
 import com.simplejim.tracker.standards.StrengthComparisonDialog
 import com.simplejim.tracker.standards.StrengthDashboard
+import com.simplejim.tracker.standards.browseTemplates
+import com.simplejim.tracker.standards.catalogKey
+import com.simplejim.tracker.standards.newExerciseName
 
 @Composable
 internal fun BrowseExercisesButton(
@@ -54,8 +59,9 @@ internal fun BrowseExercisesButton(
     enabled: Boolean,
     onAddPresetExercise: (String) -> Unit,
     dashboard: StrengthDashboard?,
+    loggedNames: List<String> = emptyList(),
 ) {
-    if (catalog.templates.isEmpty()) return
+    if (catalog.templates.isEmpty() && loggedNames.isEmpty()) return
     var browsing by rememberSaveable { mutableStateOf(false) }
     TextButton(
         enabled = enabled,
@@ -67,7 +73,7 @@ internal fun BrowseExercisesButton(
     if (browsing) {
         var comparison by rememberSaveable { mutableStateOf<String?>(null) }
         ExercisePicker(
-            templates = catalog.templates,
+            templates = remember(catalog, loggedNames) { browseTemplates(catalog, loggedNames) },
             canAdd = enabled,
             onAdd = onAddPresetExercise,
             onCompare = { comparison = it },
@@ -93,6 +99,7 @@ internal fun BrowseExercisesButton(
 
 private val wordBreak = Regex("[^\\p{L}\\p{N}]+")
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExercisePicker(
     templates: List<ExerciseTemplate>,
@@ -107,11 +114,19 @@ internal fun ExercisePicker(
     }
     var filterSelected by rememberSaveable(canFilter) { mutableStateOf(false) }
     val withStandards = canFilter && filterSelected
-    val matches = remember(templates, query, withStandards) {
-        val words = query.split(wordBreak).filter { it.isNotEmpty() }
+    val hasHidden = remember(templates) { templates.any { !it.visibleByDefault } }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    val words = remember(query) { query.split(wordBreak).filter { it.isNotEmpty() } }
+    val includeHidden = showAll || words.isNotEmpty()
+    val matches = remember(templates, words, withStandards, includeHidden) {
         templates.filter { exercise ->
-            (!withStandards || exercise.hasStandards) && words.all { word ->
-                exercise.name.contains(word, ignoreCase = true) || exercise.category.contains(word, ignoreCase = true)
+            if (!includeHidden && !exercise.visibleByDefault) return@filter false
+            if (withStandards && !exercise.hasStandards) return@filter false
+            if (words.isEmpty()) return@filter true
+            val target = newExerciseName(exercise.name)
+            words.all { word ->
+                exercise.name.contains(word, ignoreCase = true) || target.contains(word, ignoreCase = true) ||
+                    exercise.category.contains(word, ignoreCase = true)
             }
         }
     }
@@ -130,11 +145,19 @@ internal fun ExercisePicker(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "Add exercise",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Add exercise",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Text(
+                            text = "${matches.size} of ${templates.size} exercises",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
                     TextButton(onClick = onDismiss) { Text("Close") }
                 }
                 OutlinedTextField(
@@ -150,18 +173,18 @@ internal fun ExercisePicker(
                         { TextButton(onClick = { query = "" }) { Text("Clear") } }
                     },
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "${matches.size} of ${templates.size} exercises",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).padding(vertical = 10.dp)
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                    )
+                    if (hasHidden) {
+                        FilterChip(
+                            selected = includeHidden,
+                            enabled = words.isEmpty(),
+                            onClick = { showAll = !showAll },
+                            label = { Text("Show all") },
+                        )
+                    }
                     if (canFilter) {
                         FilterChip(
                             selected = withStandards,
@@ -171,12 +194,13 @@ internal fun ExercisePicker(
                     }
                 }
                 HorizontalDivider()
-                LazyColumn(state = key(query, withStandards) { rememberLazyListState() }) {
+                LazyColumn(state = key(query, withStandards, includeHidden) { rememberLazyListState() }) {
                     if (matches.isEmpty()) {
                         item {
                             Text(
                                 if (templates.isEmpty()) "No exercises available. Enter a name directly in Track."
-                                else if (withStandards) "No matches with standards. Turn off the filter to see all exercises."
+                                else if (withStandards) "No matches with standards. Try turning off the filter."
+                                else if (!includeHidden && hasHidden) "Search for an exercise or choose Show all."
                                 else "No matches. Try fewer words or enter your own exercise name in Track.",
                                 modifier = Modifier.padding(16.dp),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -188,7 +212,7 @@ internal fun ExercisePicker(
                             exercise = exercise,
                             canAdd = canAdd,
                             onAdd = {
-                                onAdd(exercise.name)
+                                onAdd(newExerciseName(exercise.name))
                                 onDismiss()
                             },
                             onCompare = {
@@ -213,7 +237,16 @@ private fun ExerciseChoice(exercise: ExerciseTemplate, canAdd: Boolean, onAdd: (
                 .heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(exercise.name, style = MaterialTheme.typography.titleSmall)
+            val target = newExerciseName(exercise.name)
+            val rename = catalogKey(exercise.name) == "shoulder press"
+            Text(if (rename) target else exercise.name, style = MaterialTheme.typography.titleSmall)
+            if (target != exercise.name) {
+                Text(
+                    if (rename) "Listed as ${exercise.name}" else "Logs as $target",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (exercise.category.isNotBlank()) {
                 Text(
                     exercise.category,

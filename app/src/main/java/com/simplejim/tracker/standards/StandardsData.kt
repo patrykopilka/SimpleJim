@@ -19,6 +19,7 @@ internal data class ExerciseTemplate(
     val hasStandards: Boolean = false,
     val load: LoadConvention = LoadConvention.NONE,
     val muscle: Muscle = Muscle.OTHER,
+    val visibleByDefault: Boolean = true,
 )
 
 internal data class StandardRow(
@@ -54,6 +55,7 @@ internal data class ExerciseCatalog(
     val templates: List<ExerciseTemplate> = emptyList(),
     val standards: Map<String, List<StandardRow>> = emptyMap(),
     val loading: Boolean = false,
+    val browseNames: Set<String>? = null,
 ) {
     val byKey = templates.associateBy { catalogKey(it.name) }
 }
@@ -129,11 +131,24 @@ internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): E
     return ExerciseCatalog(templates, rows)
 }
 
+// A missing or inconsistent Browse list must never prevent the comparison tables from loading.
+internal fun ExerciseCatalog.withBrowseList(names: List<String>): ExerciseCatalog {
+    val available = templates.mapTo(mutableSetOf()) { it.name }
+    val requested = names.toSet()
+    if (requested.isEmpty() || requested.size != names.size || !available.containsAll(requested)) return this
+    return copy(browseNames = requested)
+}
+
 private fun AssetManager.readCatalog(): ExerciseCatalog = try {
-    open("private-standards/templates.tsv").bufferedReader().useLines { names ->
+    val catalog = open("private-standards/templates.tsv").bufferedReader().useLines { names ->
         open("private-standards/standards.tsv").bufferedReader().useLines { rows ->
             parseCatalog(names, rows)
         }
+    }
+    try {
+        open("private-standards/browse.txt").bufferedReader().use { catalog.withBrowseList(it.readLines()) }
+    } catch (_: IOException) {
+        catalog
     }
 } catch (_: IOException) {
     // Local reference files are optional. Normal workout entry always remains available.
