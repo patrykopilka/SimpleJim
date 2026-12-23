@@ -45,6 +45,12 @@ internal data class ScoresOnDate(
     val ratings: GroupScores,
 )
 
+/** Independent per-lift records through the same local date. Neither carries stale sets. */
+internal data class StrengthBests(val allTime: ScoresOnDate, val recent: ScoresOnDate)
+
+// Keep the existing Home projection until the dashboard switches to the two scores.
+private enum class Window { CURRENT_HOME, ALL_TIME, LAST_90_DAYS }
+
 internal data class FirstRating(
     val day: LocalDate,
     val rating: GroupScore,
@@ -77,11 +83,18 @@ internal class FoundationalHistory(
             .map { TestedMax(it.day, it.maxKg, it.reps) }
     }
 
-    /** Re-evaluate freshness, direct-lift precedence and calibration at the requested cutoff. */
-    fun asOf(day: LocalDate = today): ScoresOnDate {
+    fun asOf(day: LocalDate = today): ScoresOnDate = snapshot(day, Window.CURRENT_HOME)
+
+    /** Select direct lifts and eligible stand-ins independently in each window. */
+    fun bestAsOf(day: LocalDate = today) = StrengthBests(
+        allTime = snapshot(day, Window.ALL_TIME),
+        recent = snapshot(day, Window.LAST_90_DAYS),
+    )
+
+    private fun snapshot(day: LocalDate, window: Window): ScoresOnDate {
         require(day <= today)
         val lifts = Lift.entries.mapNotNull { lift ->
-            bestScore(lift, day)?.let { lift to it }
+            bestScore(lift, day, window)?.let { lift to it }
         }.toMap()
         val ratings = groupScores(
             lifts.mapValues { it.value.score },
@@ -90,10 +103,14 @@ internal class FoundationalHistory(
         return ScoresOnDate(day, lifts, ratings)
     }
 
+    fun firstRatings() = firstRatings(Window.CURRENT_HOME)
+
+    fun firstBestRatings() = firstRatings(Window.ALL_TIME)
+
     /** The All comparison starts on each group's first scored day. Never combine
      * these different dates into a synthetic overall score. A calibration-only
      * variation cannot be first because it already needs a tested direct lift. */
-    fun firstRatings(): Map<StrengthGroup, FirstRating> {
+    private fun firstRatings(window: Window): Map<StrengthGroup, FirstRating> {
         val days = performances.mapValues { (_, sets) -> sets.minOf { it.day } }
         val snapshots = mutableMapOf<LocalDate, ScoresOnDate>()
         return StrengthGroup.entries.mapNotNull { group ->
@@ -103,28 +120,32 @@ internal class FoundationalHistory(
                     is Variation -> !movement.requiresCalibration && movement.target in group.lifts
                 }
             }.values.minOrNull() ?: return@mapNotNull null
-            val snapshot = snapshots.getOrPut(day) { asOf(day) }
+            val snapshot = snapshots.getOrPut(day) { snapshot(day, window) }
             val score = snapshot.ratings.groups[group] ?: return@mapNotNull null
             group to FirstRating(day, score, group.lifts.mapNotNull(snapshot.lifts::get))
         }.toMap()
     }
 
-    private fun bestScore(lift: Lift, day: LocalDate): LiftScore? {
+    private fun bestScore(lift: Lift, day: LocalDate, window: Window): LiftScore? {
         val expected = expectedMaxKg(lift, athlete) ?: return null
         val recent = day.minusDays(RECENT_DAYS)
-        val earliest = day.minusDays(RETAIN_DAYS)
+        val earliest = when (window) {
+            Window.CURRENT_HOME -> day.minusDays(RETAIN_DAYS)
+            Window.ALL_TIME -> LocalDate.MIN
+            Window.LAST_90_DAYS -> recent
+        }
 
         fun candidates(movement: Movement, conversion: Conversion? = null) =
             performances[movement].orEmpty().asSequence()
                 .filter { it.day in earliest..day }
                 .mapNotNull { source ->
                     val max = source.maxKg / (conversion?.ratio ?: 1.0)
-                    LiftScore(lift, source, expected, max, conversion, source.day < recent, source.day < today)
+                    val stale = window == Window.CURRENT_HOME && source.day < recent
+                    LiftScore(lift, source, expected, max, conversion, stale, source.day < today)
                         .takeIf { it.score.isFinite() && it.score > 0.0 }
                 }
 
-        // A stale direct performance still beats a recent converted one.
-        candidates(lift).bestSet()?.let { return it }
+        candidates(lift).winner(window)?.let { return it }
         return Variation.entries.asSequence()
             .filter { it.target == lift && it in performances }
             .flatMap { variation ->
@@ -132,7 +153,7 @@ internal class FoundationalHistory(
                 val personal = calibrate(tests[lift].orEmpty(), tests[variation].orEmpty(), listed, day)
                 if (personal == null && variation.requiresCalibration) return@flatMap emptySequence()
                 candidates(variation, Conversion(personal?.ratio ?: listed, personal?.pairs ?: 0))
-            }.bestSet()
+            }.winner(window)
     }
 }
 
@@ -149,6 +170,15 @@ private val preference = byFreshness
     .thenBy { it.source.key.sessionId }
     .thenBy { it.source.key.exerciseIndex }
     .thenBy { it.source.key.setIndex }
+
+private fun Sequence<LiftScore>.winner(window: Window): LiftScore? {
+    if (window == Window.CURRENT_HOME) return bestSet()
+    // Apply the 5% preference once per workout, after converting to the target lift.
+    // Separate sessions on the same day still compete on their winning max alone.
+    return groupBy { it.source.key.sessionId }.values.asSequence()
+        .mapNotNull { it.asSequence().bestSet() }
+        .maxWithOrNull(preference)
+}
 
 private fun Sequence<LiftScore>.bestSet(): LiftScore? {
     var best: LiftScore? = null
