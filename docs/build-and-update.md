@@ -37,7 +37,7 @@ On Windows, use `gradlew.bat`. The app APK is `app/build/outputs/apk/debug/app-d
 
 The 1.2.0 baseline uses `com.simplejim.tracker`, code 4 and Room schema 2. The current **SimpleJim Standards Dev** build uses `com.simplejim.tracker.standardsqa`, debug code 8 and Room schema 3. It registers both the 1 → 2 draft migration and the 2 → 3 cardio migration. The earlier `com.simplejim.tracker.cardioqa` preview remains a separate installation with its own data. Release metadata still specifies code 4. Do not distribute this preview or install it over a personal copy.
 
-No external tables are needed to build or test the app. The optional debug catalog uses `templates.tsv` and `standards.tsv` in the ignored `app/src/debug/assets/private-standards/` directory. Keep these files and any APK containing them private. Home works without these assets. A missing or invalid catalog hides Browse and its table comparisons. The standard Quick add presets still work.
+No external tables are needed to build or test the app. The optional debug catalog uses `templates.tsv` and `standards.tsv` in the ignored `app/src/debug/assets/private-standards/` directory. The optional `browse.txt` in that folder lists one exact template name per line for the default picker. A missing, empty, duplicate or unknown-name list falls back to the full catalog. The app still uses every table for Compare. Keep all three files and any APK containing them private. Without catalog assets, Home, Quick add and browsing previously logged exercises still work.
 
 Use a dedicated fixture for the checks below. A future release needs separate approval, a higher version code and verified signing continuity.
 

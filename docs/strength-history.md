@@ -11,7 +11,7 @@ Expand a group to see its lifts, source sets and benchmarks. Use the **Log** but
 | Group | Scoring lifts |
 | --- | --- |
 | Chest | Bench press paused on the chest |
-| Back | Overhand pull-up and strict barbell row starting from the floor |
+| Back | Overhand pull-up and Pendlay Row starting from the floor |
 | Shoulders | Standing barbell overhead press without leg drive |
 | Arms | Strict barbell curl against a wall and close-grip bench press |
 | Quads | Back squat with hip crease below the top of the knee |
@@ -36,9 +36,11 @@ Back and Arms each use the geometric mean of their two lift scores. Overall stre
 
 Enter the total barbell load, the weight of **one** dumbbell or the added load for pull-ups, chin-ups and dips. Home counts both dumbbells and adds current bodyweight to the last three movements. A single uses the total load directly. For 2–10 reps Home averages Epley and Brzycki, `(load × (1 + reps / 30) + load × 36 / (37 − reps)) / 2`. Sets above 10 reps stay in History. Calculations use kilograms and round only for display.
 
-Use **Review sets** to confirm technique for generic names such as Bench Press. **No** excludes that set from scoring while preserving its record. **Reset** clears the review. Mark **Tested to failure** only for a confirmed test. Without that confirmation the score is a lower bound. Sets of 6–10 reps have low confidence.
+Home matches the saved exercise name independently of the catalog muscle. Bench Press sets already saved when you first open this update count as paused unless excluded in **Review sets**. New Bench Press sets remain in History and Compare. Choose Paused Bench Press for new Chest scores. Shoulder Press, Overhead Press and old Military Press sets count for Shoulders. Bent Over Row and Barbell Row never qualify as Pendlay Row.
 
-An eligible direct lift always takes priority. Dumbbell bench, trap bar deadlifts with known handle height and chin-ups can stand in immediately. Incline bench, Smith bench, dips, front squats and standing or seated dumbbell presses require calibration. Home divides the variation max by the conversion ratio.
+Use **Review sets** to confirm technique and effort. **No** excludes that set from scoring while preserving its record. **Reset** clears the review. Mark **Tested to failure** only for a confirmed test. Without that confirmation the score is a lower bound. Sets of 6–10 reps have low confidence.
+
+An eligible direct lift always takes priority. Dumbbell bench, trap or hex bar deadlifts with known handle height and chin-ups can stand in immediately. Low handles use 1.08 and high handles use 1.15. Unknown handle heights never convert. Incline bench, Smith bench, dips, front squats and standing or seated dumbbell presses require calibration. Dumbbell Shoulder Press means standing. Choose Seated Dumbbell Shoulder Press for the seated variation. Home divides the variation max by the conversion ratio.
 
 For calibration, confirm technique and effort for both lifts tested within 28 days of each other. Each daily test selection prefers 1–5 reps. One accepted pair unlocks the listed ratio. Two or more use the median of your variation-to-direct ratios. Deviations above 25% need three consistent pairs on the same side. Each pair expires after 180 days from the later test.
 
