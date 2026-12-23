@@ -3,12 +3,19 @@ package com.simplejim.tracker.standards
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.scoring.Confirmation
+import com.simplejim.tracker.scoring.Lift
+import com.simplejim.tracker.scoring.SetKey
+import com.simplejim.tracker.scoring.StrengthGroup
+import com.simplejim.tracker.scoring.foundationalTimeline
+import com.simplejim.tracker.scoring.nextRefreshAt
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +39,68 @@ class StrengthTimelineTest {
         strengthTimeline(history, catalog, "M", null, at, zone)
 
     private fun StrengthDashboard.chest() = estimates.getValue(Muscle.CHEST).score
+
+    @Test
+    fun homeComputesFreshnessAtEveryCutoffAndKeepsEachGroupsFirstDay() {
+        val log = listOf(
+            session(3, "2026-06-22T11:00:00Z", 140.0, "Paused Bench Press"),
+            session(2, "2025-12-22T11:00:00Z", 65.0, "Strict Curl"),
+            session(1, "2021-12-22T11:00:00Z", 100.0, "Paused Bench Press"),
+        )
+        val lifter = LifterProfile("F", 35, BigDecimal("65"), "kg")
+        val home = foundationalTimeline(log, lifter, emptyMap(), now, newYork)
+        assertEquals(StrengthRange.entries - StrengthRange.ALL_TIME, home.past.keys.toList())
+        assertTrue(home.current.lifts.isEmpty())
+        assertTrue(home.past.getValue(StrengthRange.ONE_MONTH).lifts.getValue(Lift.BENCH).stale)
+        assertTrue(home.past.getValue(StrengthRange.THREE_MONTHS).lifts.getValue(Lift.BENCH).stale)
+        assertFalse(home.past.getValue(StrengthRange.SIX_MONTHS).lifts.getValue(Lift.BENCH).stale)
+        assertEquals(setOf(Lift.STRICT_CURL), home.past.getValue(StrengthRange.ONE_YEAR).lifts.keys)
+        assertEquals(1L, home.past.getValue(StrengthRange.FIVE_YEARS).lifts.getValue(Lift.BENCH).source.key.sessionId)
+        val chest = home.first.getValue(StrengthGroup.CHEST)
+        assertEquals(LocalDate.of(2021, 12, 22), chest.day)
+        assertTrue(chest.sources.single().usesCurrentProfileForPastSet)
+        assertEquals(LocalDate.of(2025, 12, 22), home.first.getValue(StrengthGroup.ARMS).day)
+    }
+
+    @Test
+    fun homeHonorsTheLocalDayAndSetConfirmationsAndExcludesFutureWorkouts() {
+        val at = Instant.parse("2024-12-04T00:30:00Z")
+        val log = listOf(
+            session(1, "2024-11-04T04:59:59.999Z", 140.0, "Bench Press"),
+            session(2, "2024-11-04T05:00:00Z", 180.0, "Paused Bench Press"),
+            session(3, "2024-12-04T00:30:00.001Z", 200.0, "Paused Bench Press"),
+        )
+        val lifter = LifterProfile("M", 40, BigDecimal("180"), "lb")
+        val unconfirmed = foundationalTimeline(log, lifter, emptyMap(), at, newYork)
+        assertTrue(unconfirmed.past.getValue(StrengthRange.ONE_MONTH).lifts.isEmpty())
+        val confirmed = mapOf(SetKey(1, 0, 0) to Confirmation(standardMet = true, testedToFailure = true))
+        val home = foundationalTimeline(log, lifter, confirmed, at, newYork)
+        assertEquals(1L, home.past.getValue(StrengthRange.ONE_MONTH).lifts.getValue(Lift.BENCH).source.key.sessionId)
+        assertEquals(2L, home.current.lifts.getValue(Lift.BENCH).source.key.sessionId)
+        assertEquals(at.toEpochMilli() + 1, home.nextSessionAt)
+        assertEquals(at.toEpochMilli() + 1, nextRefreshAt(at, newYork, home.nextSessionAt))
+    }
+
+    @Test
+    fun noProfileOrUnderageMeansUnscoredAcrossAllDates() {
+        val log = listOf(session(1, "2026-11-20T10:00:00Z", 100.0, "Deadlift"))
+        for (profile in listOf(null, LifterProfile("M", 17, BigDecimal("160"), "lb"))) {
+            val home = foundationalTimeline(log, profile, emptyMap(), now, newYork)
+            assertTrue(home.first.isEmpty())
+            for (snapshot in home.past.values + home.current) {
+                assertNull(snapshot.ratings.overall)
+                assertTrue(snapshot.ratings.groups.values.all { it == null })
+            }
+        }
+    }
+
+    @Test
+    fun refreshesAtTheNextLocalMidnightEvenAcrossClockChanges() {
+        val spring = Instant.parse("2024-03-10T05:00:00Z")
+        val fall = Instant.parse("2024-11-03T04:00:00Z")
+        assertEquals(Instant.parse("2024-03-11T04:00:00Z").toEpochMilli(), nextRefreshAt(spring, newYork, null))
+        assertEquals(Instant.parse("2024-11-04T05:00:00Z").toEpochMilli(), nextRefreshAt(fall, newYork, Long.MAX_VALUE))
+    }
 
     @Test
     fun calendarCutoffsClampMonthEndsAndLeapDays() {

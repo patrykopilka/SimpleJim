@@ -15,24 +15,50 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.scoring.Confirmation
+import com.simplejim.tracker.scoring.FoundationalTimeline
+import com.simplejim.tracker.scoring.SetKey
+import com.simplejim.tracker.scoring.foundationalTimeline
+import com.simplejim.tracker.scoring.nextRefreshAt
+import com.simplejim.tracker.scoring.nextSessionAfter
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.LifterProfile
-import com.simplejim.tracker.standards.StrengthTimeline
-import com.simplejim.tracker.standards.strengthTimeline
+import com.simplejim.tracker.standards.StrengthDashboard
+import com.simplejim.tracker.standards.strengthDashboard
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** A tab switch, range change or draft keystroke can reuse the same seven snapshots. */
 @Composable
-internal fun rememberStrengthTimeline(
+internal fun rememberFoundationalTimeline(
+    history: List<WorkoutSession>,
+    lifter: LifterProfile?,
+    confirmations: Map<SetKey, Confirmation>,
+): FoundationalTimeline? = rememberProjection(history, lifter, confirmations) { now, zone ->
+    val timeline = foundationalTimeline(history, lifter, confirmations, now, zone)
+    timeline to timeline.nextSessionAt
+}
+
+/** The optional Compare dialog keeps its own table bands and all-time best sets. */
+@Composable
+internal fun rememberComparisonDashboard(
     history: List<WorkoutSession>,
     catalog: ExerciseCatalog,
     referenceSex: String,
     lifter: LifterProfile?,
-): StrengthTimeline? {
+): StrengthDashboard? = rememberProjection(history, catalog, referenceSex, lifter) { now, _ ->
+    val next = history.nextSessionAfter(now)
+    val saved = if (next == null) history else history.filter { it.performedAt < next }
+    strengthDashboard(saved, catalog, referenceSex, lifter) to next
+}
+
+@Composable
+private fun <T : Any> rememberProjection(
+    vararg inputs: Any?,
+    load: (Instant, ZoneId) -> Pair<T, Long?>,
+): T? {
     val context = LocalContext.current
     var clockChanges by remember { mutableIntStateOf(0) }
     DisposableEffect(context) {
@@ -48,18 +74,15 @@ internal fun rememberStrengthTimeline(
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    var timeline by remember(history, catalog, referenceSex, lifter) { mutableStateOf<StrengthTimeline?>(null) }
-    LaunchedEffect(history, catalog, referenceSex, lifter, clockChanges) {
+    var result by remember(*inputs, clockChanges) { mutableStateOf<T?>(null) }
+    LaunchedEffect(*inputs, clockChanges) {
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
-        timeline = withContext(Dispatchers.Default) {
-            strengthTimeline(history, catalog, referenceSex, lifter, now, zone)
-        }
-        // A clock correction can leave a saved set temporarily in the future.
-        timeline?.nextSessionAt?.let { next ->
-            delay((next - System.currentTimeMillis()).coerceAtLeast(1L))
-            clockChanges++
-        }
+        val (snapshot, nextSessionAt) = withContext(Dispatchers.Default) { load(now, zone) }
+        result = snapshot
+        val next = nextRefreshAt(now, zone, nextSessionAt)
+        delay((next - System.currentTimeMillis()).coerceAtLeast(1L))
+        clockChanges++
     }
-    return timeline
+    return result
 }
