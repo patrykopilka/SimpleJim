@@ -78,6 +78,8 @@ import com.simplejim.tracker.standards.StrengthDashboard
 import com.simplejim.tracker.standards.match
 import com.simplejim.tracker.standards.rememberExerciseCatalog
 import com.simplejim.tracker.standards.strengthDashboard
+import com.simplejim.tracker.ui.theme.Appearance
+import com.simplejim.tracker.ui.theme.AppearanceButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -85,7 +87,12 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: CardioViewModel) {
+internal fun SimpleJimApp(
+    viewModel: SimpleJimViewModel,
+    cardioViewModel: CardioViewModel,
+    appearance: Appearance,
+    onAppearanceChange: (Appearance) -> Unit,
+) {
     val catalog = rememberExerciseCatalog()
     val state = viewModel.uiState
     val referenceSex = viewModel.referenceSex
@@ -138,7 +145,7 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
                 .consumeWindowInsets(innerPadding)
                 .imePadding(),
         ) {
-            CompactHeader()
+            CompactHeader(appearance, onAppearanceChange)
             TabRow(
                 selectedTabIndex = tabs.indexOf(selected),
                 containerColor = MaterialTheme.colorScheme.background,
@@ -219,22 +226,25 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CompactHeader() {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
-        )
-        LiftLogStamp()
+private fun CompactHeader(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = LocalDensity.current.fontScale
+        val showStamp = maxWidth >= 392.dp * scale
+        val largeTitle = maxWidth >= (if (showStamp) 446.dp else 340.dp) * scale
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = if (largeTitle) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            if (showStamp) LiftLogStamp()
+            AppearanceButton(appearance, onAppearanceChange)
+        }
     }
 }
 
