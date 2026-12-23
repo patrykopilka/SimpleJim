@@ -85,7 +85,8 @@ internal fun ExerciseHeading(index: Int, value: String, change: (String) -> Unit
                 heading()
                 contentDescription = "Exercise ${index + 1} name"
             },
-        singleLine = true,
+        singleLine = focused,
+        maxLines = if (focused) 1 else 3,
         textStyle = heading.copy(color = c.onSurface),
         cursorBrush = SolidColor(c.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
