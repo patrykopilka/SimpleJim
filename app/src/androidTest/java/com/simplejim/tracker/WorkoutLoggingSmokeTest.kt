@@ -2,8 +2,10 @@ package com.simplejim.tracker
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -59,17 +61,18 @@ class WorkoutLoggingSmokeTest {
             compose.waitUntil(timeoutMillis = 5_000) {
                 compose.onAllNodesWithText("Quick add", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNode(verticalList).performScrollToNode(hasText("Name (e.g. Squat)"))
-            compose.onNode(editable("Name (e.g. Squat)")).performTextReplacement(name)
-            compose.onNode(editable("Weight (lb)")).performTextReplacement("95")
-            compose.onNode(editable("Reps")).performTextReplacement("8")
+            val exerciseName = editable("Exercise 1 name")
+            compose.onNode(verticalList).performScrollToNode(exerciseName)
+            compose.onNode(exerciseName).performTextReplacement(name)
+            compose.onNode(editable("Exercise 1, set 1, weight in pounds")).performTextReplacement("95")
+            compose.onNode(editable("Exercise 1, set 1, reps")).performTextReplacement("8")
 
             openAction("Copy last set")
-            compose.onAllNodes(editable("Weight (lb)")).assertCountEquals(2)
-            compose.onAllNodes(editable("Reps")).assertCountEquals(2)
+            compose.onNode(editable("Exercise 1, set 2, weight in pounds")).assert(hasText("95"))
+            val secondReps = compose.onNode(editable("Exercise 1, set 2, reps")).assert(hasText("8"))
             compose.onAllNodes(hasSetTextAction() and hasText("95")).assertCountEquals(2)
             compose.onAllNodes(hasSetTextAction() and hasText("8")).assertCountEquals(2)
-            compose.onAllNodes(editable("Reps"))[1].performTextReplacement("6")
+            secondReps.performTextReplacement("6")
 
             // The fixed save dock is deliberately hidden while the keyboard is showing.
             scenario.onActivity { activity ->
@@ -115,7 +118,7 @@ class WorkoutLoggingSmokeTest {
         compose.onAllNodesWithText("95.0 lb × 8  ·  95.0 lb × 6", substring = false)[0].assertIsDisplayed()
     }
 
-    private fun editable(label: String) = hasSetTextAction() and hasText(label, substring = false)
+    private fun editable(description: String) = hasSetTextAction() and hasContentDescription(description)
 
     private companion object {
         val verticalList = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)

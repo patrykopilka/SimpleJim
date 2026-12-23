@@ -34,4 +34,4 @@ An abrupt process kill before a pending write finishes can still lose the uncomm
 
 ## Confirm replacement without losing input
 
-With one saved fixture workout, enter a draft with notes or a partial set. Choose **Repeat Last Workout** and press **Keep draft**; confirm the original input remains. Choose **Start Fresh** and cancel first, then confirm once and check that history is unchanged. On an empty editor, neither action should ask for confirmation.
+With one saved fixture workout, enter a draft with notes or a partial set. Choose **Repeat last** and press **Keep draft**. Confirm the original input remains. Choose **Start Fresh** and cancel first, then confirm once and check that history is unchanged. On an empty editor, neither action should ask for confirmation.

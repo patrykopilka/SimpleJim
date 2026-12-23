@@ -2,10 +2,12 @@
 
 ## Start and add sets
 
+This guide uses the default Kilo theme. In Original, the same controls are labelled **Add blank set**, **Add New Exercise** and **Repeat Last Workout**.
+
 1. Open **Track**. Enter a custom exercise name or use **Quick add** for a preset lift. Quick add fills the last exercise if its name and single set are empty. Otherwise it adds a new exercise.
 2. Enter weight in **lb** and a positive whole number for reps. Zero is valid for unweighted reps. Enter the total weight yourself, including any bar or plates you want to count.
-3. Choose **Add blank set** for different values, or **Copy last set** to copy the immediately preceding set for that exercise, if it is complete. The copy is editable independently of the original.
-4. Use **Add New Exercise** for another lift and **Workout notes (optional)** for session notes.
+3. Choose **+ Add set** for different values, or **Copy last set** to copy the immediately preceding set for that exercise, if it is complete. The copy is editable independently of the original.
+4. Use **Add exercise** for another lift and **Workout notes (optional)** for session notes.
 
 Use **Next** on the keyboard to move from weight to reps and then to the next set in that exercise. The final reps field offers **Done**.
 
@@ -13,11 +15,11 @@ Enter a decimal weight with one point or comma. The app displays `102,5` as `102
 
 For example, enter `95` lb and `8` reps for a squat. Tap **Copy last set**, then change the second row to `6` reps. The first row stays at `95 lb × 8`.
 
-**Repeat Last Workout** copies the exercises and sets from the most recently performed workout if they are complete and readable. It keeps your selected workout date and drops the previous notes. The app asks before replacing a draft with input.
+**Repeat last** copies the exercises and sets from the most recently performed workout if they are complete and readable. It keeps your selected workout date and drops the previous notes. The app asks before replacing a draft with input.
 
 ## Enter an earlier workout
 
-1. In **Track**, tap **Workout date**. Choose the day on the calendar or use **Type date** and enter eight digits in the order shown. Check the preview and tap **Set date**. Use **Today** to undo a date selection.
+1. In **Track**, tap the date beside the calendar icon. Choose the day on the calendar or use **Type date** and enter eight digits in the order shown. Check the preview and tap **Set date**. Use **Today** to undo a date selection.
 2. Enter your exercises and sets. Use **Quick add** for foundational lifts. Choose **Paused Bench Press** for a new Chest score, even when entering an older session.
 3. Check the date shown on **Save Workout** before tapping it. History puts the workout on the day you chose. If newer sessions appear first, tap **View workout** to jump to the saved entry.
 

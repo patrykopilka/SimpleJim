@@ -6,11 +6,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = Ink,
     onPrimary = PaperSurface,
     primaryContainer = PaperRaised,
@@ -35,7 +36,7 @@ private val LightColors = lightColorScheme(
     onErrorContainer = Ink,
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = WarmChalk,
     onPrimary = Graphite,
     primaryContainer = GraphiteRaised,
@@ -60,7 +61,7 @@ private val DarkColors = darkColorScheme(
     onErrorContainer = Chalk,
 )
 
-private val SimpleJimTypography = Typography(
+internal val SimpleJimTypography = Typography(
     headlineMedium = TextStyle(
         fontWeight = FontWeight.Black,
         fontSize = 30.sp,
@@ -79,13 +80,17 @@ private val SimpleJimTypography = Typography(
 )
 
 @Composable
-fun SimpleJimTheme(
+internal fun SimpleJimTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    design: Design = Design.Default,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = SimpleJimTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalDesign provides design) {
+        MaterialTheme(
+            colorScheme = design.colors(darkTheme),
+            typography = design.typography,
+            shapes = design.shapes,
+            content = content,
+        )
+    }
 }
