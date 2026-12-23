@@ -72,6 +72,20 @@ class ExercisePickerTest {
         compose.runOnIdle { assertTrue(added.isEmpty()) }
     }
 
+    @Test
+    fun comparisonFilterCanBeClearedWithoutLosingTheSearchOrAddingAnExercise() {
+        showPicker()
+        compose.onNodeWithText("With standards").performClick()
+        compose.onNodeWithText("1 of 3 exercises").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Compare Sample Press").assertIsDisplayed()
+        search("row")
+        compose.onNodeWithText("No matches with standards.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("With standards").performClick()
+        compose.onNodeWithText("Sample Row").assertIsDisplayed()
+        compose.onNodeWithText("1 of 3 exercises").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(added.isEmpty()) }
+    }
+
     private fun showPicker(canAdd: Boolean = true) {
         val visible = mutableStateOf(true)
         val templates = listOf(

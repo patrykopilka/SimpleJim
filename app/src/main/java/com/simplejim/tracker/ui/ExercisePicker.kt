@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -84,10 +85,11 @@ internal fun ExercisePicker(
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val matches = remember(templates, query) {
+    var withStandards by rememberSaveable { mutableStateOf(false) }
+    val matches = remember(templates, query, withStandards) {
         val words = query.split(wordBreak).filter { it.isNotEmpty() }
-        if (words.isEmpty()) templates else templates.filter { exercise ->
-            words.all { word ->
+        templates.filter { exercise ->
+            (!withStandards || exercise.hasStandards) && words.all { word ->
                 exercise.name.contains(word, ignoreCase = true) || exercise.category.contains(word, ignoreCase = true)
             }
         }
@@ -127,26 +129,38 @@ internal fun ExercisePicker(
                         { TextButton(onClick = { query = "" }) { Text("Clear") } }
                     },
                 )
-                Text(
-                    text = "${matches.size} of ${templates.size} exercises",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${matches.size} of ${templates.size} exercises",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(vertical = 10.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    FilterChip(
+                        selected = withStandards,
+                        onClick = { withStandards = !withStandards },
+                        label = { Text("With standards") },
+                    )
+                }
                 HorizontalDivider()
-                LazyColumn(state = key(query) { rememberLazyListState() }) {
+                LazyColumn(state = key(query, withStandards) { rememberLazyListState() }) {
                     if (matches.isEmpty()) {
                         item {
                             Text(
                                 if (templates.isEmpty()) "No exercises available. Enter a name directly in Track."
+                                else if (withStandards) "No matches with standards. Turn off the filter to see all exercises."
                                 else "No matches. Try fewer words or enter your own exercise name in Track.",
                                 modifier = Modifier.padding(16.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
                     }
-                    items(matches) { exercise ->
+                    items(matches, key = { it.name }) { exercise ->
                         ExerciseChoice(
                             exercise = exercise,
                             canAdd = canAdd,
