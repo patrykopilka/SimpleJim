@@ -156,7 +156,7 @@ internal fun LifterProfileDialog(
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Remove profile?") },
-            text = { Text("Scores on Home and Athlete will be hidden. Your saved workouts and personal records will stay available.") },
+            text = { Text("Scores on Home and Athlete will be hidden. Any saved VO₂ max reading will be removed. Your workouts and personal records will stay available.") },
             confirmButton = {
                 TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },

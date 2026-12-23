@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -75,6 +76,36 @@ class WorkoutDateFieldTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("03012024")
         compose.onNodeWithText("Set date").performClick()
         compose.runOnIdle { assertNull(chosen.value) }
+    }
+
+    @Test
+    fun readingDateAcceptsDayNinetyAndRejectsDayNinetyOne() {
+        val today = LocalDate.of(2026, 3, 31)
+        val first = today.minusDays(90)
+        compose.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply {
+                screenWidthDp = 320
+                setLocale(Locale.US)
+            }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                SimpleJimTheme {
+                    PastDateDialog(
+                        title = "Reading date", initial = original, today = today, earliest = first,
+                        onDismiss = {}, onSelect = { chosen.value = it },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Calendar").performClick()
+        compose.onNodeWithText("Tuesday, December 30, 2025").assertIsNotEnabled()
+        compose.onNodeWithText("Wednesday, December 31, 2025").assertIsEnabled()
+        compose.onNodeWithText("Type date").performClick()
+        val input = compose.onNode(hasSetTextAction())
+        input.performTextReplacement("12302025")
+        compose.onNodeWithText("Set date").assertIsNotEnabled()
+        input.performTextReplacement("12312025")
+        compose.onNodeWithText("Set date").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(first, chosen.value) }
     }
 
     @Test

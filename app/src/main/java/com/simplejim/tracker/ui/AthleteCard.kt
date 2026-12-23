@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
+import com.simplejim.tracker.Vo2Reading
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.scoring.AthleteResult
@@ -36,6 +37,7 @@ import com.simplejim.tracker.scoring.Lift
 import com.simplejim.tracker.scoring.RUN_DISTANCE_KM
 import com.simplejim.tracker.scoring.RunPerformance
 import com.simplejim.tracker.scoring.ScoresOnDate
+import com.simplejim.tracker.scoring.adultAthlete
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.ui.theme.LogRule
@@ -47,6 +49,8 @@ internal fun AthleteScreen(
     modifier: Modifier,
     state: SimpleJimUiState,
     lifter: LifterProfile?,
+    vo2Reading: Vo2Reading?,
+    onSaveVo2: (Vo2Reading?) -> Unit,
     cardioViewModel: CardioViewModel,
     range: StrengthRange?,
     onRangeChange: (StrengthRange?) -> Unit,
@@ -105,6 +109,13 @@ internal fun AthleteScreen(
         )
         if (lifter == null) {
             TextButton(onClick = { onNavigate(SimpleJimTab.Home) }) { Text("Set up your profile on Home") }
+        }
+        val athlete = lifter?.adultAthlete()
+        if (athlete != null && home.runReviews == runReviews.reviews) {
+            Vo2Card(
+                Modifier.padding(top = 12.dp).widthIn(max = 570.dp).fillMaxWidth(),
+                athlete, home, vo2Reading, onSaveVo2,
+            )
         }
     }
 }
@@ -242,7 +253,7 @@ private fun RatingPeriod(
     if (run != null) RunSource(run, repeat = run == bestRun)
 }
 
-private fun ScoresOnDate.nextLift(): String {
+internal fun ScoresOnDate.nextLift(): String {
     val missing = buildList {
         if (Lift.SQUAT !in lifts && Lift.DEADLIFT !in lifts) add("a squat or deadlift")
         if (Lift.BENCH !in lifts && Lift.OVERHEAD_PRESS !in lifts) add("a paused bench or overhead press")

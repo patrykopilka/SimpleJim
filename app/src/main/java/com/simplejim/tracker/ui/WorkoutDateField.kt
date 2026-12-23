@@ -92,7 +92,8 @@ internal fun WorkoutDateField(
         }
     }
     if (picking && enabled) key(today) {
-        WorkoutDateDialog(
+        PastDateDialog(
+            title = "Workout date",
             initial = date ?: today,
             today = today,
             onDismiss = { picking = false },
@@ -110,26 +111,29 @@ private fun LocalDate.pickerMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorkoutDateDialog(
+internal fun PastDateDialog(
+    title: String,
     initial: LocalDate,
     today: LocalDate,
     onDismiss: () -> Unit,
     onSelect: (LocalDate) -> Unit,
+    earliest: LocalDate = LocalDate.of(1970, 1, 1),
 ) {
     val configuration = LocalConfiguration.current
     val compact = configuration.screenWidthDp < 360 || configuration.screenHeightDp < 560 ||
         configuration.fontScale > 1.3f
-    val validDays = remember(today) {
+    val validDays = remember(earliest, today) {
+        val first = earliest.pickerMillis()
         val last = today.pickerMillis()
         object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in 0L..last
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in first..last
         }
     }
     var typing by rememberSaveable { mutableStateOf(compact) }
     var digits by rememberSaveable { mutableStateOf("") }
     val state = rememberDatePickerState(
-        initialSelectedDateMillis = initial.coerceAtMost(today).pickerMillis(),
-        yearRange = 1970..today.year,
+        initialSelectedDateMillis = initial.coerceIn(earliest, today).pickerMillis(),
+        yearRange = earliest.year..today.year,
         selectableDates = validDays,
     )
     // The built-in text mode can coerce impossible dates to the last day of
@@ -145,7 +149,7 @@ private fun WorkoutDateDialog(
     val selection = if (typing) typed else state.selectedDateMillis?.let {
         Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()
     }
-    val valid = selection != null && selection.year >= 1970 && selection <= today
+    val valid = selection != null && selection in earliest..today
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -161,7 +165,7 @@ private fun WorkoutDateDialog(
                 Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Workout date", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 TextButton(onClick = {
                     if (typing && valid && selection != null) {
                         state.selectedDateMillis = selection.pickerMillis()
@@ -177,6 +181,7 @@ private fun WorkoutDateDialog(
                     digits.length < 8 -> null
                     typed == null -> "Enter a valid date."
                     typed.year < 1970 -> "Choose a date in 1970 or later."
+                    typed < earliest -> "Choose ${earliest.display()} or later."
                     typed > today -> "Choose today or an earlier date."
                     else -> null
                 }
