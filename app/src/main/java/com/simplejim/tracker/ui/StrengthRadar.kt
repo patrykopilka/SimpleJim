@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -28,11 +29,15 @@ import kotlin.math.cos
 import kotlin.math.sign
 import kotlin.math.sin
 
-internal data class RadarAxis(val label: String, val level: Double?)
+internal data class RadarAxis(val label: String, val level: Double?, val previous: Double? = null)
 
 @Composable
 internal fun radarPrimaryColor(): Color =
     if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF56E3A9) else Color(0xFF008055)
+
+@Composable
+internal fun radarPreviousColor(): Color =
+    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF90BFFF) else Color(0xFF2455BE)
 
 private val directions = List(10) { index ->
     val angle = index * 2 * PI / 10
@@ -46,6 +51,7 @@ internal fun StrengthRadar(axes: List<RadarAxis>, modifier: Modifier = Modifier)
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     val primary = radarPrimaryColor()
+    val previous = radarPreviousColor()
     val grid = colors.onSurfaceVariant.copy(alpha = if (dark) 0.22f else 0.18f)
     val style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.1.sp)
     val measurer = rememberTextMeasurer(cacheSize = axes.size)
@@ -59,7 +65,9 @@ internal fun StrengthRadar(axes: List<RadarAxis>, modifier: Modifier = Modifier)
         val labels = axes.map { axis ->
             measurer.measure(
                 text = axis.label,
-                style = style.copy(color = if (axis.level == null) colors.onSurfaceVariant else colors.onSurface),
+                style = style.copy(
+                    color = if (axis.level == null && axis.previous == null) colors.onSurfaceVariant else colors.onSurface,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 constraints = Constraints(maxWidth = (halfWidth - gap).toInt()),
@@ -83,7 +91,7 @@ internal fun StrengthRadar(axes: List<RadarAxis>, modifier: Modifier = Modifier)
         val height = with(density) { (2 * (endY + line / 2 + inset)).toDp() }
 
         Canvas(Modifier.size(width, height).clearAndSetSemantics { }) {
-            if (radius > 0f) drawRadar(axes, radius, grid, primary, colors.surface)
+            if (radius > 0f) drawRadar(axes, radius, grid, primary, previous, colors.surface)
             labels.forEachIndexed { i, label ->
                 val direction = directions[i]
                 val half = label.size.width / 2f
@@ -108,6 +116,7 @@ private fun DrawScope.drawRadar(
     radius: Float,
     grid: Color,
     primary: Color,
+    previous: Color,
     surface: Color,
 ) {
     val tips = directions.map { it * radius }
@@ -122,16 +131,44 @@ private fun DrawScope.drawRadar(
         drawPath(polygon, grid, style = Stroke(if (ring == 5) 1.5.dp.toPx() else 1.dp.toPx()))
     }
 
-    val points = axes.mapIndexed { index, axis ->
-        axis.level?.takeIf { it in 0.0..5.0 }?.let { score ->
-            // Keep zero visible on its own spoke, inside the first half-step at 10%.
-            center + tips[index] * (if (score == 0.0) 0.06f else score.toFloat() / 5f)
+    fun point(index: Int, score: Double?): Offset? {
+        if (score == null || score !in 0.0..5.0) return null
+        // Keep zero visible on its own spoke, inside the first half-step at 10%.
+        return center + tips[index] * (if (score == 0.0) 0.06f else score.toFloat() / 5f)
+    }
+    val current = axes.mapIndexed { i, axis -> point(i, axis.level) }
+    val past = axes.mapIndexed { i, axis -> point(i, axis.previous) }
+    drawSeries(current, primary, dashed = false)
+    drawSeries(past, previous, dashed = true)
+
+    // Cap the halos for adjacent spokes, and again for two nearby marks on one spoke.
+    // Equal scores share a single marker with a solid dot inside the historical ring.
+    for (i in axes.indices) {
+        val dot = current[i]
+        val ring = past[i]
+        val limit = if (dot != null && ring != null && dot != ring) {
+            (dot - ring).getDistance() * 0.47f
+        } else Float.POSITIVE_INFINITY
+        if (dot != null && dot != ring) {
+            val halo = minOf(5.dp.toPx(), (dot - center).getDistance() * 0.29f, limit)
+            drawCircle(surface, halo, dot)
+            drawCircle(primary, halo * 0.72f, dot)
+        }
+        if (ring != null) {
+            val size = if (ring == dot) 6.5.dp else 5.5.dp
+            val halo = minOf(size.toPx(), (ring - center).getDistance() * 0.29f, limit)
+            drawCircle(surface, halo, ring)
+            drawCircle(previous, halo * 0.75f, ring, style = Stroke(width = halo * 0.32f))
+            if (ring == dot) drawCircle(primary, halo * 0.43f, ring)
         }
     }
+}
+
+private fun DrawScope.drawSeries(points: List<Offset?>, color: Color, dashed: Boolean) {
     val count = points.count { it != null }
     if (count == 0) return
     val sparse = count < 3
-    val fill = Path()
+    val fill = if (dashed) null else Path()
     val stroke = Path()
     for (i in points.indices) {
         val point = points[i] ?: continue
@@ -142,23 +179,24 @@ private fun DrawScope.drawRadar(
             stroke.lineTo(point.x, point.y)
         } else if (next != null) {
             // Only neighboring observations enclose a sector. Missing axes stay completely clear.
-            fill.moveTo(center.x, center.y)
-            fill.lineTo(point.x, point.y)
-            fill.lineTo(next.x, next.y)
-            fill.close()
+            if (fill != null) {
+                fill.moveTo(center.x, center.y)
+                fill.lineTo(point.x, point.y)
+                fill.lineTo(next.x, next.y)
+                fill.close()
+            }
             stroke.moveTo(point.x, point.y)
             stroke.lineTo(next.x, next.y)
         }
     }
-    drawPath(fill, primary.copy(alpha = 0.2f))
-    drawPath(stroke, primary, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
-
-    // The closest marks on adjacent spokes are just over 60% of their distance
-    // from the center. Limit the halos so low scores remain individually visible.
-    for (point in points) {
-        if (point == null) continue
-        val halo = minOf(5.dp.toPx(), (point - center).getDistance() * 0.29f)
-        drawCircle(surface, halo, point)
-        drawCircle(primary, halo * 0.72f, point)
-    }
+    if (fill != null) drawPath(fill, color.copy(alpha = 0.2f))
+    val pattern = if (dashed) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())) else null
+    drawPath(
+        stroke, color,
+        style = Stroke(
+            width = if (dashed) 2.dp.toPx() else 2.4.dp.toPx(),
+            cap = StrokeCap.Round,
+            pathEffect = pattern,
+        ),
+    )
 }
