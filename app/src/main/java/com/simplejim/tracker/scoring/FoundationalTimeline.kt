@@ -41,7 +41,7 @@ internal fun foundationalTimeline(
     )
 }
 
-private fun LifterProfile.adultAthlete(): Athlete? {
+internal fun LifterProfile.adultAthlete(): Athlete? {
     if (age < 18 || weightUnit !in listOf("lb", "kg")) return null
     val reference = when (sex) {
         "M" -> Sex.MALE

@@ -55,7 +55,7 @@ internal data class FirstRating(
 
 internal const val SHORT_SET_MAX_REPS = 5
 private const val SHORT_SET_TOLERANCE = 0.05
-private const val RECENT_DAYS = 90L
+internal const val RECENT_DAYS = 90L
 
 /**
  * Pure projection of completed sessions. Use the current profile consistently for every
