@@ -1,20 +1,54 @@
 # Strength history calculations
 
-SimpleJim 1.2.0 includes a read-only view at **History → Strength history → exercise**. It queries the completed strength rows, not the current draft. It does not persist new metrics, change the Room schema, add bodyweight, or update existing data. A workout repeated into Track does not appear until it is saved.
+**Home** scores recent foundational lifts. **History → Strength history → exercise** keeps your personal records and per-session estimates across all completed workouts. Both views exclude drafts.
 
-## Optional strength dashboard
+## Strength dashboard
 
-With a local reference catalog, **Home** estimates strength for ten muscle groups. Set a profile with age, bodyweight in lb or kg, and sex. Without a profile the chart uses the overall standards for the selected sex. The public checkout includes the scoring code and synthetic tests. The private reference tables are excluded.
+Open **Home → Set up profile** to enter your age, sex and bodyweight in lb or kg. Home works without the optional exercise catalog. Scores require an adult profile. Under 18, use **View strength history** to track personal progress.
 
-The chart uses logged singles and the Epley estimate described below for weighted lifts. Use total load including the bar for barbell lifts and the weight of one dumbbell for dumbbell exercises. For bodyweight exercises, a zero external load uses logged reps. Added weight is eligible on singles. Timed exercises require a manual comparison. Unmatched exercises, unreadable sessions and drafts cannot supply ratings.
+Expand a group to see its lifts, source sets and benchmarks. Use the **Log** button to add a lift to Track. A group without an eligible result shows **Not yet scored** and leaves a gap on the radar.
 
-SimpleJim selects the nearest listed age and bodyweight for the selected sex, choosing the lower value in a tie. For each muscle it averages the best available level from each table. The two lifts can differ. A single available level counts on its own. If both profile values are out of range, the chart uses overall standards. The score is a SimpleJim estimate based on separate comparisons. It does not establish a percentile for a joint age and weight group.
+| Group | Scoring lifts |
+| --- | --- |
+| Chest | Bench press paused on the chest |
+| Back | Overhand pull-up and strict barbell row starting from the floor |
+| Shoulders | Standing barbell overhead press without leg drive |
+| Arms | Strict barbell curl against a wall and close-grip bench press |
+| Quads | Back squat with hip crease below the top of the knee |
+| Glutes and hamstrings | Conventional or sumo deadlift from the floor |
 
-Beginner through Elite span levels 1 to 5. Each comparison below Beginner contributes 0. A missing result leaves a gap. Half levels are preserved. Expand a group to see the sets and scores behind the result.
+### Reading a score
 
-Choose **1M**, **3M**, **6M**, **1Y** or **5Y** to compare today's bests with those earned through the end of the selected local date. **All** uses the best sets on each group's first rated day. **Now** hides the comparison. The solid green line shows current scores and the dashed blue line shows earlier scores. Both use the current profile because workouts lack historical age and bodyweight. The chart tracks records, so a break from training alone will not lower a score.
+Home replaces the 0–5 scale with an index. A lift scores `100 × max / expected max`. **100** represents the estimated median for a drug-tested raw competitor of your age, sex and bodyweight. Back, Shoulders and Arms use estimated benchmarks derived from the expected bench press. The index has no percentile interpretation. **Compare** in the optional catalog keeps its original exercise tables.
 
-## Three separate measures
+| Level | Score |
+| --- | --- |
+| Beginner | Below 50 |
+| Novice | 50 to below 70 |
+| Intermediate | 70 to below 85 |
+| Advanced | 85 to below 100 |
+| Competitor | 100 to below 120 |
+| Elite | 120 or higher |
+
+Back and Arms each use the geometric mean of their two lift scores. Overall strength gives equal weight to legs (squat and deadlift), push (bench and overhead press) and pull (pull-up and row), using geometric means within and across regions. Arms stays separate. One available lift can carry a pair provisionally. A missing region or more than two substitutions leaves overall strength unscored.
+
+### Which sets count
+
+Enter the total barbell load, the weight of **one** dumbbell or the added load for pull-ups, chin-ups and dips. Home counts both dumbbells and adds current bodyweight to the last three movements. A single uses the total load directly. For 2–10 reps Home averages Epley and Brzycki, `(load × (1 + reps / 30) + load × 36 / (37 − reps)) / 2`. Sets above 10 reps stay in History. Calculations use kilograms and round only for display.
+
+Use **Review sets** to confirm technique for generic names such as Bench Press. **No** excludes that set from scoring while preserving its record. **Reset** clears the review. Mark **Tested to failure** only for a confirmed test. Without that confirmation the score is a lower bound. Sets of 6–10 reps have low confidence.
+
+An eligible direct lift always takes priority. Dumbbell bench, trap bar deadlifts with known handle height and chin-ups can stand in immediately. Incline bench, Smith bench, dips, front squats and standing or seated dumbbell presses require calibration. Home divides the variation max by the conversion ratio.
+
+For calibration, confirm technique and effort for both lifts tested within 28 days of each other. Each daily test selection prefers 1–5 reps. One accepted pair unlocks the listed ratio. Two or more use the median of your variation-to-direct ratios. Deviations above 25% need three consistent pairs on the same side. Each pair expires after 180 days from the later test.
+
+### Comparing dates
+
+Select **1M**, **3M**, **6M**, **1Y** or **5Y** to compare the current score with the selected local date. **All** uses each group's first scored day. **Now** hides the comparison. Solid green marks current results and dashed blue marks earlier results. Earlier scores are estimates using your current profile.
+
+Each date has its own 90-day window. The strongest eligible 1–5 rep set takes precedence over longer sets in that window. If no fresh set remains, Home carries the last winner as **Stale** through day 180. After that, the set expires from scoring. A training break can change your radar, while lifetime records remain available in Strength history.
+
+## Three separate measures in Strength history
 
 | Measure | Meaning |
 | --- | --- |
@@ -22,9 +56,9 @@ Choose **1M**, **3M**, **6M**, **1Y** or **5Y** to compare today's bests with th
 | Heaviest logged single | The maximum load from a saved one-rep set. An explicitly entered single is not a tested max unless that effort was separately verified; the app does not know whether it was maximal. It is not shown as an estimate. |
 | Estimated 1RM history | One estimated point per session when there is a qualifying set; the maximum qualifying estimate in that session. The point retains its source set. A session without an estimate has no estimated point, not zero. |
 
-The provisional prototype uses only the Epley-style formula `estimated load = entered load × (1 + reps / 30)`. The app restricts it to positive loads and 2–10 reps as a product rule. For example, `80 kg × 8` estimates about `101.3 kg`; a separately logged `90 kg × 1` remains a `90 kg` single. A bigger estimate does not mean the estimated weight was ever lifted. The app does not capture exertion, so a set that stops short of a maximum effort is not a validated 1RM test. Use estimates as approximate trends, not training prescriptions or comparisons across distinct exercise variants. See [a published comparison of prediction equations](https://revistas.rcaap.pt/motricidade/article/download/2948/4846/15810) for the Epley equation context.
+The per-exercise trend uses only the Epley-style formula `estimated load = entered load × (1 + reps / 30)`. It includes positive loads for 2–10 reps. For example, `80 lb × 8` estimates about `101.3 lb`. A separately logged `90 lb × 1` remains a `90 lb` single. This trend uses the original recorded sets regardless of any technique or effort reviews on Home. Use estimates to track the same exercise over time. See [a published comparison of prediction equations](https://revistas.rcaap.pt/motricidade/article/download/2948/4846/15810) for the Epley equation context.
 
-## Units, variants, and invalid records
+## History units, variants, and invalid records
 
 - Compare and calculate using kilograms as the normalized mass; [NIST defines 1 avoirdupois lb as exactly 0.45359237 kg](https://www.nist.gov/system/files/documents/2024/01/14/NIST%20HB%2044%202024%20Appendix%20C%20General%20Tables%20of%20Units%20of%20Measurement.pdf). Keep the original numerical load and unit for display and calculation provenance. Do not rewrite saved values or round inputs/results until display.
 - Existing history stores weights in pounds and does not have a unit field. The strict legacy adapter explicitly tags them as lb. Future entry of kilograms requires an explicit new unit in source data; this prototype does not add kg input or a database field.

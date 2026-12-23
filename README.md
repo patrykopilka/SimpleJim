@@ -20,11 +20,11 @@ Use the appearance button in the header to choose **Follow system**, **Light** o
 
 Strength history includes a read-only chart for up to 12 completed sessions per exercise. See the [roadmap](docs/roadmap.md).
 
-## Optional strength comparisons
+## Strength profile
 
-A fresh checkout includes Track, History, Cardio and appearance settings. The private exercise catalog and strength tables are excluded from Git. Without them, the app hides Home and the catalog browser. The standard Quick add presets still work.
+**Home** works offline in a fresh checkout. Choose **Set up profile** and enter age, sex and bodyweight. Adults can open any of the [six strength groups](docs/strength-history.md#strength-dashboard) to log a lift, inspect a score or compare earlier dates. Under 18, use **View strength history** to follow personal progress.
 
-With an authorized local catalog, **Track → Quick add → Browse** offers exercise templates and comparisons. **Home** rates saved sets by muscle group and lets you compare your current radar chart with earlier dates. See [strength ratings and progress](docs/strength-history.md#optional-strength-dashboard) for the scoring rules. Keep any APK containing private reference data local.
+An optional local catalog adds exercise templates and the original table comparisons under **Track → Quick add → Browse**. Keep the private catalog, reference tables and any APK containing them out of Git.
 
 ## Get started
 
