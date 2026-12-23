@@ -49,6 +49,15 @@ internal data class ExerciseCatalog(
     val standards: Map<String, List<StandardRow>> = emptyMap(),
 )
 
+private data class RowKey(
+    val name: String,
+    val sex: String,
+    val unit: String,
+    val dimension: String,
+    val bodyweightUnit: String,
+    val axis: Double?,
+)
+
 private val unsignedDecimal = Regex("[0-9]+(?:\\.[0-9]+)?")
 private fun String.measurement(): Double {
     require(unsignedDecimal.matches(this))
@@ -67,27 +76,27 @@ internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): E
 
     // Never substitute another lift, cohort, unit or nearby age for an absent row.
     val rows = mutableMapOf<String, MutableList<StandardRow>>()
+    // The same printed numbers recur across thousands of rows. Parse each token once.
+    val numbers = mutableMapOf<String, Double>()
+    fun number(token: String) = numbers.getOrPut(token) { token.measurement() }
+    val seen = mutableSetOf<RowKey>()
     for (line in records) {
         val cells = line.split('\t')
         require(cells.size == 10)
-        val axis = cells[4].takeIf { it.isNotEmpty() }?.measurement()
+        val axis = cells[4].takeIf { it.isNotEmpty() }?.let(::number)
         val metricAxis = cells[2] == "reps-kg" || cells[2] == "sec-kg"
         require(!metricAxis || cells[3] == "bodyweight")
         val unit = if (metricAxis) cells[2].removeSuffix("-kg") else cells[2]
         val levels = cells.drop(5).map {
-            if (unit == "reps" && it == "<1") null else it.measurement()
+            if (unit == "reps" && it == "<1") null else number(it)
         }
         val row = StandardRow(
             cells[1], unit, cells[3], axis, levels,
             bodyweightUnit = if (metricAxis || unit == "kg") "kg" else "lb",
         )
         require(row.isUsable())
-        val table = rows.getOrPut(cells[0]) { mutableListOf() }
-        require(table.none {
-            it.sex == row.sex && it.unit == row.unit && it.dimension == row.dimension &&
-                it.bodyweightUnit == row.bodyweightUnit && it.axis == axis
-        })
-        table.add(row)
+        require(seen.add(RowKey(cells[0], row.sex, row.unit, row.dimension, row.bodyweightUnit, row.axis)))
+        rows.getOrPut(cells[0]) { mutableListOf() }.add(row)
     }
     require(rows.keys == templates.filter { it.hasStandards }.map { it.name }.toSet())
     for (template in templates) {

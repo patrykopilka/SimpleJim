@@ -66,12 +66,15 @@ import com.simplejim.tracker.toWorkoutSetOrNull
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.standards.ExerciseCatalog
+import com.simplejim.tracker.standards.rememberExerciseCatalog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
 internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: CardioViewModel) {
+    val catalog = rememberExerciseCatalog()
     val state = viewModel.uiState
     val strength = viewModel.strengthHistory
     BackHandler(enabled = state.selectedTab == SimpleJimTab.History && strength.isOpen) {
@@ -128,6 +131,7 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
 
             when (state.selectedTab) {
                 SimpleJimTab.Track -> TrackScreen(
+                    catalog = catalog,
                     keyboardVisible = keyboardVisible,
                     modifier = Modifier.weight(1f),
                     state = state,
@@ -236,6 +240,7 @@ private fun SaveBar(onSaveWorkout: () -> Unit, enabled: Boolean) {
 
 @Composable
 private fun TrackScreen(
+    catalog: ExerciseCatalog,
     keyboardVisible: Boolean,
     modifier: Modifier,
     state: SimpleJimUiState,
@@ -314,6 +319,7 @@ private fun TrackScreen(
 
             item {
                 QuickAddRow(
+                    catalog = catalog,
                     presets = state.quickPresets,
                     enabled = !state.draftBusy && state.pendingDraftReplacement == null,
                     onAddPresetExercise = onAddPresetExercise,
@@ -373,6 +379,7 @@ private fun TrackScreen(
 
 @Composable
 private fun QuickAddRow(
+    catalog: ExerciseCatalog,
     enabled: Boolean,
     presets: List<String>,
     onAddPresetExercise: (String) -> Unit,
@@ -385,7 +392,7 @@ private fun QuickAddRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            BrowseExercisesButton(enabled, onAddPresetExercise)
+            BrowseExercisesButton(catalog, enabled, onAddPresetExercise)
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(presets) { preset ->

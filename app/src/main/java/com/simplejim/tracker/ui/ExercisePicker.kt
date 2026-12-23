@@ -43,13 +43,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.ExerciseTemplate
 import com.simplejim.tracker.standards.StrengthComparisonDialog
-import com.simplejim.tracker.standards.rememberExerciseCatalog
 
 @Composable
-internal fun BrowseExercisesButton(enabled: Boolean, onAddPresetExercise: (String) -> Unit) {
-    val catalog = rememberExerciseCatalog()
+internal fun BrowseExercisesButton(
+    catalog: ExerciseCatalog,
+    enabled: Boolean,
+    onAddPresetExercise: (String) -> Unit,
+) {
     if (catalog.templates.isEmpty()) return
     var browsing by rememberSaveable { mutableStateOf(false) }
     TextButton(
