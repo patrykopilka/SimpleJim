@@ -39,7 +39,11 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,17 +66,41 @@ import com.simplejim.tracker.R
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
+import com.simplejim.tracker.WorkoutDraft
 import com.simplejim.tracker.toWorkoutSetOrNull
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.standards.ExerciseCatalog
+import com.simplejim.tracker.standards.LoadConvention
+import com.simplejim.tracker.standards.StrengthDashboard
+import com.simplejim.tracker.standards.StrengthRange
+import com.simplejim.tracker.standards.match
+import com.simplejim.tracker.standards.rememberExerciseCatalog
+import com.simplejim.tracker.ui.theme.Appearance
+import com.simplejim.tracker.ui.theme.AppearanceButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
-internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: CardioViewModel) {
+internal fun SimpleJimApp(
+    viewModel: SimpleJimViewModel,
+    cardioViewModel: CardioViewModel,
+    appearance: Appearance,
+    onAppearanceChange: (Appearance) -> Unit,
+) {
+    val catalog = rememberExerciseCatalog()
     val state = viewModel.uiState
+    val referenceSex = viewModel.referenceSex
+    val lifter = viewModel.lifter
+    val hasStandards = catalog.loading || catalog.standards.isNotEmpty()
+    val tabs = SimpleJimTab.entries.filter { it != SimpleJimTab.Home || hasStandards }
+    val selected = state.selectedTab.takeIf { it in tabs } ?: SimpleJimTab.Track
+    val timeline = if (state.historyReady && catalog.standards.isNotEmpty()) {
+        rememberStrengthTimeline(state.history, catalog, referenceSex, lifter)
+    } else null
+    var range by rememberSaveable { mutableStateOf<StrengthRange?>(null) }
     val strength = viewModel.strengthHistory
     BackHandler(enabled = state.selectedTab == SimpleJimTab.History && strength.isOpen) {
         viewModel.goBackFromStrengthHistory()
@@ -111,14 +139,14 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
                 .consumeWindowInsets(innerPadding)
                 .imePadding(),
         ) {
-            CompactHeader()
+            CompactHeader(appearance, onAppearanceChange)
             TabRow(
-                selectedTabIndex = state.selectedTab.ordinal,
+                selectedTabIndex = tabs.indexOf(selected),
                 containerColor = MaterialTheme.colorScheme.background,
             ) {
-                SimpleJimTab.entries.forEach { tab ->
+                tabs.forEach { tab ->
                     Tab(
-                        selected = state.selectedTab == tab,
+                        selected = selected == tab,
                         onClick = { viewModel.selectTab(tab) },
                         text = { Text(text = tab.name) },
                         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -126,8 +154,30 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
                 }
             }
 
-            when (state.selectedTab) {
+            when (selected) {
+                SimpleJimTab.Home -> StrengthHome(
+                    modifier = Modifier.weight(1f),
+                    timeline = timeline,
+                    selectedRange = range,
+                    onRangeChange = { range = it },
+                    catalog = catalog,
+                    referenceSex = referenceSex,
+                    onReferenceChange = viewModel::selectReferenceSex,
+                    onProfileChange = viewModel::setLifterProfile,
+                    onTrack = { viewModel.selectTab(SimpleJimTab.Track) },
+                    onAdd = {
+                        viewModel.addPresetExercise(it)
+                        viewModel.selectTab(SimpleJimTab.Track)
+                    },
+                    canAdd = state.draftReady && !state.draftBusy && state.pendingDraftReplacement == null &&
+                        state.draftStorageError == null,
+                    loadFailed = !state.historyReady && state.draftStorageError != null,
+                    draftError = state.draftStorageError != null,
+                    hasDraft = WorkoutDraft(state.draftNotes, state.draftExercises).hasMeaningfulInput(),
+                )
                 SimpleJimTab.Track -> TrackScreen(
+                    catalog = catalog,
+                    dashboard = timeline?.current,
                     keyboardVisible = keyboardVisible,
                     modifier = Modifier.weight(1f),
                     state = state,
@@ -165,29 +215,32 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
 
                 SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel)
             }
-            if (state.selectedTab == SimpleJimTab.Track && state.draftReady && !keyboardVisible) {
+            if (selected == SimpleJimTab.Track && state.draftReady && !keyboardVisible) {
                 SaveBar(onSaveWorkout = viewModel::saveWorkout, enabled = !state.draftBusy)
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CompactHeader() {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
-        )
-        LiftLogStamp()
+private fun CompactHeader(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = LocalDensity.current.fontScale
+        val showStamp = maxWidth >= 392.dp * scale
+        val largeTitle = maxWidth >= (if (showStamp) 446.dp else 340.dp) * scale
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = if (largeTitle) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            if (showStamp) LiftLogStamp()
+            AppearanceButton(appearance, onAppearanceChange)
+        }
     }
 }
 
@@ -236,6 +289,8 @@ private fun SaveBar(onSaveWorkout: () -> Unit, enabled: Boolean) {
 
 @Composable
 private fun TrackScreen(
+    catalog: ExerciseCatalog,
+    dashboard: StrengthDashboard?,
     keyboardVisible: Boolean,
     modifier: Modifier,
     state: SimpleJimUiState,
@@ -314,7 +369,10 @@ private fun TrackScreen(
 
             item {
                 QuickAddRow(
+                    catalog = catalog,
+                    dashboard = dashboard,
                     presets = state.quickPresets,
+                    enabled = !state.draftBusy && state.pendingDraftReplacement == null,
                     onAddPresetExercise = onAddPresetExercise,
                 )
             }
@@ -332,6 +390,21 @@ private fun TrackScreen(
                 ExerciseEditorCard(
                     index = index,
                     exercise = exercise,
+                    measurementHint = catalog.match(exercise.name)?.let { template ->
+                        when (template.load) {
+                            LoadConvention.NONE -> {
+                                val rows = catalog.standards[template.name].orEmpty()
+                                when {
+                                    rows.any { it.unit == "reps" } -> "For bodyweight reps, enter 0 lb."
+                                    rows.any { it.unit == "sec" } -> "Use Compare for timed exercises."
+                                    else -> null
+                                }
+                            }
+                            LoadConvention.DUMBBELL -> "Enter the weight of one dumbbell."
+                            LoadConvention.BAR -> "Include the bar in the weight."
+                            else -> null
+                        }
+                    },
                     canRemoveExercise = state.draftExercises.size > 1,
                     onNameChange = { onExerciseNameChange(exercise.id, it) },
                     onWeightChange = { setId, weight -> onSetWeightChange(exercise.id, setId, weight) },
@@ -372,18 +445,25 @@ private fun TrackScreen(
 
 @Composable
 private fun QuickAddRow(
+    catalog: ExerciseCatalog,
+    dashboard: StrengthDashboard?,
+    enabled: Boolean,
     presets: List<String>,
     onAddPresetExercise: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Quick add",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Quick add",
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            BrowseExercisesButton(catalog, enabled, onAddPresetExercise, dashboard)
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(presets) { preset ->
-                OutlinedButton(onClick = { onAddPresetExercise(preset) }) {
+                OutlinedButton(enabled = enabled, onClick = { onAddPresetExercise(preset) }) {
                     Text(preset)
                 }
             }
@@ -403,6 +483,7 @@ internal fun ExerciseEditorCard(
     onAddSet: () -> Unit,
     onCopyLastSet: () -> Unit,
     onRemoveLastSet: () -> Unit,
+    measurementHint: String? = null,
     onRemoveExercise: () -> Unit,
 ) {
     Card(
@@ -443,6 +524,9 @@ internal fun ExerciseEditorCard(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 singleLine = true,
             )
+            if (measurementHint != null) {
+                Text(measurementHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
             HorizontalDivider(
                 modifier = Modifier.padding(top = 4.dp),

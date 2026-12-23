@@ -40,6 +40,7 @@ class WorkoutLoggingSmokeTest {
         val repository = WorkoutRepository(context)
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Track").performClick()
             compose.waitUntil(timeoutMillis = 5_000) {
                 compose.onAllNodesWithText("Quick add", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
@@ -80,10 +81,10 @@ class WorkoutLoggingSmokeTest {
 
         // New Activity/ViewModel; this is not an OS process restart.
         ActivityScenario.launch(MainActivity::class.java).use {
-            compose.waitUntil(timeoutMillis = 5_000) {
-                compose.onAllNodesWithText("Quick add", substring = false).fetchSemanticsNodes().isNotEmpty()
-            }
             compose.onNodeWithText("History", substring = false).performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()
+            }
             assertHistoryCard(name)
         }
     }

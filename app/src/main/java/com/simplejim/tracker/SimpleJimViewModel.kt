@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.data.DraftRevisionConflict
 import com.simplejim.tracker.data.WorkoutRepository
 import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
 import com.simplejim.tracker.strength.StrengthSnapshotGate
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,7 @@ private val DEFAULT_PRESET_EXERCISES = listOf(
 )
 
 enum class SimpleJimTab {
+    Home,
     Track,
     History,
     Cardio,
@@ -38,10 +40,11 @@ enum class DraftReplacementAction {
 }
 
 data class SimpleJimUiState(
-    val selectedTab: SimpleJimTab = SimpleJimTab.Track,
+    val selectedTab: SimpleJimTab = SimpleJimTab.Home,
     val draftNotes: String = "",
     val draftExercises: List<DraftExercise> = emptyList(),
     val history: List<WorkoutSession> = emptyList(),
+    val historyReady: Boolean = false,
     val validationMessage: String? = null,
     val lastSavedAt: Long? = null,
     val draftReady: Boolean = false,
@@ -72,6 +75,38 @@ internal data class StrengthHistoryState(
 }
 
 class SimpleJimViewModel(application: Application) : AndroidViewModel(application) {
+    private val comparisons = application.getSharedPreferences("comparison", 0)
+    private var overallSex by mutableStateOf(
+        if (comparisons.getString("group", null) == "F") "F" else "M",
+    )
+    internal var lifter by mutableStateOf(
+        LifterProfile.parse(
+            comparisons.getString("sex", null).orEmpty(),
+            comparisons.getString("age", null).orEmpty(),
+            comparisons.getString("bodyweight", null).orEmpty(),
+            comparisons.getString("weightUnit", null).orEmpty(),
+        ),
+    )
+        private set
+    internal val referenceSex: String get() = lifter?.sex ?: overallSex
+
+    internal fun setLifterProfile(value: LifterProfile?) {
+        // A null string removes that key. Clearing a profile restores the pre-profile selection.
+        comparisons.edit()
+            .putString("sex", value?.sex)
+            .putString("age", value?.age?.toString())
+            .putString("bodyweight", value?.weight?.toPlainString())
+            .putString("weightUnit", value?.weightUnit)
+            .apply()
+        lifter = value
+    }
+
+    internal fun selectReferenceSex(group: String) {
+        require(group == "M" || group == "F")
+        overallSex = group
+        comparisons.edit().putString("group", group).apply()
+    }
+
     private var idCounter = 1L
     private val repository = WorkoutRepository(application)
     internal var strengthHistory by mutableStateOf(StrengthHistoryState())
@@ -167,7 +202,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun restoreDraft() {
         val history = repository.loadWorkouts()
-        uiState = uiState.copy(history = history)
+        uiState = uiState.copy(history = history, historyReady = true)
         val stored = repository.readDraft()
         draftRevision = stored.revision
         val draft = try {

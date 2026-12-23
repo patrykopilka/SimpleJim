@@ -1,6 +1,8 @@
 package com.simplejim.tracker.strength
 
 import com.simplejim.tracker.data.readExerciseArray
+import java.math.BigDecimal
+import java.math.MathContext
 import java.util.Locale
 import org.json.JSONException
 
@@ -123,8 +125,13 @@ private fun SavedStrengthSet.isValid(): Boolean = sessionId > 0 &&
 private fun List<SavedStrengthSet>.heaviest(): SavedStrengthSet? = maxByOrNull { it.load.toKilograms() }
 
 private fun SavedStrengthSet.estimate(): EstimatedOneRepMax? {
-    // A logged single is measured, not estimated. Zero work and 11+ reps give no estimate.
-    if (reps !in 2..10 || load.value <= 0.0) return null
-    val kilograms = load.toKilograms() * (1.0 + reps / 30.0)
-    return kilograms.takeIf { it.isFinite() && it > 0.0 }?.let { EstimatedOneRepMax(it, this) }
+    val kilograms = epleyEstimate(load.toKilograms(), reps) ?: return null
+    return EstimatedOneRepMax(kilograms.toDouble(), this)
+}
+
+/** Keep the entered unit for comparisons. Display rounding must never award the next band. */
+internal fun epleyEstimate(weight: Double, reps: Int): BigDecimal? {
+    if (!weight.isFinite() || weight <= 0.0 || reps !in 2..10) return null
+    val total = BigDecimal.valueOf(weight) * (30 + reps).toBigDecimal()
+    return total.divide(30.toBigDecimal(), MathContext.DECIMAL128).takeIf { it.toDouble().isFinite() }
 }
