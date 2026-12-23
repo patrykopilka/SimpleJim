@@ -28,7 +28,7 @@ class AppearanceButtonTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun optionsApplyThePaletteAndCancelKeepsTheCurrentSelection() {
+    fun kiloIsTheDefaultAndFollowsTheSelectedMode() {
         val selection = mutableStateOf(Appearance.System)
         val deviceDark = mutableStateOf(false)
         var background = Color.Unspecified
@@ -37,7 +37,7 @@ class AppearanceButtonTest {
                 SimpleJimTheme(darkTheme = selection.value.isDark(deviceDark.value)) {
                     val color = MaterialTheme.colorScheme.background
                     SideEffect { background = color }
-                    AppearanceButton(selection.value) { selection.value = it }
+                    AppearanceButton(selection.value, onDesignChange = {}) { selection.value = it }
                 }
             }
         }
@@ -50,8 +50,9 @@ class AppearanceButtonTest {
             compose.onNodeWithText("Appearance").assertDoesNotExist()
         }
         open("Follow system")
+        compose.onNodeWithText("Kilo").performScrollTo().assertIsSelected()
         choose("Dark")
-        compose.runOnIdle { assertEquals(Graphite, background) }
+        compose.runOnIdle { assertEquals(Design.Kilo.colors(dark = true).background, background) }
         open("Dark")
         compose.onNodeWithText("Cancel").assertIsDisplayed().performClick()
         compose.onNodeWithText("Appearance").assertDoesNotExist()
@@ -59,25 +60,65 @@ class AppearanceButtonTest {
         open("Dark")
         choose("Light")
         compose.runOnIdle { deviceDark.value = true }
-        compose.runOnIdle { assertEquals(Paper, background) }
+        compose.runOnIdle { assertEquals(Design.Kilo.colors(dark = false).background, background) }
         open("Light")
         choose("Follow system")
-        compose.runOnIdle { assertEquals(Graphite, background) }
+        compose.runOnIdle { assertEquals(Design.Kilo.colors(dark = true).background, background) }
     }
 
     @Test
-    fun settingsReopenWithTheLastChoiceAndUnknownStoredValuesUseSystem() {
+    fun unknownDesignFallsBackToKiloAndEverySelectionPersistsIndependentlyOfMode() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = "appearance-test-" + UUID.randomUUID()
         val preferences = context.getSharedPreferences(file, Context.MODE_PRIVATE)
         try {
-            assertEquals(Appearance.System, AppearanceSettings(preferences).current)
+            preferences.edit().putString("design", "unknown").putString("theme", "dark").apply()
+            val settings = AppearanceSettings(preferences)
+            assertEquals(Design.Kilo, settings.design)
+            compose.setContent {
+                SimpleJimTheme(darkTheme = settings.current.isDark(false), design = settings.design) {
+                    AppearanceButton(settings.current, settings::selectDesign, settings::select)
+                }
+            }
+            for (design in Design.entries) {
+                compose.onNodeWithContentDescription("Appearance").performClick()
+                compose.onNodeWithText("Dark").assertIsSelected()
+                compose.onNodeWithText(settings.design.label).performScrollTo().assertIsSelected()
+                compose.onNodeWithText(design.label).performScrollTo().performClick()
+                compose.onNodeWithText("Appearance").assertDoesNotExist()
+                val reloaded = AppearanceSettings(preferences)
+                assertEquals(design, reloaded.design)
+                assertEquals(Appearance.Dark, reloaded.current)
+            }
+        } finally {
+            context.deleteSharedPreferences(file)
+        }
+    }
+
+    @Test
+    fun newAndModeOnlyInstallsUseKiloAndExplicitOriginalSurvivesModeChanges() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = "appearance-test-" + UUID.randomUUID()
+        val preferences = context.getSharedPreferences(file, Context.MODE_PRIVATE)
+        try {
+            val fresh = AppearanceSettings(preferences)
+            assertEquals(Appearance.System, fresh.current)
+            assertEquals(Design.Kilo, fresh.design)
+            // Before design selection existed, only the mode was stored.
+            preferences.edit().putString("theme", "light").apply()
+            val upgraded = AppearanceSettings(preferences)
+            assertEquals(Appearance.Light, upgraded.current)
+            assertEquals(Design.Kilo, upgraded.design)
+            upgraded.selectDesign(Design.Classic)
             for (mode in listOf(Appearance.Dark, Appearance.Light, Appearance.System)) {
                 AppearanceSettings(preferences).select(mode)
-                assertEquals(mode, AppearanceSettings(preferences).current)
+                val reloaded = AppearanceSettings(preferences)
+                assertEquals(mode, reloaded.current)
+                assertEquals(Design.Classic, reloaded.design)
             }
             preferences.edit().putString("theme", "unknown").apply()
             assertEquals(Appearance.System, AppearanceSettings(preferences).current)
+            assertEquals(Design.Classic, AppearanceSettings(preferences).design)
         } finally {
             context.deleteSharedPreferences(file)
         }

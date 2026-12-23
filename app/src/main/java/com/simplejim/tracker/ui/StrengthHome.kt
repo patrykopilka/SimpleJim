@@ -42,6 +42,11 @@ import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.standards.standardNumber
 import com.simplejim.tracker.strength.LoadUnit
+import com.simplejim.tracker.ui.theme.Design
+import com.simplejim.tracker.ui.theme.LocalDesign
+import com.simplejim.tracker.ui.theme.LogRule
+import com.simplejim.tracker.ui.theme.logBorder
+import com.simplejim.tracker.ui.theme.logEdge
 
 private val panel = Modifier.widthIn(max = 570.dp).fillMaxWidth()
 private val groups = StrengthGroup.entries
@@ -112,7 +117,10 @@ internal fun StrengthHome(
         }
         val count = axes.count { it.level != null }
         item {
-            Surface(panel, shape = RoundedCornerShape(18.dp)) {
+            Surface(
+                panel.logEdge(), border = logBorder(),
+                shape = if (LocalDesign.current == Design.Classic) RoundedCornerShape(18.dp) else MaterialTheme.shapes.medium,
+            ) {
                 Column(
                     Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -232,7 +240,7 @@ private fun OverallScore(current: ScoresOnDate, previous: ScoresOnDate?) {
     val reading = current.overallReading()
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
-    HorizontalDivider(color = colors.outlineVariant)
+    LogRule()
     Column(panel.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text("Overall strength", style = type.labelLarge, color = colors.onSurfaceVariant)
         if (reading == null) {

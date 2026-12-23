@@ -2,7 +2,9 @@ package com.simplejim.tracker.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -25,11 +28,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -69,21 +79,28 @@ import com.simplejim.tracker.R
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
-import com.simplejim.tracker.isBackdatedWorkout
-import com.simplejim.tracker.toWorkoutSetOrNull
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.isBackdatedWorkout
+import com.simplejim.tracker.scoring.isLegacyBenchName
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.LoadConvention
 import com.simplejim.tracker.standards.StrengthDashboard
 import com.simplejim.tracker.standards.StrengthRange
-import com.simplejim.tracker.scoring.isLegacyBenchName
 import com.simplejim.tracker.standards.match
 import com.simplejim.tracker.standards.rememberExerciseCatalog
+import com.simplejim.tracker.toWorkoutSetOrNull
 import com.simplejim.tracker.ui.theme.Appearance
 import com.simplejim.tracker.ui.theme.AppearanceButton
-import kotlinx.coroutines.launch
+import com.simplejim.tracker.ui.theme.Design
+import com.simplejim.tracker.ui.theme.ExerciseHeading
+import com.simplejim.tracker.ui.theme.LocalDesign
+import com.simplejim.tracker.ui.theme.LogRule
+import com.simplejim.tracker.ui.theme.Masthead
+import com.simplejim.tracker.ui.theme.SetLine
+import com.simplejim.tracker.ui.theme.logBorder
+import com.simplejim.tracker.ui.theme.logEdge
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -91,6 +108,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun SimpleJimApp(
@@ -98,6 +116,7 @@ internal fun SimpleJimApp(
     cardioViewModel: CardioViewModel,
     appearance: Appearance,
     onAppearanceChange: (Appearance) -> Unit,
+    onDesignChange: (Design) -> Unit,
 ) {
     val catalog = rememberExerciseCatalog()
     val state = viewModel.uiState
@@ -144,18 +163,24 @@ internal fun SimpleJimApp(
                 .consumeWindowInsets(innerPadding)
                 .imePadding(),
         ) {
-            CompactHeader(appearance, onAppearanceChange)
-            TabRow(
-                selectedTabIndex = tabs.indexOf(selected),
-                containerColor = MaterialTheme.colorScheme.background,
-            ) {
-                tabs.forEach { tab ->
-                    Tab(
-                        selected = selected == tab,
-                        onClick = { viewModel.selectTab(tab) },
-                        text = { Text(text = tab.name) },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            if (LocalDesign.current != Design.Classic) {
+                Masthead(selected, keyboardVisible, viewModel::selectTab) {
+                    AppearanceButton(appearance, onDesignChange, onAppearanceChange)
+                }
+            } else {
+                CompactHeader(appearance, onAppearanceChange, onDesignChange)
+                TabRow(
+                    selectedTabIndex = tabs.indexOf(selected),
+                    containerColor = MaterialTheme.colorScheme.background,
+                ) {
+                    tabs.forEach { tab ->
+                        Tab(
+                            selected = selected == tab,
+                            onClick = { viewModel.selectTab(tab) },
+                            text = { Text(text = tab.name) },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -246,7 +271,11 @@ internal fun SimpleJimApp(
 }
 
 @Composable
-private fun CompactHeader(appearance: Appearance, onAppearanceChange: (Appearance) -> Unit) {
+private fun CompactHeader(
+    appearance: Appearance,
+    onAppearanceChange: (Appearance) -> Unit,
+    onDesignChange: (Design) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale
         val showStamp = maxWidth >= 392.dp * scale
@@ -262,7 +291,7 @@ private fun CompactHeader(appearance: Appearance, onAppearanceChange: (Appearanc
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
             if (showStamp) LiftLogStamp()
-            AppearanceButton(appearance, onAppearanceChange)
+            AppearanceButton(appearance, onDesignChange, onAppearanceChange)
         }
     }
 }
@@ -295,18 +324,27 @@ private fun LiftLogStamp() {
 
 @Composable
 private fun SaveBar(date: LocalDate?, onSaveWorkout: () -> Unit, enabled: Boolean) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    val classic = LocalDesign.current == Design.Classic
+    Surface(color = if (classic) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background) {
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Button(
                 onClick = onSaveWorkout,
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    .heightIn(min = if (classic) 0.dp else 52.dp),
+                shape = if (classic) RoundedCornerShape(12.dp) else MaterialTheme.shapes.medium,
             ) {
                 val label = if (date == null) "Save Workout"
                     else "Save Workout · ${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))}"
-                Text(label, modifier = Modifier.padding(vertical = 2.dp))
+                val design = LocalDesign.current
+                val standard = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                val style = if (date != null && !classic) standard else when (design) {
+                    Design.Classic -> MaterialTheme.typography.labelLarge
+                    Design.Bro -> design.display(25)
+                    else -> standard
+                }
+                Text(label, modifier = Modifier.padding(vertical = 2.dp), style = style)
             }
         }
     }
@@ -335,6 +373,7 @@ private fun TrackScreen(
     onRetryDraftStorage: () -> Unit,
     onRepeatLastWorkout: () -> Unit,
 ) {
+    val classic = LocalDesign.current == Design.Classic
     Column(modifier = modifier.fillMaxWidth()) {
         // Leave the focused field visible on small screens. Restore the warning on dismiss
         // if the user has not edited the draft. Storage failures remain visible.
@@ -368,27 +407,42 @@ private fun TrackScreen(
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (classic) 12.dp else 9.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Workout log",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = when {
-                            !state.draftReady && state.draftBusy -> "Loading workout draft…"
-                            !state.draftReady -> "Workout draft not loaded."
-                            state.draftBusy -> "Updating workout…"
-                            state.pendingDraftWrites > 0 -> "Saving draft…"
-                            state.history.isEmpty() -> "Start with one exercise."
-                            else -> "Last session · ${formatSessionDate(state.history.first())}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Workout log",
+                            style = if (classic) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Text(
+                            text = when {
+                                !state.draftReady && state.draftBusy -> "Loading workout draft…"
+                                !state.draftReady -> "Workout draft not loaded."
+                                state.draftBusy -> "Updating workout…"
+                                state.pendingDraftWrites > 0 -> "Saving draft…"
+                                !classic -> {
+                                    val exercises = state.draftExercises.count { it.hasInput() }
+                                    val sets = state.draftExercises.sumOf { ex -> ex.sets.count { it.toWorkoutSetOrNull() != null } }
+                                    if (exercises == 0) "Start with one exercise."
+                                    else "$exercises " + (if (exercises == 1) "exercise" else "exercises") +
+                                        "  ·  $sets " + (if (sets == 1) "set" else "sets")
+                                }
+                                state.history.isEmpty() -> "Start with one exercise."
+                                else -> "Last session · ${formatSessionDate(state.history.first())}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!classic && state.draftReady && state.canRepeatLastWorkout) {
+                        TextButton(
+                            onClick = onRepeatLastWorkout,
+                            enabled = !state.draftBusy && state.pendingDraftReplacement == null,
+                        ) { Text("Repeat last") }
+                    }
                 }
             }
 
@@ -416,7 +470,7 @@ private fun TrackScreen(
                 )
             }
 
-            if (state.canRepeatLastWorkout) {
+            if (classic && state.canRepeatLastWorkout) {
                 item {
                     TextButton(onClick = onRepeatLastWorkout) { Text("Repeat Last Workout") }
                 }
@@ -458,9 +512,10 @@ private fun TrackScreen(
             item {
                 OutlinedButton(
                     onClick = onAddExercise,
+                    shape = if (classic) CircleShape else MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Add New Exercise")
+                    Text(if (classic) "Add New Exercise" else "Add exercise")
                 }
             }
 
@@ -471,7 +526,7 @@ private fun TrackScreen(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Workout notes (optional)") },
                     maxLines = 4,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = if (classic) RoundedCornerShape(12.dp) else MaterialTheme.shapes.small,
                 )
             }
 
@@ -501,10 +556,54 @@ private fun QuickAddRow(
             )
             BrowseExercisesButton(catalog, enabled, onAddPresetExercise, dashboard, loggedNames)
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(presets) { preset ->
-                OutlinedButton(enabled = enabled, onClick = { onAddPresetExercise(preset) }) {
-                    Text(preset)
+        val design = LocalDesign.current
+        val classic = design == Design.Classic
+        val scroll = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        val forward = scroll.canScrollForward
+        val c = MaterialTheme.colorScheme
+        val filled = design == Design.Rat || design == Design.Kilo
+        Box(Modifier.fillMaxWidth()) {
+            LazyRow(
+                state = scroll,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(end = if (classic) 0.dp else 48.dp),
+            ) {
+                items(presets) { preset ->
+                    OutlinedButton(
+                        enabled = enabled,
+                        onClick = { onAddPresetExercise(preset) },
+                        shape = if (classic) CircleShape else MaterialTheme.shapes.small,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (filled) c.primaryContainer else Color.Transparent,
+                        ),
+                        border = when {
+                            filled -> null
+                            design == Design.Bro -> BorderStroke(1.5.dp, c.onSurface)
+                            else -> ButtonDefaults.outlinedButtonBorder
+                        },
+                        contentPadding = PaddingValues(horizontal = if (classic) 24.dp else 13.dp, vertical = 8.dp),
+                    ) {
+                        Text(preset)
+                    }
+                }
+            }
+            if (!classic && (forward || scroll.canScrollBackward)) {
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            scroll.animateScrollToItem(
+                                if (forward) (scroll.firstVisibleItemIndex + 1).coerceAtMost(presets.lastIndex) else 0,
+                            )
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd).background(c.background),
+                ) {
+                    Icon(
+                        if (forward) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        if (forward) "More quick lifts" else "First quick lifts",
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
             }
         }
@@ -526,25 +625,34 @@ internal fun ExerciseEditorCard(
     measurementHint: String? = null,
     onRemoveExercise: () -> Unit,
 ) {
+    val classic = LocalDesign.current == Design.Classic
     Card(
+        modifier = Modifier.fillMaxWidth().logEdge(),
+        border = logBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
+        shape = if (classic) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium,
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (classic) 12.dp else 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val fullNameField = classic || LocalDensity.current.fontScale >= 1.25f ||
+                (canRemoveExercise && LocalConfiguration.current.screenWidthDp < 370)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Exercise ${index + 1}",
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
+                if (fullNameField) {
+                    Text(
+                        text = "Exercise ${index + 1}",
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    ExerciseHeading(index, exercise.name, onNameChange, Modifier.weight(1f))
+                }
                 if (canRemoveExercise) {
                     TextButton(
                         onClick = onRemoveExercise,
@@ -555,10 +663,10 @@ internal fun ExerciseEditorCard(
                 }
             }
 
-            OutlinedTextField(
+            if (fullNameField) OutlinedTextField(
                 value = exercise.name,
                 onValueChange = onNameChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Exercise ${index + 1} name" },
                 label = { Text("Name (e.g. Squat)") },
                 shape = RoundedCornerShape(10.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -574,10 +682,7 @@ internal fun ExerciseEditorCard(
                 Text(measurementHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(top = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
+            LogRule(Modifier.padding(top = 4.dp))
 
             exercise.sets.forEachIndexed { setIndex, set ->
                 key(set.id) {
@@ -593,8 +698,11 @@ internal fun ExerciseEditorCard(
                 }
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onAddSet) { Text("Add blank set") }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (classic) Arrangement.spacedBy(4.dp) else Arrangement.SpaceBetween,
+            ) {
+                TextButton(onClick = onAddSet) { Text(if (classic) "Add blank set" else "+ Add set") }
                 TextButton(
                     onClick = onCopyLastSet,
                     enabled = exercise.sets.lastOrNull()?.toWorkoutSetOrNull() != null,
@@ -602,7 +710,7 @@ internal fun ExerciseEditorCard(
 
                 if (exercise.sets.size > 1) {
                     TextButton(onClick = onRemoveLastSet) {
-                        Text("Remove last set", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (classic) "Remove last set" else "Remove last", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -622,7 +730,8 @@ private fun SetEditorRow(
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val stackFields = maxWidth < 252.dp || LocalDensity.current.fontScale >= 1.25f
-        val shape = RoundedCornerShape(10.dp)
+        val classic = LocalDesign.current == Design.Classic
+        val shape = if (classic) RoundedCornerShape(10.dp) else MaterialTheme.shapes.small
         val number: @Composable () -> Unit = {
             Text(
                 text = "Set $setNumber",
@@ -662,7 +771,9 @@ private fun SetEditorRow(
             )
         }
 
-        if (stackFields) {
+        if (!classic && !stackFields) {
+            SetLine(setNumber, setLabel, weight, reps, hasNextSet, onWeightChange, onRepsChange)
+        } else if (stackFields) {
             Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 number()
                 weightField(Modifier.fillMaxWidth())
@@ -740,8 +851,9 @@ internal fun HistoryScreen(
 @Composable
 private fun HistorySessionCard(session: WorkoutSession) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().logEdge(),
+        border = logBorder(),
+        shape = if (LocalDesign.current == Design.Classic) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -800,7 +912,7 @@ private fun StatusCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(12.dp),
+        shape = if (LocalDesign.current == Design.Classic) RoundedCornerShape(12.dp) else MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = contentColor,

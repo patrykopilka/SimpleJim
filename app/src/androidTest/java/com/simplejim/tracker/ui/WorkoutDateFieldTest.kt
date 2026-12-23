@@ -56,11 +56,11 @@ class WorkoutDateFieldTest {
     @Test
     fun calendarCanCancelOrCommitALeapDayAndResetToToday() {
         show(compact = false)
-        compose.onNodeWithText("Workout date").performClick()
+        compose.onNodeWithText("Backdated", substring = true).performClick()
         compose.onNodeWithText("Saturday, February 29, 2020").performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(original, chosen.value) }
-        compose.onNodeWithText("Workout date").performClick()
+        compose.onNodeWithText("Backdated", substring = true).performClick()
         compose.onNodeWithText("Saturday, February 29, 2020").performClick()
         compose.onNodeWithText("Set date").performClick()
         compose.runOnIdle { assertEquals(LocalDate.of(2020, 2, 29), chosen.value) }
@@ -71,7 +71,7 @@ class WorkoutDateFieldTest {
     @Test
     fun typingTheDisplayedTodayClearsAnEarlierDraftDate() {
         show(compact = true, today = LocalDate.of(2024, 3, 1))
-        compose.onNodeWithText("Workout date").performClick()
+        compose.onNodeWithText("Backdated", substring = true).performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("03012024")
         compose.onNodeWithText("Set date").performClick()
         compose.runOnIdle { assertNull(chosen.value) }
@@ -80,7 +80,7 @@ class WorkoutDateFieldTest {
     @Test
     fun compactKeyboardRejectsFutureAndInvalidDates() {
         show(compact = true)
-        compose.onNodeWithText("Workout date").performClick()
+        compose.onNodeWithText("Backdated", substring = true).performClick()
         val input = compose.onNode(hasSetTextAction())
         input.performTextReplacement("1231${LocalDate.now().year + 1}")
         compose.onNodeWithText("Set date").assertIsNotEnabled()

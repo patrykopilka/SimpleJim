@@ -23,17 +23,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.simplejim.tracker.ui.theme.Design
+import com.simplejim.tracker.ui.theme.LocalDesign
 import kotlin.math.ceil
 
 internal data class RadarAxis(val label: String, val level: Double?, val previous: Double? = null)
 
 @Composable
 internal fun radarPrimaryColor(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF56E3A9) else Color(0xFF008055)
+    if (LocalDesign.current != Design.Classic) MaterialTheme.colorScheme.secondary
+    else if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF56E3A9) else Color(0xFF008055)
 
 @Composable
 internal fun radarPreviousColor(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF90BFFF) else Color(0xFF2455BE)
+    if (LocalDesign.current != Design.Classic) MaterialTheme.colorScheme.tertiary
+    else if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF90BFFF) else Color(0xFF2455BE)
 
 private fun Double.validScore() = isFinite() && this > 0.0
 

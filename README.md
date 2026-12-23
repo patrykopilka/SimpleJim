@@ -6,7 +6,7 @@ SimpleJim is a simple Android gym log. Enter a lift, weight and reps, copy a set
 
 Use the **app** debug configuration on a disposable emulator. The launcher label is **SimpleJim Standards Dev** and the debug package is `com.simplejim.tracker.standardsqa`. It uses Room schema 3 and has separate storage from the earlier cardio preview. Keep it separate from your personal installation.
 
-Use the appearance button in the header to choose **Follow system**, **Light** or **Dark**. Your selection applies across tabs and persists when you reopen the app.
+Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/themes.md) and set **Follow system**, **Light** or **Dark** independently. SimpleJim remembers both choices across tabs and restarts. **Kilo** is the default. Select **Original** to keep the previous layout.
 
 **Cardio** logs treadmill, stair machine, outdoor run and outdoor walk sessions. Enter duration as `mm:ss` or `hh:mm:ss`. Select miles or kilometres before entering distance. Stairs use floors and an optional level. **Save cardio** adds the activity to Cardio history. Only saved cardio entries survive process death. Track retains its separate strength draft.
 
