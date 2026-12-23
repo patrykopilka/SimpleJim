@@ -39,6 +39,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.isBackdatedWorkout
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.Lift
 import com.simplejim.tracker.scoring.Movement
@@ -142,7 +143,12 @@ internal fun SetReviewDialog(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReviewChoice(row: ReviewSet, current: Confirmation, update: (Confirmation) -> Unit) {
-    val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(row.performedAt))
+    val formatter = if (isBackdatedWorkout(row.key.sessionId, row.performedAt)) {
+        DateFormat.getDateInstance(DateFormat.MEDIUM)
+    } else {
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+    }
+    val date = formatter.format(Date(row.performedAt))
     val description = "Set ${row.key.setIndex + 1} · ${standardNumber(row.set.weight)} lb × ${row.set.reps}"
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(row.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)

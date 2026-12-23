@@ -1,8 +1,11 @@
 package com.simplejim.tracker
 
+import java.time.LocalDate
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,11 +55,39 @@ class WorkoutDraftJsonTest {
              {"weight":"102.","reps":""},{"weight":"102.","reps":""}]}]}
         """.trimIndent()
         val draft = WorkoutDraftJson.decode(legacy)
+        assertNull(draft.performedDate)
+        assertFalse(JSONObject(WorkoutDraftJson.encode(draft)).has("performedDate"))
         val sets = draft.exercises.single().sets
         assertEquals(2, sets.map { it.id }.distinct().size)
         assertTrue(sets.all { it.weight == "102." && it.reps == "" })
         assertEquals(draft, WorkoutDraftJson.decode(legacy))
         assertEquals(draft, WorkoutDraftJson.decode(WorkoutDraftJson.encode(draft)))
+    }
+
+    @Test
+    fun aSelectedCalendarDateSurvivesRestoreAndCanBeClearedWithoutChangingRawSets() {
+        val exercise = DraftExercise(1, "Squat", listOf(DraftSet("102.", "")))
+        val original = WorkoutDraft("before work", listOf(exercise))
+        for (day in listOf(LocalDate.of(1970, 1, 1), LocalDate.of(2024, 2, 29), LocalDate.of(2024, 11, 3))) {
+            val dated = original.copy(performedDate = day)
+            val payload = WorkoutDraftJson.encode(dated)
+            assertEquals(day.toString(), JSONObject(payload).getString("performedDate"))
+            val restored = WorkoutDraftJson.decode(payload)
+            assertEquals(dated, restored)
+            assertEquals(WorkoutDraftJson.encode(original), WorkoutDraftJson.encode(restored.copy(performedDate = null)))
+        }
+    }
+
+    @Test
+    fun invalidStoredDatesCannotSilentlyTurnIntoTodaysWorkout() {
+        val payload = WorkoutDraftJson.encode(WorkoutDraft("keep", listOf(DraftExercise(1))))
+        for (badDate in listOf(
+            JSONObject.NULL, true, 20240301, JSONObject(), "", "1969-12-31", "2023-02-29",
+            "2024-2-29", "2024-02-29T12:00", " 2024-02-29", "+02024-02-29", "2024-13-01",
+        )) {
+            val invalid = JSONObject(payload).put("performedDate", badDate).toString()
+            assertTrue("Accepted $badDate", runCatching { WorkoutDraftJson.decode(invalid) }.isFailure)
+        }
     }
 
     @Test

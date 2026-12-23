@@ -7,7 +7,7 @@ import androidx.room.Query
 
 @Dao
 internal interface WorkoutDao {
-    @Query("SELECT * FROM workout_sessions ORDER BY performed_at DESC")
+    @Query("SELECT * FROM workout_sessions ORDER BY performed_at DESC, id DESC")
     suspend fun getAllSessions(): List<WorkoutSessionEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)

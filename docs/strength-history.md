@@ -2,6 +2,10 @@
 
 **Home** scores recent foundational lifts. **History → Strength history → exercise** keeps your personal records and per-session estimates across all completed workouts. Both views exclude drafts.
 
+[Backdated workouts](workout-guide.md#enter-an-earlier-workout) enter the trend and any applicable Home comparisons on their chosen date.
+
+Today’s workouts use the time of saving. For an earlier date the app stores local noon in the existing timestamp field and displays the date alone. The app reads saved timestamps in your device’s current time zone. A large time zone change can shift a saved workout to an adjacent day in History and Home. Drafts keep the selected calendar date. Sessions with identical timestamps appear in save order on the chart. History shows the newest sessions first.
+
 ## Strength dashboard
 
 Open **Home → Set up profile** to enter your age, sex and bodyweight in lb or kg. Home works without the optional exercise catalog. Scores require an adult profile. Under 18, use **View strength history** to track personal progress.
@@ -70,7 +74,7 @@ The per-exercise trend uses only the Epley-style formula `estimated load = enter
 
 ## Using the read-only view
 
-Choose an exercise to see the heaviest saved set and single, followed by a session trend with each estimate and its original source. The list starts newest first and can switch to oldest first; its underlying calculation remains chronological. The view includes a compact chart above the text trend. The original figures remain in accessible text, so reading the data does not require interpreting color or using gestures. A session without an estimate says **no qualifying set**; it does not display a fabricated zero. The source line includes the entered load, unit and rep count plus the original session date and local time formatted in the device’s locale and time zone. A chronological session number also distinguishes entries with the same displayed time.
+Choose an exercise to see the heaviest saved set and single, followed by a chart and the underlying sets. The list starts newest first and can switch to oldest first. A session without an estimate says **no qualifying set**. Each source line gives the entered load, unit, reps and date, plus the time when known. A chronological session number distinguishes entries from the same day.
 
 Unreadable or incomplete sets are omitted from this view without changing the database. If all saved strength data is missing or unreadable, the view explains why nothing is shown. A storage error has a retry, which only reloads completed rows. If a workout save is in progress, the view waits for it before showing a new snapshot and retains the selected exercise when it can. Return to workout history via the Back button, or select Track to leave Strength history.
 
@@ -84,4 +88,6 @@ The calculator, chart model and text formatting are covered by JVM tests. Compil
 
 ## Reading the chart
 
-The chart puts the most recent 12 saved sessions in chronological order on two aligned scales: observed heaviest load and provisional estimated 1RM. Session slots are equally spaced (not elapsed-time spacing), both panels share a zero-based kg scale with aligned top, midpoint, and baseline guides for comparison (baseline only for all-zero history), and markers are distinct without color. An estimate does not appear for an ineligible set, and no line implies interpolation anywhere. The text rows beneath the chart retain original units, reps, source date and time, and older sessions; the graphic itself duplicates none of those rows for screen readers. All labels use wrapping Compose text rather than drawn text. This is a per-exercise read-only chart, not an always-visible Dashboard chart, an observed-single series, or a running PR envelope. Device checks remain needed for light/dark contrast, narrow screens, large font scaling, and TalkBack reading order.
+The chart opens on the latest 12 sessions in chronological order. Use **Older** and **Newer** to move through the full history. Adjacent pages share one session so you can follow changes across the page boundary. The date range identifies each page.
+
+Each session gets equal horizontal space regardless of the time between workouts. The heaviest load and estimated 1RM panels share a zero-based kg scale across pages. Missing estimates leave gaps. Distinct markers and the text rows beneath the chart let you read the values without relying on color.

@@ -13,7 +13,15 @@ Enter a decimal weight with one point or comma. The app displays `102,5` as `102
 
 For example, enter `95` lb and `8` reps for a squat. Tap **Copy last set**, then change the second row to `6` reps. The first row stays at `95 lb × 8`.
 
-**Repeat Last Workout** starts an editable draft from the latest completed workout’s exercises and sets. It is available when the latest session has complete, readable exercises. The app asks before replacing your draft if the draft contains a name, notes, or any set input. Past sessions are unchanged, and previous notes are not copied. It is not a save.
+**Repeat Last Workout** copies the exercises and sets from the most recently performed workout if they are complete and readable. It keeps your selected workout date and drops the previous notes. The app asks before replacing a draft with input.
+
+## Enter an earlier workout
+
+1. In **Track**, tap **Workout date**. Choose the day on the calendar or use **Type date** and enter eight digits in the order shown. Check the preview and tap **Set date**. Use **Today** to undo a date selection.
+2. Enter your exercises and sets. Use **Quick add** for foundational lifts. Choose **Paused Bench Press** for a new Chest score, even when entering an older session.
+3. Check the date shown on **Save Workout** before tapping it. History puts the workout on the day you chose. If newer sessions appear first, tap **View workout** to jump to the saved entry.
+
+The date stays with the draft until you save or start fresh. Each new draft defaults to today. You can save several workouts for the same day. Saving an earlier workout leaves the other sessions intact.
 
 ## Choosing a lift
 

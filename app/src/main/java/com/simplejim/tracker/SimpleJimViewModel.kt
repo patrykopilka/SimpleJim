@@ -14,6 +14,9 @@ import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
 import com.simplejim.tracker.strength.StrengthSnapshotGate
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,12 +48,13 @@ enum class DraftReplacementAction {
 data class SimpleJimUiState(
     val selectedTab: SimpleJimTab = SimpleJimTab.Home,
     val draftNotes: String = "",
+    val draftDate: LocalDate? = null,
     val draftExercises: List<DraftExercise> = emptyList(),
     val history: List<WorkoutSession> = emptyList(),
     val historyReady: Boolean = false,
     val legacyBenchSessionIds: Set<Long> = emptySet(),
     val validationMessage: String? = null,
-    val lastSavedAt: Long? = null,
+    val lastSavedId: Long? = null,
     val draftReady: Boolean = false,
     val draftBusy: Boolean = true,
     val pendingDraftWrites: Int = 0,
@@ -61,6 +65,8 @@ data class SimpleJimUiState(
 ) {
     val canRepeatLastWorkout: Boolean
         get() = history.firstOrNull()?.let { !it.hasUnreadableDetails && it.exercises.isNotEmpty() } == true
+
+    internal fun currentDraft() = WorkoutDraft(draftNotes, draftExercises, draftDate)
 }
 
 internal data class StrengthHistoryState(
@@ -156,6 +162,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
                                 draftStorageError = null,
                                 canDiscardUnreadableDraft = false,
                                 draftNotes = "",
+                                draftDate = null,
                                 draftExercises = listOf(newDraftExercise()),
                                 validationMessage = null,
                             )
@@ -167,10 +174,13 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
                                 draftStorageError = null,
                                 selectedTab = SimpleJimTab.History,
                                 draftNotes = "",
+                                draftDate = null,
                                 draftExercises = listOf(newDraftExercise()),
-                                history = (listOf(command.workout) + uiState.history).sortedByDescending { it.performedAt },
+                                history = (listOf(command.workout) + uiState.history).sortedWith(
+                                    compareByDescending<WorkoutSession> { it.performedAt }.thenByDescending { it.id },
+                                ),
                                 validationMessage = null,
-                                lastSavedAt = command.workout.performedAt,
+                                lastSavedId = command.workout.id,
                             )
                         }
                     }
@@ -230,6 +240,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
             draftStorageError = null,
             canDiscardUnreadableDraft = false,
             draftNotes = draft?.notes.orEmpty(),
+            draftDate = draft?.performedDate,
             draftExercises = draft?.exercises ?: listOf(newDraftExercise()),
         )
     }
@@ -295,6 +306,16 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun updateNotes(notes: String) {
         editDraft { copy(draftNotes = notes) }
+    }
+
+    fun updateWorkoutDate(date: LocalDate?) {
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        if (workoutPerformedAt(date, now, zone) == null) {
+            uiState = uiState.copy(validationMessage = INVALID_WORKOUT_DATE)
+            return
+        }
+        editDraft { copy(draftDate = date?.takeUnless { it == now.atZone(zone).toLocalDate() }) }
     }
 
     fun addExercise() {
@@ -414,10 +435,16 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
 
-        val timestamp = System.currentTimeMillis()
+        val now = Instant.now()
+        val performedAt = workoutPerformedAt(uiState.draftDate, now, ZoneId.systemDefault())
+        if (performedAt == null) {
+            uiState = uiState.copy(validationMessage = INVALID_WORKOUT_DATE)
+            return
+        }
         val session = WorkoutSession(
-            id = timestamp,
-            performedAt = timestamp,
+            // Separate saves on the same past date must remain distinct sessions.
+            id = now.toEpochMilli(),
+            performedAt = performedAt,
             notes = uiState.draftNotes.trim(),
             exercises = cleanedExercises,
         )
@@ -448,7 +475,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         draftCommands.trySend(DraftCommand.Persist(draft))
     }
 
-    private fun currentDraft() = WorkoutDraft(uiState.draftNotes, uiState.draftExercises)
+    private fun currentDraft() = uiState.currentDraft()
 
     private fun newDraftExercise() = DraftExercise(id = nextId())
 
@@ -459,6 +486,8 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     companion object {
+        private const val INVALID_WORKOUT_DATE = "Choose today or an earlier valid workout date."
+
         fun factory(application: Application): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {

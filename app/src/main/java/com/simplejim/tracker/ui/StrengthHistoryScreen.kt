@@ -30,7 +30,6 @@ import com.simplejim.tracker.strength.StrengthSessionRow
 import com.simplejim.tracker.strength.estimateLabel
 import com.simplejim.tracker.strength.exerciseDisplayName
 import com.simplejim.tracker.strength.sourceSetLabel
-import com.simplejim.tracker.strength.strengthChart
 import com.simplejim.tracker.strength.strengthDateTime
 import com.simplejim.tracker.strength.strengthSessionRows
 
@@ -100,7 +99,7 @@ internal fun StrengthHistoryScreen(
                         }
                     }
                 }
-                item { StrengthChartPanel(strengthChart(selected)) }
+                item { StrengthChartBrowser(selected) }
                 items(strengthSessionRows(selected, newestFirst), key = { "${it.point.sessionId}:${it.point.performedAt}" }) { row ->
                     StrengthSessionItem(row)
                 }
@@ -131,7 +130,7 @@ private fun StrengthSessionItem(row: StrengthSessionRow) {
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            StrengthHeading("Session ${row.ordinal} · ${strengthDateTime(point.performedAt)}")
+            StrengthHeading("Session ${row.ordinal} · ${strengthDateTime(point.performedAt, sessionId = point.sessionId)}")
             Text("Observed heaviest: ${sourceSetLabel(point.heaviestActual)}")
             point.heaviestSingle?.let { Text("Logged single: ${sourceSetLabel(it)}") }
             val estimate = point.bestEstimate
