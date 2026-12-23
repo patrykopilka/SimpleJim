@@ -118,7 +118,8 @@ class StrengthHomeTest {
         find("Remove profile").performScrollTo().performClick()
         find("Remove").performClick()
         find("Set up profile").assertIsDisplayed()
-        find("Overall strength").assertDoesNotExist()
+        find("Overall strength", true).assertDoesNotExist()
+        find("Last 90 days").assertDoesNotExist()
     }
 
     @Test
@@ -127,7 +128,8 @@ class StrengthHomeTest {
         history.value = listOf(session(1, 0, lift("Deadlift", 250.0)))
         show()
         find("Personal progress").assertIsDisplayed()
-        find("Overall strength").assertDoesNotExist()
+        find("Overall strength", true).assertDoesNotExist()
+        find("Last 90 days").assertDoesNotExist()
         find("View strength history").performClick()
         compose.runOnIdle { assertEquals(true, openedHistory) }
     }
@@ -164,16 +166,44 @@ class StrengthHomeTest {
     }
 
     @Test
-    fun comparisonIncludesAnExpiredGroupAndItsEarlierSources() {
+    fun olderGroupStaysOnTheRadarAndKeepsItsEarlierSources() {
         history.value = listOf(session(1, 387, lift("Paused Bench Press", 200.0)))
         show()
+        find("No recent score").assertIsDisplayed()
         compose.onNodeWithContentDescription("1 year ago").performClick().assertIsSelected()
-        scrollTo("1 earlier only")
-        scrollTo("0 of 6 scored")
+        scrollTo("1 unchanged")
+        scrollTo("1 of 6 scored")
         scrollTo("Chest")
         find("Chest").performClick()
-        scrollTo("Earlier · At least", true)
+        scrollTo("Earlier · At least 75.4  (steady)")
+        scrollTo("No score in the last 90 days")
         scrollTo("Paused Bench Press · 75.4", true)
+    }
+
+    @Test
+    fun overallAndExpandedLiftsShowIndependentBestsAndRespectReviews() {
+        val old = session(
+            1, 400, lift("Paused Bench Press", 265.0), lift("Squat", 386.0), lift("Pendlay Row", 217.5),
+        )
+        val recent = session(
+            2, 90, lift("Paused Bench Press", 212.0), lift("Squat", 308.8), lift("Pendlay Row", 174.0),
+        )
+        history.value = listOf(recent, old)
+        show()
+        find("Overall strength · All-time best").assertIsDisplayed()
+        find("At least 99.97 · Advanced").assertIsDisplayed()
+        compose.onNode(
+            hasText("Last 90 days") and hasText("At least 80 · Intermediate") and hasText("Provisional", substring = true),
+        ).assertIsDisplayed()
+        scrollTo("Chest")
+        find("Chest").performClick()
+        val today = now.atZone(ZoneOffset.UTC).toLocalDate()
+        scrollTo("Paused Bench Press · 265 lb × 1 · ${today.minusDays(400).display()}")
+        scrollTo("Paused Bench Press · 212 lb × 1 · ${today.minusDays(90).display()}")
+        compose.runOnIdle { confirmations.value = mapOf(SetKey(2, 0, 0) to Confirmation(false)) }
+        scrollTo("No score in the last 90 days")
+        scrollTo("No recent score")
+        find("At least 99.97 · Advanced").assertIsDisplayed()
     }
 
     @Test
@@ -229,6 +259,7 @@ class StrengthHomeTest {
         compose.runOnIdle { assertEquals(true, openedTrack) }
         scrollTo("Chest")
         find("Chest").performClick()
+        scrollTo("Best all-time and in the last 90 days")
         scrollTo("At least 82.3 · Intermediate")
         scrollTo("Estimated 1RM · 218.3 lb")
         scrollTo("Dumbbell Bench Press · 80 lb × 5", true)
@@ -254,7 +285,7 @@ class StrengthHomeTest {
             lift("Pendlay Row", 217.5), lift("Strict Curl", 133.0), lift("Close Grip Bench Press", 249.0),
         ))
         show()
-        find("At least 99.97 · Advanced").assertIsDisplayed()
+        compose.onNode(hasText("Last 90 days") and hasText("At least 99.97 · Advanced")).assertIsDisplayed()
         find("How it works").performClick()
         find("The scale changed").assertIsDisplayed()
         find("0–5 scale", true).assertIsDisplayed()

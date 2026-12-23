@@ -3,6 +3,8 @@ package com.simplejim.tracker.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -128,7 +130,7 @@ internal fun StrengthHome(
                         ProfileHeader(lifter) { editing = true }
                     }
                     if (adult) {
-                        OverallScore(current, range?.let { timeline.past[it] })
+                        OverallScore(current, timeline.recent, range?.let { timeline.past[it] })
                         if (timeline.first.isNotEmpty()) {
                             StrengthRangeSelector(range, onRangeChange)
                             if (range != null) {
@@ -140,7 +142,7 @@ internal fun StrengthHome(
                             ProgressSummary(axes)
                             Caption("Earlier scores use your current profile.")
                         } else {
-                            Caption("New scale · 100 is the competitor median")
+                            Caption("All-time bests · 100 is the competitor median")
                         }
                     }
                 }
@@ -183,9 +185,17 @@ internal fun StrengthHome(
                 }
             }
             if (open) {
+                if (group.lifts.size > 1 && reading != null) {
+                    item(key = "recent-$group") {
+                        RecentScore(timeline.recent.reading(group), panel.padding(14.dp))
+                    }
+                }
                 for (lift in group.lifts) {
                     item(key = "lift-$lift") {
-                        LiftDetails(lift, current.lifts[lift], requireNotNull(lifter), canAdd, onAdd)
+                        LiftDetails(
+                            lift, current.lifts[lift], timeline.recent.lifts[lift],
+                            requireNotNull(lifter), canAdd, onAdd,
+                        )
                     }
                 }
                 if (prior != null) {
@@ -228,13 +238,13 @@ private fun ProfileHeader(lifter: LifterProfile, edit: () -> Unit) {
 }
 
 @Composable
-private fun OverallScore(current: ScoresOnDate, previous: ScoresOnDate?) {
+private fun OverallScore(current: ScoresOnDate, recent: ScoresOnDate, previous: ScoresOnDate?) {
     val reading = current.overallReading()
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
     HorizontalDivider(color = colors.outlineVariant)
     Column(panel.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("Overall strength", style = type.labelLarge, color = colors.onSurfaceVariant)
+        Text("Overall strength · All-time best", style = type.labelLarge, color = colors.onSurfaceVariant)
         if (reading == null) {
             Text("Not yet scored", style = type.titleMedium)
             Caption(
@@ -249,6 +259,28 @@ private fun OverallScore(current: ScoresOnDate, previous: ScoresOnDate?) {
             if (reading.flags.isNotEmpty()) Caption(reading.flags)
         }
         if (previous != null) ScoreChange(previous.overallReading(), reading)
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = colors.outlineVariant)
+        RecentScore(recent.overallReading(), Modifier.fillMaxWidth())
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentScore(reading: GroupReading?, modifier: Modifier) {
+    val type = MaterialTheme.typography
+    FlowRow(
+        modifier.semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text("Last 90 days", Modifier.padding(end = 8.dp), style = type.labelLarge)
+        if (reading == null) {
+            Caption("No recent score")
+        } else {
+            Column {
+                Text("${reading.value} · ${reading.rating.level.title}", style = type.titleSmall)
+                if (reading.flags.isNotEmpty()) Caption(reading.flags)
+            }
+        }
     }
 }
 
@@ -298,7 +330,14 @@ private fun LifterProfile.mass(kg: Double): String {
 }
 
 @Composable
-private fun LiftDetails(lift: Lift, result: LiftScore?, lifter: LifterProfile, canAdd: Boolean, onAdd: (String) -> Unit) {
+private fun LiftDetails(
+    lift: Lift,
+    result: LiftScore?,
+    recent: LiftScore?,
+    lifter: LifterProfile,
+    canAdd: Boolean,
+    onAdd: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Surface(panel, color = colors.surface) {
@@ -307,38 +346,53 @@ private fun LiftDetails(lift: Lift, result: LiftScore?, lifter: LifterProfile, c
             if (result == null) {
                 Caption("Not yet scored")
             } else {
-                val source = result.source
-                val prefix = if (result.atLeast) "At least " else ""
                 val total = if (lift == Lift.PULL_UP) " total" else ""
                 val benchmark = if (result.estimatedBenchmark) "Estimated benchmark" else "Benchmark"
-                Text(
-                    "$prefix${result.score.scoreText()} · ${result.level.title}",
-                    style = type.titleMedium, color = radarPrimaryColor(),
-                )
-                Text(
-                    "${source.name} · ${standardNumber(source.loggedLb)} lb × ${source.reps} · ${source.day.display()}",
-                    style = type.bodyMedium,
-                )
-                val max = if (source.reps == 1 && !result.substituted) "Single" else "Estimated 1RM"
-                Caption("$max · ${lifter.mass(result.maxKg)}$total")
                 Caption("$benchmark · ${lifter.mass(result.expectedKg)}$total")
-                result.conversion?.let {
-                    val ratio = if (it.confirmedPairs >= 2) "Personal ratio" else "Listed ratio"
-                    Caption("Estimated from ${lifter.mass(source.maxKg)} · $ratio ${it.ratio.display(3)}")
+                Caption(if (recent == result) "Best all-time and in the last 90 days" else "All-time best")
+                LiftResult(result, lifter)
+                if (recent != result) {
+                    HorizontalDivider(Modifier.padding(vertical = 5.dp), color = colors.outlineVariant)
+                    if (recent == null) {
+                        Caption("No score in the last 90 days")
+                    } else {
+                        Caption("Last 90 days")
+                        LiftResult(recent, lifter)
+                    }
                 }
-                Caption(
-                    listOfNotNull(
-                        if (result.lowConfidence) "Low confidence" else "Good confidence",
-                        "Stale".takeIf { result.stale },
-                        "Estimated with current profile".takeIf { result.usesCurrentProfileForPastSet },
-                    ).joinToString(" · "),
-                )
             }
             TextButton(onClick = { onAdd(lift.title) }, enabled = canAdd) {
                 Text("Log ${lift.title}", color = if (canAdd) colors.secondary else colors.onSurfaceVariant)
             }
         }
     }
+}
+
+@Composable
+private fun LiftResult(result: LiftScore, lifter: LifterProfile) {
+    val source = result.source
+    val prefix = if (result.atLeast) "At least " else ""
+    val total = if (result.lift == Lift.PULL_UP) " total" else ""
+    Text(
+        "$prefix${result.score.scoreText()} · ${result.level.title}",
+        style = MaterialTheme.typography.titleMedium, color = radarPrimaryColor(),
+    )
+    Text(
+        "${source.name} · ${standardNumber(source.loggedLb)} lb × ${source.reps} · ${source.day.display()}",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    val max = if (source.reps == 1 && !result.substituted) "Single" else "Estimated 1RM"
+    Caption("$max · ${lifter.mass(result.maxKg)}$total")
+    result.conversion?.let {
+        val ratio = if (it.confirmedPairs >= 2) "Personal ratio" else "Listed ratio"
+        Caption("Estimated from ${lifter.mass(source.maxKg)} · $ratio ${it.ratio.display(3)}")
+    }
+    Caption(
+        listOfNotNull(
+            if (result.lowConfidence) "Low confidence" else "Good confidence",
+            "Estimated with current profile".takeIf { result.usesCurrentProfileForPastSet },
+        ).joinToString(" · "),
+    )
 }
 
 @Composable
@@ -378,13 +432,14 @@ private fun MethodDialog(onDismiss: () -> Unit) {
                 Text("Use a below-parallel back squat, deadlift from the floor, strict standing overhead press, overhand pull-up and Pendlay Row from the floor. For Arms, use a strict wall curl and close-grip bench.")
                 Text("Log Paused Bench Press for Chest. Bench Press sets saved before this update count as paused unless excluded in Review sets. New Bench Press sets keep their records but do not score Chest.")
                 Text("Singles use the logged load. For 2–10 reps we average Epley and Brzycki. Unknown effort gives a lower bound. We add both dumbbells and include bodyweight for pull-ups, chin-ups and dips.")
-                Text("For each lift, we find the highest estimated max from sets of 1–10 reps. If your best 1–5 rep set is within 5% of that max, we use it instead. Sets of 6–10 reps have low confidence.")
+                Text("We pick one set per lift in each workout. A 1–5 rep set wins if its estimated max is within 5% of that workout’s best. We then take the highest winning max across workouts. Sets of 6–10 reps have low confidence.")
                 Text("Scores over time", style = type.titleMedium)
-                Text("Each date uses the best eligible set in the previous 90 days. Days 91–180 show a stale result. After 180 days that set drops out. Your records stay in History. Earlier estimates use your current profile. All compares each group to its first scored day.")
+                Text("All-time best combines your best eligible lifts across all saved workouts. Those sets never expire. Last 90 days uses only sets up to 90 days old. Expand a group to see the sets and dates behind each score.")
+                Text("The radar shows all-time bests. Choose a date to compare with your bests up to that day. Both use your current profile and set reviews. All compares each group to its first scored day.")
                 Text("Overall strength", style = type.titleMedium)
                 Text("Legs, push and pull contribute equally using geometric means. A missing lift makes its region provisional. A missing region or more than two substitutions leaves overall unscored. Arms is estimated separately and excluded from overall.")
                 Text("Benchmarks for Back, Shoulders and Arms use ratios of expected bench strength. These estimates are approximate. The scores are not percentiles.")
-                Text("A direct lift takes priority until it expires. Some variations can fill a missing lift. Confirm both tests within 28 days to calibrate. One pair unlocks the listed ratio, two or more use your median. Pairs expire after 180 days.")
+                Text("A direct lift takes priority in each period. A variation can fill a missing lift, so a recent estimate can exceed an older direct result. Confirm both tests within 28 days to calibrate. One pair unlocks the listed ratio. Two or more use your median. Calibration pairs expire after 180 days.")
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },

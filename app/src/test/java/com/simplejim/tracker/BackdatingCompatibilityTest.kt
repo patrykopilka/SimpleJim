@@ -12,7 +12,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,7 +46,8 @@ class BackdatingCompatibilityTest {
             emptyMap(), now, zone, setOf(old.id),
         )
         assertEquals(old.id, log.past.getValue(StrengthRange.ONE_YEAR).lifts.getValue(Lift.BENCH).source.key.sessionId)
-        assertNull(log.past.getValue(StrengthRange.SIX_MONTHS).lifts[Lift.BENCH])
+        assertEquals(old.id, log.past.getValue(StrengthRange.SIX_MONTHS).lifts.getValue(Lift.BENCH).source.key.sessionId)
         assertEquals(paused.id, log.current.lifts.getValue(Lift.BENCH).source.key.sessionId)
+        assertEquals(paused.id, log.recent.lifts.getValue(Lift.BENCH).source.key.sessionId)
     }
 }

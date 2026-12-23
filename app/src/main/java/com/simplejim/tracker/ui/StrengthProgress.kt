@@ -86,7 +86,6 @@ internal data class GroupReading(
     val flags = listOfNotNull(
         "Estimated".takeIf { rating.estimated || sources.any { it.usesCurrentProfileForPastSet } },
         "Provisional".takeIf { rating.provisional },
-        "Stale".takeIf { sources.any { it.stale } },
     ).joinToString(" · ")
 }
 
@@ -112,7 +111,7 @@ internal fun ProgressLegend(range: StrengthRange, today: LocalDate, hasPrior: Bo
         Modifier.fillMaxWidth().padding(top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
     ) {
-        SeriesKey("Current", previous = false)
+        SeriesKey("All-time best", previous = false)
         if (hasPrior) {
             SeriesKey(date ?: "First day per group", previous = true)
         } else {

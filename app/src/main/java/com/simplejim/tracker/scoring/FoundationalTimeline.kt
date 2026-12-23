@@ -7,10 +7,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** All compares each group with its own first rated day. Only a dated snapshot has an overall score. */
+/** Current and past use all-time records at their respective dates. Recent is
+ * independent. The All comparison uses each group's first rated day. */
 internal data class FoundationalTimeline(
     val today: LocalDate,
     val current: ScoresOnDate,
+    val recent: ScoresOnDate,
     val past: Map<StrengthRange, ScoresOnDate>,
     val first: Map<StrengthGroup, FirstRating>,
     val nextSessionAt: Long?,
@@ -28,14 +30,14 @@ internal fun foundationalTimeline(
     val log = lifter?.adultAthlete()?.let {
         FoundationalHistory(history, it, now, zone, confirmations, legacyBenchSessionIds)
     }
-    fun snapshot(date: LocalDate) = log?.asOf(date) ?: ScoresOnDate(date, emptyMap(), groupScores(emptyMap()))
+    fun empty(date: LocalDate) = ScoresOnDate(date, emptyMap(), groupScores(emptyMap()))
 
-    // Each cutoff has its own tests, eligible sources and 90/180-day windows.
+    val bests = log?.bestAsOf() ?: empty(today).let { StrengthBests(it, it) }
     val past = StrengthRange.entries.mapNotNull { range ->
-        range.cutoff(today)?.let { range to snapshot(it) }
+        range.cutoff(today)?.let { date -> range to (log?.asOf(date) ?: empty(date)) }
     }.toMap()
     return FoundationalTimeline(
-        today, snapshot(today), past, log?.firstRatings().orEmpty(), history.nextSessionAfter(now),
+        today, bests.allTime, bests.recent, past, log?.firstRatings().orEmpty(), history.nextSessionAfter(now),
     )
 }
 

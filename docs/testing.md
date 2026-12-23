@@ -4,7 +4,7 @@
 
 Use synthetic workouts on an isolated emulator. Check that Home opens without catalog assets and that adding the optional catalog enables Browse and its original comparisons. Verify profile setup and removal, personal progress under 18, six chart axes, missing groups, set review persistence and the date ranges in both themes.
 
-The scoring tests cover direct and substituted lifts, calibration, unscored groups, local calendar cutoffs, future sessions, first rated days and the transition from fresh to stale to expired.
+The scoring tests cover per-workout selection, all-time and recent results, direct and substituted lifts, calibration, unscored groups, local calendar cutoffs, future sessions and first rated days. Check that a 90-day-old set appears in both periods and that an older record remains on the radar when the recent score disappears. Expand a group to verify the sets and dates for both periods.
 
 ## Earlier ten-group dashboard checks
 
