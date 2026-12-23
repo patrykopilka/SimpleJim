@@ -5,6 +5,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,12 +29,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -48,6 +53,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,20 +63,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.simplejim.tracker.ui.theme.LocalDesign
+import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Figures are drawn at most this many pixels wide and scaled up from there, to keep them quick on large screens. */
+/** Flat figures are drawn at most this many pixels wide and scaled up from there, to keep them quick on large screens. */
 private const val MAX_PIXELS = 900
 
 private object MotionStore {
     @Volatile var catalog: MotionCatalog? = null
+
+    /** Set when this phone cannot draw the 3D figure. It then gets the flat one. */
+    @Volatile var flat = false
 
     fun load(context: Context): MotionCatalog? = catalog ?: try {
         context.assets.open(MotionCatalog.ASSET).bufferedReader().use { MotionCatalog.parse(it.readText()) }
@@ -116,14 +128,15 @@ internal fun ExerciseMotionDialog(motion: Motion, onDismiss: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExerciseMotionCard(motion: Motion, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     // Start still when the phone is set to remove animations.
-    var playing by rememberSaveable {
-        mutableStateOf(Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f)
-    }
-    var turn by rememberSaveable { mutableDoubleStateOf(motion.turn) }
+    val calm = isCalm()
+    var playing by rememberSaveable { mutableStateOf(!calm) }
+    val camera = rememberSaveable(motion.id, saver = MotionCamera.saver(motion)) { MotionCamera(motion) }
+    var flat by remember { mutableStateOf(MotionStore.flat) }
     var step by remember { mutableIntStateOf(0) }
     val colors = motionColors()
+    // Leaves room for the text and buttons when the phone is on its side.
+    val largest = maxOf(200.dp, LocalConfiguration.current.screenHeightDp.dp * .62f)
     Surface(modifier, shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(
@@ -136,15 +149,36 @@ internal fun ExerciseMotionCard(motion: Motion, onDismiss: () -> Unit, modifier:
                 )
                 TextButton(onClick = onDismiss) { Text("Close") }
             }
-            MotionFigure(
-                motion, colors, playing, { turn }, onStep = { step = it },
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f).pointerInput(motion) {
-                    detectHorizontalDragGestures { change, drag ->
-                        change.consume()
-                        turn -= drag.toDp().value * .6
-                    }
-                },
-            )
+            val figure = Modifier.align(Alignment.CenterHorizontally).widthIn(max = largest).fillMaxWidth().aspectRatio(1f)
+                .semantics {
+                    contentDescription = "Animation of ${motion.name}"
+                    role = Role.Image
+                }
+            if (flat) {
+                MotionFigure(
+                    motion, colors, playing, { camera.turn }, onStep = { step = it },
+                    modifier = figure.pointerInput(camera) {
+                        detectHorizontalDragGestures { change, drag ->
+                            change.consume()
+                            camera.drag(drag.toDp().value, 0f)
+                        }
+                    },
+                )
+            } else {
+                MotionFigure3D(
+                    motion, colors.palette, playing, calm, camera, onStep = { step = it },
+                    onFailure = {
+                        MotionStore.flat = true
+                        flat = true
+                    },
+                    modifier = figure.pointerInput(camera) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            camera.drag(drag.x.toDp().value, drag.y.toDp().value)
+                        }
+                    },
+                )
+            }
             Column(
                 Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -158,12 +192,139 @@ internal fun ExerciseMotionCard(motion: Motion, onDismiss: () -> Unit, modifier:
             }
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
                 TextButton(onClick = { playing = !playing }) { Text(if (playing) "Pause" else "Play") }
-                TextButton(onClick = { turn = 90.0 }) { Text("Front") }
-                TextButton(onClick = { turn = 0.0 }) { Text("Side") }
-                TextButton(onClick = { turn = -90.0 }) { Text("Behind") }
-                TextButton(onClick = { turn = motion.turn }) { Text("Reset") }
+                if (!flat) {
+                    TextButton(onClick = { camera.close = !camera.close }) { Text(if (camera.close) "Whole body" else "Close-up") }
+                }
+                TextButton(onClick = { camera.face(90.0) }) { Text("Front") }
+                TextButton(onClick = { camera.face(0.0) }) { Text("Side") }
+                TextButton(onClick = { camera.face(-90.0) }) { Text("Behind") }
+                TextButton(onClick = { camera.reset() }) { Text("Reset") }
             }
         }
+    }
+}
+
+/** True when the phone is set to remove animations. */
+@Composable
+private fun isCalm(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}
+
+/** Where the figure is seen from. */
+@Stable
+internal class MotionCamera(private val motion: Motion) {
+    var turn by mutableDoubleStateOf(motion.turn)
+        private set
+    var height by mutableDoubleStateOf(motion.height)
+        private set
+
+    /** Shows the main muscle large instead of the whole body. */
+    var close: Boolean
+        get() = closeUp
+        set(value) {
+            closeUp = value
+            gliding = value
+        }
+    private var closeUp by mutableStateOf(false)
+
+    /** How far in the picture is, from the whole body at 0 to the main muscle at 1. */
+    var zoom by mutableDoubleStateOf(0.0)
+        private set
+
+    /** On the way to the best side to see the main muscle from. */
+    private var gliding by mutableStateOf(false)
+
+    fun drag(x: Float, y: Float) {
+        gliding = false
+        turn -= x * .6
+        height = (height + y * .4).coerceIn(-25.0, 85.0)
+    }
+
+    fun face(turn: Double) {
+        gliding = false
+        this.turn = turn
+        height = motion.height
+    }
+
+    fun reset() {
+        close = false
+        face(motion.turn)
+    }
+
+    /** Moves the picture on by [seconds]. False once it has arrived. */
+    fun move(seconds: Double, closeUp: CloseUp): Boolean {
+        val goal = if (close) 1.0 else 0.0
+        if (zoom == goal && !gliding) return false
+        val part = min(1.0, seconds * 7)
+        zoom += (goal - zoom) * part
+        val there = abs(goal - zoom) < .003
+        if (there) zoom = goal
+        if (gliding) {
+            // The short way round.
+            turn += (((closeUp.turn - turn) % 360 + 540) % 360 - 180) * part
+            height += (closeUp.height - height) * part
+            if (there) gliding = false
+        }
+        return true
+    }
+
+    companion object {
+        fun saver(motion: Motion) = listSaver<MotionCamera, Any>(
+            save = { listOf(it.turn, it.height, it.close) },
+            restore = { (turn, height, close) ->
+                MotionCamera(motion).apply {
+                    this.turn = turn as Double
+                    this.height = height as Double
+                    closeUp = close as Boolean
+                    zoom = if (closeUp) 1.0 else 0.0
+                }
+            },
+        )
+    }
+}
+
+/** The moving 3D figure on its own. It stops by itself while the app is in the background. */
+@Composable
+internal fun MotionFigure3D(
+    motion: Motion, palette: MotionPalette, playing: Boolean, calm: Boolean, camera: MotionCamera,
+    onStep: (Int) -> Unit, onFailure: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val player = remember(motion) { MotionPlayer(motion) }
+    val clock = remember(player) { doubleArrayOf(0.0) }
+    val failed by rememberUpdatedState(onFailure)
+    var surface by remember { mutableStateOf<MotionSurface?>(null) }
+    LaunchedEffect(surface, player, palette, playing, calm, camera) {
+        val target = surface ?: return@LaunchedEffect
+        val closeUp = withContext(Dispatchers.Default) { player.closeUp }
+        var last = withFrameNanos { it }
+        while (true) {
+            target.show(MotionShot(player, clock[0], camera.turn, camera.height, camera.zoom, palette))
+            onStep(player.step(clock[0]))
+            if (!playing && !camera.move(0.0, closeUp)) {
+                // Nothing moves until someone turns the figure.
+                val seen = listOf(camera.turn, camera.height, camera.close)
+                snapshotFlow { listOf(camera.turn, camera.height, camera.close) }.first { it != seen }
+                last = withFrameNanos { it }
+            }
+            val now = withFrameNanos { it }
+            val passed = min(.1, (now - last) / 1e9)
+            last = now
+            if (playing) clock[0] = (clock[0] + passed) % motion.duration
+            camera.move(if (calm) 1.0 else passed, closeUp)
+        }
+    }
+    Box(modifier) {
+        AndroidView(
+            factory = { context -> MotionSurface(context) { failed() }.also { surface = it } },
+            modifier = Modifier.fillMaxSize(),
+            onRelease = {
+                surface = null
+                it.release()
+            },
+        )
     }
 }
 
@@ -184,7 +345,7 @@ internal fun motionColors(): MotionColors {
 }
 
 /**
- * The moving figure on its own. It is drawn into a bitmap away from the main thread, so a slow phone shows fewer
+ * The flat figure, for phones without OpenGL ES 3.0. It is drawn into a bitmap away from the main thread, so a slow phone shows fewer
  * frames instead of holding up the screen. It stops by itself while the app is in the background.
  */
 @Composable
@@ -219,11 +380,7 @@ internal fun MotionFigure(
         }
     }
     Canvas(
-        modifier.onSizeChanged { pixels = min(MAX_PIXELS, min(it.width, it.height)) }
-            .semantics {
-                contentDescription = "Animation of ${motion.name}"
-                role = Role.Image
-            },
+        modifier.onSizeChanged { pixels = min(MAX_PIXELS, min(it.width, it.height)) },
     ) {
         picture?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
     }
