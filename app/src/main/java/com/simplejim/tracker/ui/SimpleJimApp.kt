@@ -209,6 +209,8 @@ internal fun SimpleJimApp(
                     modifier = Modifier.weight(1f),
                     state = state,
                     lifter = lifter,
+                    vo2Reading = viewModel.vo2Reading,
+                    onSaveVo2 = viewModel::saveVo2Reading,
                     cardioViewModel = cardioViewModel,
                     range = range,
                     onRangeChange = { range = it },

@@ -101,6 +101,15 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     internal val referenceSex: String get() = lifter?.sex ?: overallSex
 
+    internal var vo2Reading by mutableStateOf(comparisons.readVo2())
+        private set
+
+    internal fun saveVo2Reading(reading: Vo2Reading?) {
+        if (reading != null && ((lifter?.age ?: 0) < 18 || !reading.isRecent(LocalDate.now()))) return
+        comparisons.edit().putVo2(reading).apply()
+        vo2Reading = reading
+    }
+
     internal fun setLifterProfile(value: LifterProfile?) {
         // A null string removes that key. Clearing a profile restores the pre-profile selection.
         comparisons.edit()
@@ -108,7 +117,9 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
             .putString("age", value?.age?.toString())
             .putString("bodyweight", value?.weight?.toPlainString())
             .putString("weightUnit", value?.weightUnit)
+            .also { if (value == null) it.putVo2(null) }
             .apply()
+        if (value == null) vo2Reading = null
         lifter = value
     }
 
