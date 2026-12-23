@@ -86,12 +86,25 @@ class ExercisePickerTest {
         compose.runOnIdle { assertTrue(added.isEmpty()) }
     }
 
-    private fun showPicker(canAdd: Boolean = true) {
+    @Test
+    fun everyExerciseCanBeComparedWithoutAFilterInACompleteCatalog() {
+        showPicker(complete = true)
+        compose.onNodeWithText("With standards").assertDoesNotExist()
+        compose.onNodeWithText("3 of 3 exercises").assertIsDisplayed()
+        search("row")
+        compose.onNodeWithContentDescription("Compare Sample Row").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("Sample Row"), compared)
+            assertTrue(added.isEmpty())
+        }
+    }
+
+    private fun showPicker(canAdd: Boolean = true, complete: Boolean = false) {
         val visible = mutableStateOf(true)
         val templates = listOf(
             ExerciseTemplate("Sample Press", "Barbell", hasStandards = true),
-            ExerciseTemplate("Sample Row"),
-            ExerciseTemplate("Sample Shoulder Press", "Machine"),
+            ExerciseTemplate("Sample Row", hasStandards = complete),
+            ExerciseTemplate("Sample Shoulder Press", "Machine", hasStandards = complete),
         )
         compose.setContent {
             SimpleJimTheme {

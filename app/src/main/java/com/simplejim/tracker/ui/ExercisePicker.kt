@@ -93,7 +93,11 @@ internal fun ExercisePicker(
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var withStandards by rememberSaveable { mutableStateOf(false) }
+    val canFilter = remember(templates) {
+        templates.any { it.hasStandards } && templates.any { !it.hasStandards }
+    }
+    var filterSelected by rememberSaveable(canFilter) { mutableStateOf(false) }
+    val withStandards = canFilter && filterSelected
     val matches = remember(templates, query, withStandards) {
         val words = query.split(wordBreak).filter { it.isNotEmpty() }
         templates.filter { exercise ->
@@ -149,11 +153,13 @@ internal fun ExercisePicker(
                         modifier = Modifier.weight(1f).padding(vertical = 10.dp)
                             .semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    FilterChip(
-                        selected = withStandards,
-                        onClick = { withStandards = !withStandards },
-                        label = { Text("With standards") },
-                    )
+                    if (canFilter) {
+                        FilterChip(
+                            selected = withStandards,
+                            onClick = { filterSelected = !filterSelected },
+                            label = { Text("With standards") },
+                        )
+                    }
                 }
                 HorizontalDivider()
                 LazyColumn(state = key(query, withStandards) { rememberLazyListState() }) {
