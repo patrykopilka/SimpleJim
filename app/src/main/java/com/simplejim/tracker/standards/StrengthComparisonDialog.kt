@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.math.BigDecimal
 
 @Composable
 internal fun StrengthComparisonDialog(
@@ -53,7 +54,9 @@ internal fun StrengthComparisonDialog(
     load: LoadConvention = LoadConvention.TOTAL,
     onDismiss: () -> Unit,
 ) {
-    val rows = remember(source) { source.filter { it.isUsable() }.distinct() }
+    val rows = remember(source, load) {
+        source.filter { it.isUsable() && (it.unit != "ratio" || load != LoadConvention.NONE) }.distinct()
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -120,6 +123,7 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
     var axis by rememberSaveable(name, sex, unit, dimension, bodyweightUnit) { mutableStateOf<Double?>(null) }
     // Never reinterpret the previous measurement in a different unit.
     var input by rememberSaveable(name, unit) { mutableStateOf("") }
+    var weightInput by rememberSaveable(name, unit) { mutableStateOf("") }
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (option in availableSexes) {
@@ -136,7 +140,11 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
         }
         if (availableUnits.size > 1) {
             for (option in availableUnits) {
-                val title = if (option.isSignedLoad()) "1RM ${option.substringAfter('-')}" else option
+                val title = when {
+                    option.isSignedLoad() -> "1RM ${option.substringAfter('-')}"
+                    option == "ratio" -> "Ratio"
+                    else -> option
+                }
                 FilterChip(selected = unit == option, onClick = { unitChoice = option }, label = { Text(title) })
             }
         }
@@ -173,28 +181,75 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
             onSelect = { axis = it },
         )
     }
-    val measurement = comparisonValue(input, unit)
-    val invalid = input.isNotEmpty() && measurement == null
+    val isRatio = unit == "ratio"
+    val loadUnit = if (isRatio) "kg or lb" else unit
     val label = when (unit) {
         "reps" -> "Reps"
         "sec" -> "Duration (seconds)"
         "load-lb", "load-kg" -> "1RM load adjustment (${unit.substringAfter('-')})"
         else -> when (load) {
-            LoadConvention.CARRY -> "Per hand over 20 m ($unit)"
-            LoadConvention.DUMBBELL -> "1RM per dumbbell ($unit)"
-            LoadConvention.BAR -> "1RM including bar ($unit)"
-            else -> "1RM ($unit)"
+            LoadConvention.CARRY -> "Per hand over 20 m ($loadUnit)"
+            LoadConvention.DUMBBELL -> "1RM per dumbbell ($loadUnit)"
+            LoadConvention.BAR -> "1RM including bar ($loadUnit)"
+            else -> "1RM ($loadUnit)"
         }
     }
-    if (unit.isSignedLoad()) {
+    if (isRatio) {
+        Text("Use the same unit for load and bodyweight.", style = MaterialTheme.typography.bodySmall)
+    } else if (unit.isSignedLoad()) {
         Text(
             "Enter a negative number for assistance, 0 for bodyweight or a positive number for extra weight.",
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    val measurement = comparisonValue(input, unit)
+    val bodyweight = if (isRatio) comparisonValue(weightInput, unit) else BigDecimal.ONE
+    MeasurementField(input, label, unit, measurement == null, next = isRatio) { input = it }
+    if (isRatio) {
+        MeasurementField(weightInput, "Bodyweight (same unit)", unit, bodyweight == null) { weightInput = it }
+    }
+    val row = groupRows.singleOrNull { it.axis == axis }
+    if (row != null) {
+        val band = highestBand(measurement, row.levels, signedLoad = unit.isSignedLoad(), bodyweight = bodyweight)
+        if (measurement != null && bodyweight != null) {
+            if (isRatio) {
+                Text(
+                    "Load ${displayRatio(measurement, bodyweight)}",
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            Text(
+                text = when {
+                    row.levels.last() == null -> "All thresholds are below one rep. No distinct level is available."
+                    band == null -> "Below the Beginner threshold"
+                    else -> "Meets the $band threshold"
+                },
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        ThresholdTable(row, band)
+    } else if (dimension != "overall" && axis == null) {
+        Text("Select a listed $dimension to see the thresholds.", style = MaterialTheme.typography.bodyMedium)
+    } else {
+        Text("No unique set of thresholds is available for this selection.")
+    }
+}
+
+@Composable
+private fun MeasurementField(
+    input: String,
+    label: String,
+    unit: String,
+    missing: Boolean,
+    next: Boolean = false,
+    onChange: (String) -> Unit,
+) {
+    val invalid = input.isNotEmpty() && missing
     OutlinedTextField(
         value = input,
-        onValueChange = { if (it.length <= MAX_COMPARISON_LENGTH) input = it },
+        onValueChange = { if (it.length <= MAX_COMPARISON_LENGTH) onChange(it) },
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
@@ -218,30 +273,9 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
                 unit.isSignedLoad() -> KeyboardType.Text
                 else -> KeyboardType.Decimal
             },
-            imeAction = ImeAction.Done,
+            imeAction = if (next) ImeAction.Next else ImeAction.Done,
         ),
     )
-    val row = groupRows.singleOrNull { it.axis == axis }
-    if (row != null) {
-        val band = highestBand(measurement, row.levels, signedLoad = unit.isSignedLoad())
-        if (measurement != null) {
-            Text(
-                text = when {
-                    row.levels.last() == null -> "All thresholds are below one rep. No distinct level is available."
-                    band == null -> "Below the Beginner threshold"
-                    else -> "Meets the $band threshold"
-                },
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-        }
-        ThresholdTable(row, band)
-    } else if (dimension != "overall" && axis == null) {
-        Text("Select a listed $dimension to see the thresholds.", style = MaterialTheme.typography.bodyMedium)
-    } else {
-        Text("No unique set of thresholds is available for this selection.")
-    }
 }
 
 @Composable
@@ -305,7 +339,8 @@ private fun ThresholdTable(row: StandardRow, band: String?) {
                 Text(
                     row.levels[index]?.let {
                         val sign = if (row.unit.isSignedLoad() && it > 0) "+" else ""
-                        "$sign${standardNumber(it)} ${row.unit.removePrefix("load-")}"
+                        if (row.unit == "ratio") "${BigDecimal.valueOf(it).setScale(2).toPlainString()}× bodyweight"
+                        else "$sign${standardNumber(it)} ${row.unit.removePrefix("load-")}"
                     } ?: "< 1 rep",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,

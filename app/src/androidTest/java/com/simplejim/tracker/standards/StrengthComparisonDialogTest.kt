@@ -131,10 +131,43 @@ class StrengthComparisonDialogTest {
         compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
     }
 
-    private fun show(vararg rows: StandardRow) {
+    @Test
+    fun ratioUsesThePublishedCohortAndClearsBothInputsOnUnitChange() {
+        show(
+            StandardRow("M", "kg", "overall", null, listOf(10.0, 20.0, 30.0, 40.0, 50.0)),
+            StandardRow("M", "ratio", "overall", null, listOf(0.0, 0.25, 0.5, 0.75, 1.0)),
+            StandardRow("F", "ratio", "overall", null, listOf(0.0, 0.1, 0.25, 0.5, 0.75)),
+            load = LoadConvention.DUMBBELL,
+        )
+        enter("1RM per dumbbell (kg)", "50")
+        click("Ratio")
+        visible("1.00× bodyweight")
+        val load = "1RM per dumbbell (kg or lb)"
+        val weight = "Bodyweight (same unit)"
+        enter(load, "20")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+        enter(weight, "0")
+        visible("Enter a number above zero.")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+        enter(weight, "80")
+        visible("Load 0.25× bodyweight")
+        visible("Meets the Novice threshold")
+        click("Female")
+        visible("Meets the Intermediate threshold")
+        click("Male")
+        click("kg")
+        compose.onNodeWithText(weight).assertDoesNotExist()
+        click("Ratio")
+        for (label in listOf(load, weight)) {
+            val field = compose.onNode(hasSetTextAction() and hasText(label))
+            assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        }
+    }
+
+    private fun show(vararg rows: StandardRow, load: LoadConvention = LoadConvention.TOTAL) {
         compose.setContent {
             SimpleJimTheme {
-                StrengthComparisonDialog("Sample lift", source = rows.toList(), onDismiss = {})
+                StrengthComparisonDialog("Sample lift", source = rows.toList(), load = load, onDismiss = {})
             }
         }
     }

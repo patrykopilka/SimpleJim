@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import java.io.IOException
+import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -30,11 +31,15 @@ internal data class StandardRow(
 )
 
 internal val sexes = listOf("M", "F")
-internal val units = listOf("lb", "kg", "reps", "sec", "load-lb", "load-kg")
+internal val units = listOf("lb", "kg", "ratio", "reps", "sec", "load-lb", "load-kg")
 internal val dimensions = listOf("overall", "bodyweight", "age")
 
 internal fun StandardRow.isUsable(): Boolean {
     if (sex !in sexes || unit !in units || !usableThresholds(levels)) return false
+    if (unit == "ratio") {
+        return dimension == "overall" && axis == null &&
+            levels.all { it != null && it >= 0 && BigDecimal.valueOf(it).scale() <= 2 }
+    }
     if (unit != "reps" && levels.any { it == null }) return false
     if (unit == "reps" && levels.filterNotNull().any { it < 1 || it % 1 != 0.0 }) return false
     return when (dimension) {
@@ -91,6 +96,10 @@ internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): E
             when {
                 unit == "reps" && it == "<1" -> null
                 unit.isSignedLoad() && it.startsWith('-') -> -number(it.drop(1))
+                unit == "ratio" -> number(it).also { value ->
+                    val published = it.toBigDecimal()
+                    require(published.scale() <= 2 && published.compareTo(BigDecimal.valueOf(value)) == 0)
+                }
                 else -> number(it)
             }
         }
@@ -104,8 +113,10 @@ internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): E
     }
     require(rows.keys == templates.filter { it.hasStandards }.map { it.name }.toSet())
     for (template in templates) {
-        val hasWeight = rows[template.name].orEmpty().any { it.unit == "lb" || it.unit == "kg" }
+        val references = rows[template.name].orEmpty()
+        val hasWeight = references.any { it.unit == "lb" || it.unit == "kg" }
         require(hasWeight == (template.load != LoadConvention.NONE))
+        require(hasWeight || references.none { it.unit == "ratio" })
     }
     return ExerciseCatalog(templates, rows)
 }

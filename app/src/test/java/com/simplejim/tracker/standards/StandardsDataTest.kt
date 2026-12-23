@@ -46,6 +46,28 @@ class StandardsDataTest {
         }
     }
 
+    @Test fun ratiosAreOverallReferencesOnlyForWeightedLifts() {
+        val ratio = "Sample\tF\tratio\toverall\t\t0.00\t0.25\t0.50\t0.75\t1.00"
+        val male = ratio.replace("\tF\t", "\tM\t")
+        val rows = parseCatalog(templates, sequenceOf(row, ratio, male)).standards.getValue("Sample")
+        assertEquals(listOf("F", "M"), rows.filter { it.unit == "ratio" }.map { it.sex })
+        assertEquals(listOf(0.0, 0.25, 0.5, 0.75, 1.0), rows.last().levels)
+        for (bad in listOf(
+            ratio.replace("overall\t", "age\t25"),
+            ratio.replace("overall\t", "bodyweight\t70"),
+            ratio.replace("overall\t", "overall\t10"),
+            ratio.replace("0.00", "-0.01"),
+            ratio.replace("0.25", "0.251"),
+            ratio.replace("1.00", "10000000000000000.01"),
+            ratio.replace("0.00", "<1"),
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { parseCatalog(templates, sequenceOf(row, male, bad)) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parseCatalog(unweighted, sequenceOf(row.replace("kg", "reps").replace("4.5", "4"), ratio, male))
+        }
+    }
+
     @Test fun repThresholdsPreserveBoundsAndIndependentBodyweightUnits() {
         val lb = "Sample\tM\treps\tbodyweight\t110\t<1\t<1\t5\t8\t9"
         val kg = lb.replace("reps", "reps-kg").replace("5\t8", "7\t8")

@@ -20,6 +20,23 @@ class StrengthBandsTest {
     }
 
     @Test
+    fun ratiosUseExactLoadsAndRequireTwoPositiveNumbers() {
+        val levels = listOf(0.0, 0.25, 0.5, 0.75, 1.0)
+        fun band(load: String, weight: String) = highestBand(
+            comparisonValue(load, "ratio"), levels, bodyweight = comparisonValue(weight, "ratio"),
+        )
+        assertEquals("Intermediate", band("54.37499999999999999", "72.5"))
+        assertEquals("Advanced", band("54,375", "72.5"))
+        assertEquals("Elite", band("72.5", "72.5"))
+        for (bad in listOf("", "0", "-1", "2e3")) {
+            assertNull(band(bad, "72.5"))
+            assertNull(band("54.375", bad))
+        }
+        assertEquals("0.75× bodyweight", displayRatio(BigDecimal("54.375"), BigDecimal("72.5")))
+        assertEquals("≈ 0.666× bodyweight", displayRatio(BigDecimal("2"), BigDecimal("3")))
+    }
+
+    @Test
     fun invalidInputNeverReceivesABandEvenWhenAThresholdIsZero() {
         val tied = listOf(0.0, 1.0, 1.0, 5.0, 10.0)
         for (bad in listOf("", "  ", "0", "-1", "NaN", "Infinity", "1e2", "1:30", "3.1.4", "5 lb")) {

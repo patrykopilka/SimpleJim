@@ -1,6 +1,7 @@
 package com.simplejim.tracker.standards
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 internal val strengthBands = listOf("Beginner", "Novice", "Intermediate", "Advanced", "Elite")
 
@@ -15,7 +16,7 @@ internal fun comparisonValue(input: String, unit: String): BigDecimal? {
     val format = when (unit) {
         "reps" -> wholeNumber
         "load-kg", "load-lb" -> signedDecimal
-        "lb", "kg", "sec" -> decimal
+        "lb", "kg", "sec", "ratio" -> decimal
         else -> return null
     }
     val text = input.trim().replace('−', '-')
@@ -33,13 +34,25 @@ internal fun highestBand(
     measurement: BigDecimal?,
     levels: List<Double?>,
     signedLoad: Boolean = false,
+    bodyweight: BigDecimal? = BigDecimal.ONE,
 ): String? {
     if (measurement == null || (!signedLoad && measurement.signum() <= 0) || !usableThresholds(levels)) return null
+    if (bodyweight == null || bodyweight.signum() <= 0) return null
     // Whole positive reps exceed "<1". If all five thresholds are censored,
     // the source cannot distinguish levels and we withhold a classification.
     if (levels.last() == null) return null
-    val index = levels.indexOfLast { it == null || measurement >= BigDecimal.valueOf(it) }
+    // Compare the original load to the exact required load, never a displayed quotient.
+    val index = levels.indexOfLast { it == null || measurement >= BigDecimal.valueOf(it) * bodyweight }
     return strengthBands.getOrNull(index)
+}
+
+internal fun displayRatio(load: BigDecimal, bodyweight: BigDecimal): String {
+    val ratio = load.divide(bodyweight, 3, RoundingMode.DOWN)
+    return when {
+        ratio.signum() == 0 -> "< 0.001× bodyweight"
+        ratio * bodyweight < load -> "≈ ${ratio.toPlainString()}× bodyweight"
+        else -> "${ratio.stripTrailingZeros().toPlainString()}× bodyweight"
+    }
 }
 
 internal fun standardNumber(value: Double): String =
