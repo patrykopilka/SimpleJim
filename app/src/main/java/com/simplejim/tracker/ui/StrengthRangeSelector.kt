@@ -31,18 +31,24 @@ import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.ui.theme.Design
 import com.simplejim.tracker.ui.theme.LocalDesign
 
-private val ranges = listOf(
+private val datedRanges = listOf(
     null to "Now",
     StrengthRange.ONE_MONTH to "1M",
     StrengthRange.THREE_MONTHS to "3M",
     StrengthRange.SIX_MONTHS to "6M",
     StrengthRange.ONE_YEAR to "1Y",
     StrengthRange.FIVE_YEARS to "5Y",
-    StrengthRange.ALL_TIME to "All",
 )
+private val groupRanges = datedRanges + (StrengthRange.ALL_TIME to "All")
 
 @Composable
-internal fun StrengthRangeSelector(selected: StrengthRange?, onSelect: (StrengthRange?) -> Unit) {
+internal fun StrengthRangeSelector(
+    selected: StrengthRange?,
+    includeAllTime: Boolean = true,
+    onSelect: (StrengthRange?) -> Unit,
+) {
+    // Only the strength radar can compare each group against a different first day.
+    val ranges = if (includeAllTime) groupRanges else datedRanges
     val classic = LocalDesign.current == Design.Classic
     val colors = MaterialTheme.colorScheme
     val label = MaterialTheme.typography.labelLarge

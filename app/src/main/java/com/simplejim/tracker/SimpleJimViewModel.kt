@@ -35,6 +35,7 @@ private val DEFAULT_PRESET_EXERCISES = listOf(
 
 enum class SimpleJimTab {
     Home,
+    Athlete,
     Track,
     History,
     Cardio,

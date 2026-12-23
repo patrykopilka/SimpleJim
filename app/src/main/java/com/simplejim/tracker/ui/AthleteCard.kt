@@ -6,14 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,22 +26,95 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.simplejim.tracker.SimpleJimTab
+import com.simplejim.tracker.SimpleJimUiState
+import com.simplejim.tracker.cardio.CardioKind
+import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.scoring.AthleteResult
 import com.simplejim.tracker.scoring.LOW_CONFIDENCE_BELOW_KM
 import com.simplejim.tracker.scoring.Lift
 import com.simplejim.tracker.scoring.RUN_DISTANCE_KM
 import com.simplejim.tracker.scoring.RunPerformance
 import com.simplejim.tracker.scoring.ScoresOnDate
+import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.ui.theme.LogRule
 import com.simplejim.tracker.ui.theme.logBorder
 import com.simplejim.tracker.ui.theme.logEdge
 
 @Composable
+internal fun AthleteScreen(
+    modifier: Modifier,
+    state: SimpleJimUiState,
+    lifter: LifterProfile?,
+    cardioViewModel: CardioViewModel,
+    range: StrengthRange?,
+    onRangeChange: (StrengthRange?) -> Unit,
+    onNavigate: (SimpleJimTab) -> Unit,
+) {
+    val reviews = rememberSetReviews(state.history)
+    val runReviews = rememberRunReviews()
+    val cardio = cardioViewModel.state
+    LaunchedEffect(cardioViewModel) { cardioViewModel.refresh() }
+    val home = if (state.historyReady) {
+        rememberHomeTimeline(
+            state.history, lifter, reviews.confirmations, state.legacyBenchSessionIds,
+            cardio.entries.takeIf { cardio.historyReady }, runReviews.reviews,
+        )
+    } else null
+    var reviewingRuns by rememberSaveable { mutableStateOf(false) }
+    if (reviewingRuns && home?.running != null) {
+        RunReviewDialog(
+            runs = home.running.runs,
+            onReview = runReviews::update,
+            onDismiss = { reviewingRuns = false },
+            enabled = home.runReviews == runReviews.reviews,
+            bestRuns = setOfNotNull(home.athlete?.allTime?.run?.entry?.id, home.athlete?.recent?.run?.entry?.id),
+        )
+    }
+
+    Column(
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (home == null) {
+            if (!state.historyReady && state.draftStorageError != null) {
+                Text("Could not load saved sets. Open Track to retry.")
+                TextButton(onClick = { onNavigate(SimpleJimTab.Track) }) { Text("Open Track") }
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Loading scores…", Modifier.padding(12.dp))
+            }
+            return@Column
+        }
+        AthleteCard(
+            modifier = Modifier.widthIn(max = 570.dp).fillMaxWidth(),
+            home = home,
+            comparison = range.takeUnless { it == StrengthRange.ALL_TIME },
+            onRangeChange = onRangeChange,
+            adult = lifter != null && lifter.age >= 18,
+            loadFailed = cardio.historyUnavailable,
+            onRetry = cardioViewModel::refresh,
+            onReview = { reviewingRuns = true },
+            onLogRun = {
+                if (cardio.kind == CardioKind.STAIRS || cardio.kind == CardioKind.OUTDOOR_WALK) {
+                    cardioViewModel.select(CardioKind.OUTDOOR_RUN)
+                }
+                onNavigate(SimpleJimTab.Cardio)
+            },
+        )
+        if (lifter == null) {
+            TextButton(onClick = { onNavigate(SimpleJimTab.Home) }) { Text("Set up your profile on Home") }
+        }
+    }
+}
+
+@Composable
 internal fun AthleteCard(
     modifier: Modifier,
     home: HomeTimeline,
     comparison: StrengthRange?,
+    onRangeChange: (StrengthRange?) -> Unit,
     adult: Boolean,
     loadFailed: Boolean,
     onRetry: () -> Unit,
@@ -83,11 +159,16 @@ internal fun AthleteCard(
                 if (athlete.allTime.run != null && athlete.recent.run == null) {
                     Note("Log a run in the last 90 days for a recent running score.")
                 }
-                val past = comparison?.let { athlete.past[it] }
-                val date = comparison?.let { home.strength.past[it] }
-                if (past != null && date != null) {
+                if (home.strength.first.isNotEmpty() || athlete.allTime.run != null) {
                     LogRule(Modifier.padding(vertical = 10.dp))
-                    RatingPeriod("Through ${date.day.display()}", past, date, "No earlier score", athlete.allTime.run)
+                    Text("Compare with an earlier date", Modifier.padding(bottom = 6.dp), style = type.labelLarge)
+                    StrengthRangeSelector(comparison, includeAllTime = false, onSelect = onRangeChange)
+                    val past = comparison?.let { athlete.past[it] }
+                    val date = comparison?.let { home.strength.past[it] }
+                    if (past != null && date != null) {
+                        LogRule(Modifier.padding(vertical = 10.dp))
+                        RatingPeriod("Through ${date.day.display()}", past, date, "No earlier score", athlete.allTime.run)
+                    }
                 }
                 if (runs.any { it.needsConfirmation }) {
                     Text(
@@ -216,7 +297,7 @@ private fun ScoringDialog(onDismiss: () -> Unit) {
                 Text("Combining the scores", style = type.titleMedium)
                 Text("We multiply overall strength by running level and take the square root. Both scores are required. Arms stays separate. Provisional strength or a run under ${LOW_CONFIDENCE_BELOW_KM.display()} km makes the rating provisional.")
                 Text("Only running effort controls the At least label. Strength estimates can be high or low, even when you confirm a test.")
-                Text("All-time best uses your full history. Last 90 days uses only lifts and runs up to 90 days old. Choose a date under Strength profile to compare both scores through that day using your current profile.")
+                Text("All-time best uses your full history. Last 90 days uses only lifts and runs up to 90 days old. Choose an earlier date on Athlete or Home to compare scores through that day using your current profile.")
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },

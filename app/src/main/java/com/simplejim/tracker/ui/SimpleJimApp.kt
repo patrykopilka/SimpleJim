@@ -44,12 +44,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -80,7 +77,6 @@ import com.simplejim.tracker.R
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
-import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
@@ -93,6 +89,7 @@ import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.standards.match
 import com.simplejim.tracker.standards.rememberExerciseCatalog
 import com.simplejim.tracker.toWorkoutSetOrNull
+import com.simplejim.tracker.ui.theme.AppTabs
 import com.simplejim.tracker.ui.theme.Appearance
 import com.simplejim.tracker.ui.theme.AppearanceButton
 import com.simplejim.tracker.ui.theme.Design
@@ -124,7 +121,6 @@ internal fun SimpleJimApp(
     val state = viewModel.uiState
     val referenceSex = viewModel.referenceSex
     val lifter = viewModel.lifter
-    val tabs = SimpleJimTab.entries
     val selected = state.selectedTab
     var range by rememberSaveable(lifter) { mutableStateOf<StrengthRange?>(null) }
     val strength = viewModel.strengthHistory
@@ -171,62 +167,21 @@ internal fun SimpleJimApp(
                 }
             } else {
                 CompactHeader(appearance, onAppearanceChange, onDesignChange)
-                TabRow(
-                    selectedTabIndex = tabs.indexOf(selected),
-                    containerColor = MaterialTheme.colorScheme.background,
-                ) {
-                    tabs.forEach { tab ->
-                        Tab(
-                            selected = selected == tab,
-                            onClick = { viewModel.selectTab(tab) },
-                            text = { Text(text = tab.name) },
-                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                AppTabs(selected, viewModel::selectTab)
             }
 
             when (selected) {
                 SimpleJimTab.Home -> {
                     val reviews = rememberSetReviews(state.history)
-                    val runReviews = rememberRunReviews()
-                    val cardio = cardioViewModel.state
-                    LaunchedEffect(cardioViewModel) { cardioViewModel.refresh() }
-                    val home = if (state.historyReady) {
-                        rememberHomeTimeline(
-                            state.history, lifter, reviews.confirmations, state.legacyBenchSessionIds,
-                            cardio.entries.takeIf { cardio.historyReady }, runReviews.reviews,
-                        )
-                    } else null
-                    var reviewingRuns by rememberSaveable { mutableStateOf(false) }
-                    if (reviewingRuns && home?.running != null) {
-                        RunReviewDialog(
-                            runs = home.running.runs,
-                            onReview = runReviews::update,
-                            onDismiss = { reviewingRuns = false },
-                            enabled = home.runReviews == runReviews.reviews,
-                            bestRuns = setOfNotNull(home.athlete?.allTime?.run?.entry?.id, home.athlete?.recent?.run?.entry?.id),
-                        )
-                    }
                     var reviewing by rememberSaveable { mutableStateOf(false) }
                     if (reviewing) SetReviewDialog(state.history, reviews, state.legacyBenchSessionIds) { reviewing = false }
                     StrengthHome(
                         modifier = Modifier.weight(1f),
-                        timeline = home?.strength,
-                        athleteCard = { modifier, comparison ->
-                            AthleteCard(
-                                modifier, requireNotNull(home), comparison, lifter != null && lifter.age >= 18,
-                                loadFailed = cardio.historyUnavailable,
-                                onRetry = cardioViewModel::refresh,
-                                onReview = { reviewingRuns = true },
-                                onLogRun = {
-                                    if (cardio.kind == CardioKind.STAIRS || cardio.kind == CardioKind.OUTDOOR_WALK) {
-                                        cardioViewModel.select(CardioKind.OUTDOOR_RUN)
-                                    }
-                                    viewModel.selectTab(SimpleJimTab.Cardio)
-                                },
-                            )
-                        },
+                        timeline = if (state.historyReady) {
+                            rememberHomeTimeline(
+                                state.history, lifter, reviews.confirmations, state.legacyBenchSessionIds,
+                            )?.strength
+                        } else null,
                         selectedRange = range,
                         onRangeChange = { range = it },
                         lifter = lifter,
@@ -250,6 +205,15 @@ internal fun SimpleJimApp(
                         hasDraft = state.currentDraft().hasMeaningfulInput(),
                     )
                 }
+                SimpleJimTab.Athlete -> AthleteScreen(
+                    modifier = Modifier.weight(1f),
+                    state = state,
+                    lifter = lifter,
+                    cardioViewModel = cardioViewModel,
+                    range = range,
+                    onRangeChange = { range = it },
+                    onNavigate = viewModel::selectTab,
+                )
                 SimpleJimTab.Track -> TrackScreen(
                     catalog = catalog,
                     dashboard = if (state.historyReady && catalog.standards.isNotEmpty()) {
