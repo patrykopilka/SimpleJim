@@ -7,6 +7,9 @@ import kotlin.math.floor
 
 /** Every colour in the picture, mixed from the card behind it, its text colour and two muscle colours. */
 internal class MotionColors(panel: Color, ink: Color, main: Color, support: Color, dark: Boolean) {
+    /** The same colours for the 3D figure. */
+    val palette = MotionPalette(panel, ink, main, support, dark)
+
     val gap = panel
     val body = mix(panel, ink, if (dark) .66 else .24)
     val line = mix(body, if (dark) panel else ink, if (dark) .3 else .2)
@@ -50,7 +53,7 @@ internal class MotionColors(panel: Color, ink: Color, main: Color, support: Colo
             )
         }
 
-        private fun mix(a: Color, b: Color, t: Double): Color {
+        fun mix(a: Color, b: Color, t: Double): Color {
             val x = a.toArgb()
             val y = b.toArgb()
             fun part(shift: Int): Int {
