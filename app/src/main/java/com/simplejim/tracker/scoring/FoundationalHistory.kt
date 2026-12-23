@@ -13,6 +13,7 @@ internal data class Performance(
     val day: LocalDate,
     val movement: Movement,
     val maxKg: Double,
+    val loggedLb: Double,
     val reps: Int,
     val confirmation: Confirmation,
 )
@@ -167,7 +168,7 @@ private fun readPerformances(
                 val entered = EnteredLoad(set.weight, LoadUnit.Pounds).toKilograms()
                 val total = movement.totalLoadKg(entered, athlete.bodyweightKg) ?: continue
                 val max = setMaxKg(total, set.reps) ?: continue
-                add(Performance(key, exercise.name, day, movement, max, set.reps, confirmation))
+                add(Performance(key, exercise.name, day, movement, max, set.weight, set.reps, confirmation))
             }
         }
     }

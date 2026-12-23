@@ -94,13 +94,9 @@ internal fun SimpleJimApp(
     val state = viewModel.uiState
     val referenceSex = viewModel.referenceSex
     val lifter = viewModel.lifter
-    val hasStandards = catalog.loading || catalog.standards.isNotEmpty()
-    val tabs = SimpleJimTab.entries.filter { it != SimpleJimTab.Home || hasStandards }
-    val selected = state.selectedTab.takeIf { it in tabs } ?: SimpleJimTab.Track
-    val timeline = if (state.historyReady && catalog.standards.isNotEmpty()) {
-        rememberStrengthTimeline(state.history, catalog, referenceSex, lifter)
-    } else null
-    var range by rememberSaveable { mutableStateOf<StrengthRange?>(null) }
+    val tabs = SimpleJimTab.entries
+    val selected = state.selectedTab
+    var range by rememberSaveable(lifter) { mutableStateOf<StrengthRange?>(null) }
     val strength = viewModel.strengthHistory
     BackHandler(enabled = state.selectedTab == SimpleJimTab.History && strength.isOpen) {
         viewModel.goBackFromStrengthHistory()
@@ -155,29 +151,43 @@ internal fun SimpleJimApp(
             }
 
             when (selected) {
-                SimpleJimTab.Home -> StrengthHome(
-                    modifier = Modifier.weight(1f),
-                    timeline = timeline,
-                    selectedRange = range,
-                    onRangeChange = { range = it },
-                    catalog = catalog,
-                    referenceSex = referenceSex,
-                    onReferenceChange = viewModel::selectReferenceSex,
-                    onProfileChange = viewModel::setLifterProfile,
-                    onTrack = { viewModel.selectTab(SimpleJimTab.Track) },
-                    onAdd = {
-                        viewModel.addPresetExercise(it)
-                        viewModel.selectTab(SimpleJimTab.Track)
-                    },
-                    canAdd = state.draftReady && !state.draftBusy && state.pendingDraftReplacement == null &&
-                        state.draftStorageError == null,
-                    loadFailed = !state.historyReady && state.draftStorageError != null,
-                    draftError = state.draftStorageError != null,
-                    hasDraft = WorkoutDraft(state.draftNotes, state.draftExercises).hasMeaningfulInput(),
-                )
+                SimpleJimTab.Home -> {
+                    val reviews = rememberSetReviews(state.history)
+                    var reviewing by rememberSaveable { mutableStateOf(false) }
+                    if (reviewing) SetReviewDialog(state.history, reviews) { reviewing = false }
+                    StrengthHome(
+                        modifier = Modifier.weight(1f),
+                        timeline = if (state.historyReady) {
+                            rememberFoundationalTimeline(state.history, lifter, reviews.confirmations)
+                        } else null,
+                        selectedRange = range,
+                        onRangeChange = { range = it },
+                        lifter = lifter,
+                        referenceSex = referenceSex,
+                        onProfileChange = viewModel::setLifterProfile,
+                        hasHistory = state.history.isNotEmpty(),
+                        onReview = { reviewing = true },
+                        onHistory = {
+                            viewModel.selectTab(SimpleJimTab.History)
+                            viewModel.openStrengthHistory()
+                        },
+                        onTrack = { viewModel.selectTab(SimpleJimTab.Track) },
+                        onAdd = {
+                            viewModel.addPresetExercise(it)
+                            viewModel.selectTab(SimpleJimTab.Track)
+                        },
+                        canAdd = state.draftReady && !state.draftBusy && state.pendingDraftReplacement == null &&
+                            state.draftStorageError == null,
+                        loadFailed = !state.historyReady && state.draftStorageError != null,
+                        draftError = state.draftStorageError != null,
+                        hasDraft = WorkoutDraft(state.draftNotes, state.draftExercises).hasMeaningfulInput(),
+                    )
+                }
                 SimpleJimTab.Track -> TrackScreen(
                     catalog = catalog,
-                    dashboard = timeline?.current,
+                    dashboard = if (state.historyReady && catalog.standards.isNotEmpty()) {
+                        rememberComparisonDashboard(state.history, catalog, referenceSex, lifter)
+                    } else null,
                     keyboardVisible = keyboardVisible,
                     modifier = Modifier.weight(1f),
                     state = state,
