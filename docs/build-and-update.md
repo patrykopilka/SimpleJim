@@ -35,11 +35,13 @@ On Windows, use `gradlew.bat`. The app APK is `app/build/outputs/apk/debug/app-d
 
 ## Safe in-place update
 
-The normal app is labeled **SimpleJim**, package `com.simplejim.tracker`. The current source builds version 1.2.0 (app version code 4). Version 1.1 (app version code 2) introduced the local Room migration from schema 1 to 2. The current source still uses schema 2 and includes the same migration path for older installations. App version codes and Room schema versions are separate.
+The 1.2.0 baseline uses `com.simplejim.tracker`, code 4 and Room schema 2. The local cardio preview uses `com.simplejim.tracker.cardioqa`, debug code 8 and Room schema 3. It registers both the 1 → 2 draft migration and the 2 → 3 cardio migration. Release metadata still specifies code 4. Do not distribute this preview or install it over a personal copy.
+
+Use a dedicated fixture for the checks below. A future release needs separate approval, a higher version code and verified signing continuity.
 
 - Verify a new APK comes from the expected build and is signed with the **same key** as the installed app. A locally built debug APK normally uses that development environment's debug key; it is not necessarily the same as another build's. If Android reports an incompatible signature or the installer does not offer an in-place **Update**, stop. **Do not uninstall or clear app storage.** Ask for the matching build or use a disposable test device.
-- Rehearse v1 → v2 on synthetic history first. See the [migration protocol](android-smoke.md#test-the-in-place-history-migration-before-upgrading-personal-data) and [data invariants](architecture-and-data.md#database-migration-1--2).
-- Install the verified update **over** SimpleJim. Open **History** first and confirm existing sessions are visible. An interrupted edit may not have reached disk; do not force-stop while **Saving draft…** is shown if those recent changes matter.
-- Do not roll back by installing a v1 app after the database has migrated to v2. There is no downgrade migration. There is no in-app export/restore workflow yet, and a system backup is not a promised recovery path.
+- Rehearse 1 → 3, 2 → 3 and machine-only → outdoor updates on synthetic history first. See the [migration protocol](android-smoke.md#test-the-in-place-history-migration-before-upgrading-personal-data) and [data invariants](architecture-and-data.md#database-migration-1--2).
+- Install the verified fixture update **over** the matching fixture. Open **History** first and confirm existing sessions are visible. An interrupted edit may not have reached disk; do not force-stop while **Saving draft…** is shown if those recent changes matter.
+- Never install an older build over a migrated database. There is no downgrade migration. There is no in-app export/restore workflow yet, and a system backup is not a promised recovery path.
 
 This repository does not bundle a personal signing key, a store release, or fixture APKs. Normal and fixture APKs have different package IDs. See [testing](testing.md#isolated-fixture) before opening test packages.

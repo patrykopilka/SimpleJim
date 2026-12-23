@@ -1,24 +1,62 @@
 # Test coverage and evidence
 
-## What can be verified
+## Local cardio preview
 
-| Check | Where it runs | What it covers | Status for this source snapshot |
-| --- | --- | --- | --- |
-| `:app:testDebugUnitTest` | JVM | Four set-copy/validation cases, two draft encoding/decoding cases, and four meaningful-input cases for replacement confirmation. | 10 passed. |
-| `:app:assembleDebug` | Build host | App compile, resource linking, dexing, and APK package. | Built successfully. Not a phone run. |
-| `:app:assembleDebugAndroidTest` | Build host | Compiles and packages three Room migration/transaction cases and one Compose workout smoke case. | Built successfully; instrumentation not executed on this build host. |
-| `:app:connectedDebugAndroidTest` | Dedicated device/emulator | Actual Room schema creation/upgrade, rollback, stale writes/reset, and UI copy/edit/save/Activity relaunch. | Not run here. A test device/emulator is needed. |
-| Synthetic package, v1→v2 | Android phone | In-place migration and hands-on storage checks after restart, without opening the normal app’s database. | A tester reported the separate fixture passed. This is not a result for personal data or a device run of the 1.1.1 changes below. |
-| Earlier normal APK | Android phone | Basic launch/logging. | A tester confirmed it worked. Do not infer broad compatibility, new UI checks, or migration on personal history. |
+Debug code 8 passed 62 JVM tests on the build host and 19 instrumentation tests on a dedicated API 34 x86_64 emulator. Both APKs assembled. Debug lint reported 0 errors and 15 warnings. These results cover the local preview only.
 
-The optional v2 test APK includes one Compose smoke test that adds a synthetic workout, verifies one matching Room session and cleared draft, and checks History after a new Activity launches. Activity relaunch is not an operating system process restart. Use the separate force-stop procedure to establish that distinction.
+- Installations with schema 1 and schema 2 each upgraded directly to schema 3. The legacy saved workout survived. The schema 2 workout and incomplete draft survived byte for byte.
+- A separate schema 2 installation upgraded to the machine build, then to the outdoor build and the final preview. Both machine records survived. The retained strength draft committed once. Clearing a later draft preserved both histories.
+- With backup and restore disabled, the package UID, first install time and private marker matched across each in-place update. Compare all saved rows and draft revisions after cold launches before running the smoke tests. They add synthetic workouts.
 
-The 1.1 debug build introduced draft recovery and retained the Track/History redesign. The 1.1.1 debug build adds the chalk-and-tape **LIFT LOG** styling and asks before replacing a draft with input; the earlier 1.1 build has neither change. The 1.1.1 app and test APKs built and its JVM tests passed. This does not establish an on-phone result for the styling or confirmation dialog.
+The regression tests cover a treadmill retry after a stair save for both a rejected insert and a lost result after commit. They check that a changed measurement receives a new ID and that two intentional saves of the same measurement remain distinct. Other tests edit a legacy draft containing Arabic-Indic reps across database reopens and reject trailing exercise data for Repeat and strength calculations.
+
+**Run the full suite with an empty strength draft on a dedicated test package.** The logging smoke test replaces fields and commits the current draft. The suite adds one synthetic workout and four cardio entries. When checking a restored draft, finish the save and reset checks first or run only the database tests with `-e package com.simplejim.tracker.data`.
+
+Use the dedicated emulator after verifying its serial and the app and test package IDs. The following commands build both APKs and exercise an already installed, matching debug pair.
+
+```sh
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
+adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
+  com.simplejim.tracker.cardioqa.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+## SimpleJim 1.2.0 baseline
+
+At [`2aba66d`](https://github.com/patrykopilka/SimpleJim/commit/2aba66d24fd738041dc76661a9c53d9df8020132), the local command `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed all 31 JVM tests and built the debug app APK. The JVM suite covers set validation and draft handling (10), strength calculations (9), labels (4), charts (5), and stale strength reads (3).
+
+[Android verification](../.github/workflows/android-verification.yml) runs manually or on pull requests targeting `main` that touch the configured app, build, or workflow paths. It runs the following command on Ubuntu with JDK 17, SDK 34, and Build-Tools 34.0.0.
+
+```sh
+./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
+The [successful strength history job for PR #9](https://github.com/patrykopilka/SimpleJim/actions/runs/43777919142/job/137141765774) packaged both APKs. CI does not execute Android tests or publish APKs.
+
+## Android checks
+
+The baseline instrumentation APK contains seven tests. The earlier strength-only development build added an eighth test for keyboard navigation and accessibility labels on identical sets. On an isolated API 34 x86_64 emulator, the baseline passed 7/7 Android tests and the development build passed 8/8. The development JVM suite passed 46/46, including legacy drafts, decimal input, partial rows, unreadable history and backdated records across units.
+
+- Three Room migration and transaction tests cover history retention, draft restore, stale writes, reset, and rollback.
+- One repository test checks that strength reads use committed sets and preserve the draft.
+- Two Compose tests check empty strength history and distinguish observed and estimated loads.
+- One Compose smoke test copies and edits a set, checks for one saved session and a cleared draft, then relaunches the Activity and checks History.
+
+Run `./gradlew :app:connectedDebugAndroidTest` only with a disposable emulator or dedicated test phone as the sole connected target. The smoke test writes synthetic data to the app under test. Gradle can remove test packages after a connected run. For upgrade rehearsals run the fixture test APK directly with the serial-scoped command below, keeping the installation intact. Record the target, source revision, and test results separately from APK assembly. For process death, follow the [cold-launch check](android-smoke.md#separate-cold-launch-check). The Activity relaunch stays in the same process.
 
 ## Isolated fixture
 
-Use two debug builds with a dedicated package, such as `com.simplejim.tracker.migrationfixture`, an unmistakable launcher label, higher version code on v2, and the same signing identity across the pair. Keep the regular package `com.simplejim.tracker` and its installed history out of the experiment. The fixture is a test configuration derived from the old and new sources, not a second production application.
+An earlier tester reported a successful synthetic schema 1 → 2 upgrade on a phone. Repeat the [migration protocol](android-smoke.md#test-the-in-place-history-migration-before-upgrading-personal-data) for each candidate.
 
-First install fixture v1, save and cold-reopen a synthetic workout, then install fixture v2 **in place**. Verify it retains that history, restores an incomplete draft after cold launch, commits a workout once and clears its draft, then handles Reset without changing either saved session. The [Android smoke protocol](android-smoke.md) gives the on-device checklist. Do not uninstall the v1 fixture between versions; doing so destroys the very state the upgrade is meant to exercise.
+1. Use two debug builds with the same dedicated package (for example, `com.simplejim.tracker.migrationfixture`), distinct launcher label, matching signing certificate, and increasing version codes. Keep `com.simplejim.tracker` out of the experiment.
+2. Disable backup and restore on the disposable target. Save and cold-reopen a synthetic workout on v1. Record its ID and values, the package UID and first install time, and a unique marker in the fixture's `noBackupFilesDir`.
+3. Update to v2 **in place**. Never uninstall or clear storage. Confirm the marker, UID, first install time, and original workout are unchanged.
+4. Cold-reopen an incomplete draft, save it exactly once, and verify the draft clears. Reset a new draft and cold-reopen again. Both saved sessions must remain.
 
-Record the app source or APK hash, fixture version pair, device/Android level, whether the process was force-stopped, checks performed, and any failures. Use synthetic input and avoid uploading personal device logs or records.
+After validating the merged app and test manifests and installing the matching fixture test APK, run the tests on the verified emulator. Run them after comparing the upgrade snapshots because the smoke test adds a workout.
+
+```sh
+adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
+  com.simplejim.tracker.migrationfixture.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Record source or APK hashes, version codes, device and API level, force-stops, checks performed, and failures. Use synthetic input and keep personal device logs and records out of the report.

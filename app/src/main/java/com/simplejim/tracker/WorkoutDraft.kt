@@ -1,5 +1,7 @@
 package com.simplejim.tracker
 
+import com.simplejim.tracker.data.WorkoutExercise
+import com.simplejim.tracker.data.WorkoutSet
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -9,9 +11,54 @@ data class DraftExercise(
     val sets: List<DraftSet> = listOf(DraftSet()),
 )
 
+internal fun DraftExercise.editSet(setId: String, update: (DraftSet) -> DraftSet): DraftExercise =
+    copy(sets = sets.map { if (it.id == setId) update(it) else it })
+
+internal fun List<DraftExercise>.withPreset(name: String, nextId: () -> Long): List<DraftExercise> {
+    val last = lastOrNull()
+    val set = last?.sets?.singleOrNull()
+    return if (last != null && last.name.isEmpty() && set != null && set.weight.isEmpty() && set.reps.isEmpty()) {
+        dropLast(1) + last.copy(name = name)
+    } else {
+        this + DraftExercise(id = nextId(), name = name)
+    }
+}
+
 internal data class WorkoutDraft(val notes: String, val exercises: List<DraftExercise>) {
     fun hasMeaningfulInput(): Boolean = notes.isNotBlank() || exercises.any { exercise ->
         exercise.name.isNotBlank() || exercise.sets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }
+    }
+}
+
+internal sealed interface DraftValidation {
+    data class Ready(val exercises: List<WorkoutExercise>) : DraftValidation
+    data class Invalid(val message: String) : DraftValidation
+}
+
+internal fun WorkoutDraft.validateForSave(): DraftValidation {
+    // Committing clears the entire draft. Only completely blank placeholders may be skipped.
+    val completed = mutableListOf<WorkoutExercise>()
+    for ((index, exercise) in exercises.withIndex()) {
+        val name = exercise.name.trim()
+        val number = index + 1
+        val sets = mutableListOf<WorkoutSet>()
+        for ((setIndex, row) in exercise.sets.withIndex()) {
+            if (row.weight.isBlank() && row.reps.isBlank()) continue
+            if (name.isEmpty()) return DraftValidation.Invalid("Name exercise $number before saving.")
+            val set = row.toWorkoutSetOrNull() ?: return DraftValidation.Invalid(
+                "Exercise $number, set ${setIndex + 1} needs a weight of 0 or more and at least 1 rep. " +
+                    "Complete it or clear both fields.",
+            )
+            sets.add(set)
+        }
+        if (name.isEmpty()) continue
+        if (sets.isEmpty()) return DraftValidation.Invalid("Add a set to exercise $number or clear its name.")
+        completed.add(WorkoutExercise(name, sets))
+    }
+    return if (completed.isEmpty()) {
+        DraftValidation.Invalid("Add at least one named exercise with valid weight and reps before saving.")
+    } else {
+        DraftValidation.Ready(completed)
     }
 }
 
@@ -29,6 +76,7 @@ internal object WorkoutDraftJson {
                     put("sets", JSONArray().apply {
                         exercise.sets.forEach { set ->
                             put(JSONObject().apply {
+                                put("id", set.id)
                                 put("weight", set.weight)
                                 put("reps", set.reps)
                             })
@@ -49,13 +97,18 @@ internal object WorkoutDraftJson {
             val id = row.getLong("id")
             require(id in 1L until Long.MAX_VALUE - 1 && ids.add(id)) { "Invalid exercise ID" }
             val sets = row.getJSONArray("sets")
+            val setIds = mutableSetOf<String>()
             require(sets.length() > 0) { "Missing workout set" }
             DraftExercise(
                 id = id,
                 name = readString(row, "name"),
                 sets = List(sets.length()) { setIndex ->
                     val set = sets.getJSONObject(setIndex)
-                    DraftSet(readString(set, "weight"), readString(set, "reps"))
+                    // Older drafts have no set IDs. Give each original row a stable ID
+                    // without writing on restore. The next edit persists these IDs.
+                    val setId = if (set.has("id")) readString(set, "id") else "legacy:$id:$setIndex"
+                    require(setId.isNotBlank() && setIds.add(setId)) { "Invalid set ID" }
+                    DraftSet(readString(set, "weight"), readString(set, "reps"), setId)
                 },
             )
         }

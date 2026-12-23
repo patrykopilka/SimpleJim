@@ -39,10 +39,12 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -56,10 +58,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftReplacementAction
+import com.simplejim.tracker.R
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
 import com.simplejim.tracker.toWorkoutSetOrNull
+import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import java.text.SimpleDateFormat
@@ -67,7 +71,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun SimpleJimApp(viewModel: SimpleJimViewModel) {
+internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: CardioViewModel) {
     val state = viewModel.uiState
     val strength = viewModel.strengthHistory
     BackHandler(enabled = state.selectedTab == SimpleJimTab.History && strength.isOpen) {
@@ -124,6 +128,7 @@ fun SimpleJimApp(viewModel: SimpleJimViewModel) {
 
             when (state.selectedTab) {
                 SimpleJimTab.Track -> TrackScreen(
+                    keyboardVisible = keyboardVisible,
                     modifier = Modifier.weight(1f),
                     state = state,
                     onNotesChange = viewModel::updateNotes,
@@ -157,6 +162,8 @@ fun SimpleJimApp(viewModel: SimpleJimViewModel) {
                         onStrengthHistory = viewModel::openStrengthHistory,
                     )
                 }
+
+                SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel)
             }
             if (state.selectedTab == SimpleJimTab.Track && state.draftReady && !keyboardVisible) {
                 SaveBar(onSaveWorkout = viewModel::saveWorkout, enabled = !state.draftBusy)
@@ -176,7 +183,7 @@ private fun CompactHeader() {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = "SimpleJim",
+            text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.semantics { heading() },
         )
@@ -229,12 +236,13 @@ private fun SaveBar(onSaveWorkout: () -> Unit, enabled: Boolean) {
 
 @Composable
 private fun TrackScreen(
+    keyboardVisible: Boolean,
     modifier: Modifier,
     state: SimpleJimUiState,
     onNotesChange: (String) -> Unit,
     onExerciseNameChange: (Long, String) -> Unit,
-    onSetWeightChange: (Long, Int, String) -> Unit,
-    onSetRepsChange: (Long, Int, String) -> Unit,
+    onSetWeightChange: (Long, String, String) -> Unit,
+    onSetRepsChange: (Long, String, String) -> Unit,
     onAddExercise: () -> Unit,
     onAddPresetExercise: (String) -> Unit,
     onRemoveExercise: (Long) -> Unit,
@@ -246,7 +254,9 @@ private fun TrackScreen(
     onRepeatLastWorkout: () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        state.validationMessage?.let { message ->
+        // Leave the focused field visible on small screens. Restore the warning on dismiss
+        // if the user has not edited the draft. Storage failures remain visible.
+        state.validationMessage?.takeUnless { keyboardVisible }?.let { message ->
             StatusCard(
                 title = "Can't save yet",
                 body = message,
@@ -309,7 +319,7 @@ private fun TrackScreen(
                 )
             }
 
-            if (state.history.isNotEmpty()) {
+            if (state.canRepeatLastWorkout) {
                 item {
                     TextButton(onClick = onRepeatLastWorkout) { Text("Repeat Last Workout") }
                 }
@@ -324,8 +334,8 @@ private fun TrackScreen(
                     exercise = exercise,
                     canRemoveExercise = state.draftExercises.size > 1,
                     onNameChange = { onExerciseNameChange(exercise.id, it) },
-                    onWeightChange = { setIdx, weight -> onSetWeightChange(exercise.id, setIdx, weight) },
-                    onRepsChange = { setIdx, reps -> onSetRepsChange(exercise.id, setIdx, reps) },
+                    onWeightChange = { setId, weight -> onSetWeightChange(exercise.id, setId, weight) },
+                    onRepsChange = { setId, reps -> onSetRepsChange(exercise.id, setId, reps) },
                     onAddSet = { onAddSet(exercise.id) },
                     onCopyLastSet = { onCopyLastSet(exercise.id) },
                     onRemoveLastSet = { onRemoveLastSet(exercise.id) },
@@ -383,13 +393,13 @@ private fun QuickAddRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExerciseEditorCard(
+internal fun ExerciseEditorCard(
     index: Int,
     exercise: DraftExercise,
     canRemoveExercise: Boolean,
     onNameChange: (String) -> Unit,
-    onWeightChange: (Int, String) -> Unit,
-    onRepsChange: (Int, String) -> Unit,
+    onWeightChange: (String, String) -> Unit,
+    onRepsChange: (String, String) -> Unit,
     onAddSet: () -> Unit,
     onCopyLastSet: () -> Unit,
     onRemoveLastSet: () -> Unit,
@@ -440,13 +450,17 @@ private fun ExerciseEditorCard(
             )
 
             exercise.sets.forEachIndexed { setIndex, set ->
-                SetEditorRow(
-                    setNumber = setIndex + 1,
-                    weight = set.weight,
-                    reps = set.reps,
-                    onWeightChange = { onWeightChange(setIndex, it) },
-                    onRepsChange = { onRepsChange(setIndex, it) },
-                )
+                key(set.id) {
+                    SetEditorRow(
+                        exerciseNumber = index + 1,
+                        setNumber = setIndex + 1,
+                        hasNextSet = setIndex < exercise.sets.lastIndex,
+                        weight = set.weight,
+                        reps = set.reps,
+                        onWeightChange = { onWeightChange(set.id, it) },
+                        onRepsChange = { onRepsChange(set.id, it) },
+                    )
+                }
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -468,7 +482,9 @@ private fun ExerciseEditorCard(
 
 @Composable
 private fun SetEditorRow(
+    exerciseNumber: Int,
     setNumber: Int,
+    hasNextSet: Boolean,
     weight: String,
     reps: String,
     onWeightChange: (String) -> Unit,
@@ -486,11 +502,12 @@ private fun SetEditorRow(
                 fontWeight = FontWeight.SemiBold,
             )
         }
+        val setLabel = "Exercise $exerciseNumber, set $setNumber"
         val weightField: @Composable (Modifier) -> Unit = { modifier ->
             OutlinedTextField(
                 value = weight,
                 onValueChange = onWeightChange,
-                modifier = modifier,
+                modifier = modifier.semantics { contentDescription = "$setLabel, weight in pounds" },
                 label = { Text("Weight (lb)") },
                 shape = shape,
                 keyboardOptions = KeyboardOptions(
@@ -504,12 +521,12 @@ private fun SetEditorRow(
             OutlinedTextField(
                 value = reps,
                 onValueChange = onRepsChange,
-                modifier = modifier,
+                modifier = modifier.semantics { contentDescription = "$setLabel, reps" },
                 label = { Text("Reps") },
                 shape = shape,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done,
+                    imeAction = if (hasNextSet) ImeAction.Next else ImeAction.Done,
                 ),
                 singleLine = true,
             )
@@ -536,7 +553,7 @@ private fun SetEditorRow(
 }
 
 @Composable
-private fun HistoryScreen(
+internal fun HistoryScreen(
     modifier: Modifier,
     history: List<WorkoutSession>,
     lastSavedAt: Long?,
@@ -605,6 +622,9 @@ private fun HistorySessionCard(session: WorkoutSession) {
                 modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (session.hasUnreadableDetails) {
+                    Text("Some exercise details could not be read. The saved workout is unchanged.")
+                }
                 session.exercises.forEach { exercise ->
                     ExerciseSummaryRow(exercise)
                 }

@@ -6,8 +6,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftSet
+import com.simplejim.tracker.DraftValidation
 import com.simplejim.tracker.WorkoutDraft
 import com.simplejim.tracker.WorkoutDraftJson
+import com.simplejim.tracker.editSet
+import com.simplejim.tracker.validateForSave
+import com.simplejim.tracker.withRepsInput
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -21,7 +25,7 @@ class WorkoutDraftMigrationTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun migrationPreservesV1HistoryAndStoresIncompleteDraftAcrossOpen() = runBlocking<Unit> {
+    fun migrationChainPreservesV1HistoryAndStoresIncompleteDraftAcrossOpen() = runBlocking<Unit> {
         val name = "room-draft-migration-" + UUID.randomUUID()
         val path = context.getDatabasePath(name)
         path.parentFile?.mkdirs()
@@ -49,6 +53,44 @@ class WorkoutDraftMigrationTest {
                 val repository = WorkoutRepository(database)
                 assertEquals(draft, WorkoutDraftJson.decode(requireNotNull(repository.readDraft().payloadJson)))
                 assertEquals(1, repository.loadWorkouts().size)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun restoredArabicIndicRepsCanBeEditedAndCommittedAcrossReopens() = runBlocking<Unit> {
+        val name = "room-unicode-reps-" + UUID.randomUUID()
+        val legacy = """
+            {"version":1,"notes":"","exercises":[{"id":1,"name":"Squat","sets":[{"weight":"95","reps":"١٢"}]}]}
+        """.trimIndent()
+        try {
+            open(name).useDb { database ->
+                val repository = WorkoutRepository(database)
+                repository.writeDraft(repository.readDraft().revision, legacy)
+            }
+            open(name).useDb { database ->
+                val repository = WorkoutRepository(database)
+                val stored = repository.readDraft()
+                val draft = WorkoutDraftJson.decode(requireNotNull(stored.payloadJson))
+                val exercise = draft.exercises.single()
+                val edited = exercise.editSet(exercise.sets.single().id) { it.withRepsInput("٨") }
+                repository.writeDraft(stored.revision, WorkoutDraftJson.encode(draft.copy(exercises = listOf(edited))))
+            }
+            open(name).useDb { database ->
+                val repository = WorkoutRepository(database)
+                val stored = repository.readDraft()
+                val draft = WorkoutDraftJson.decode(requireNotNull(stored.payloadJson))
+                assertEquals("٨", draft.exercises.single().sets.single().reps)
+                val ready = draft.validateForSave() as DraftValidation.Ready
+                repository.commitWorkout(WorkoutSession(1, 123, draft.notes, ready.exercises), stored.revision)
+            }
+            open(name).useDb { database ->
+                val repository = WorkoutRepository(database)
+                assertNull(repository.readDraft().payloadJson)
+                val exercise = repository.loadWorkouts().single().exercises.single()
+                assertEquals(WorkoutSet(95.0, 8), exercise.sets.single())
             }
         } finally {
             context.deleteDatabase(name)
@@ -101,6 +143,6 @@ class WorkoutDraftMigrationTest {
         }
 
     private fun open(name: String) = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
-        .addMigrations(WorkoutDatabase.MIGRATION_1_2)
+        .addMigrations(WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3)
         .build()
 }

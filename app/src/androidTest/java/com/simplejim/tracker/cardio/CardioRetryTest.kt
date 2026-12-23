@@ -1,0 +1,111 @@
+package com.simplejim.tracker.cardio
+
+import android.app.Application
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.simplejim.tracker.data.CardioDao
+import com.simplejim.tracker.data.CardioEntryEntity
+import com.simplejim.tracker.data.WorkoutDatabase
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CardioRetryTest {
+    private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+
+    @Test fun immediateRetryAfterLostResult() = retry(lostResult = true, interleave = false)
+    @Test fun retryAfterLostResultAndSavingStairs() = retry(lostResult = true, interleave = true)
+    @Test fun immediateRetryAfterRejectedInsert() = retry(lostResult = false, interleave = false)
+    @Test fun retryAfterRejectedInsertAndSavingStairs() = retry(lostResult = false, interleave = true)
+
+    private fun retry(lostResult: Boolean, interleave: Boolean) = runBlocking<Unit> {
+        val db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java).build()
+        try {
+            val real = db.cardioDao()
+            val attempts = mutableListOf<CardioEntryEntity>()
+            val dao = object : CardioDao by real {
+                override suspend fun insert(entry: CardioEntryEntity): Long {
+                    attempts.add(entry)
+                    if (attempts.size == 1) {
+                        // A write can fail before insertion or lose its result after the commit.
+                        if (lostResult) real.insert(entry)
+                        throw IOException("Simulated write failure")
+                    }
+                    return real.insert(entry)
+                }
+            }
+            val vm = CardioViewModel(app) { dao }
+            vm.saveAndWait { edit { it.copy(duration = "26:15", distance = "2.5") } }
+            assertEquals("2.5", vm.state.draft.distance)
+            assertEquals(if (lostResult) 1 else 0, real.entries().size)
+
+            if (interleave) {
+                vm.saveAndWait {
+                    select(CardioKind.STAIRS)
+                    edit { it.copy(duration = "12:00", floors = "20") }
+                }
+                assertEquals(attempts[1], real.entry(attempts[1].id))
+            }
+            vm.saveAndWait {
+                select(CardioKind.TREADMILL)
+                edit { it.copy(distance = "2,500") } // Same measurement, different formatting.
+            }
+            assertEquals(attempts.first(), attempts.last())
+            assertEquals(CardioDraft(), vm.state.draft)
+            assertEquals(if (interleave) 2 else 1, real.entries().size)
+            assertEquals(attempts.first(), real.entries().single { it.kind == "TREADMILL" })
+
+            // Intentionally logging an identical workout after success must still work.
+            vm.saveAndWait { edit { it.copy(duration = "26:15", distance = "2.5") } }
+            assertNotEquals(attempts.first().id, attempts.last().id)
+            assertEquals(2, real.entries().count { it.kind == "TREADMILL" })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun changedMeasurementsUseANewIdAfterAnUnconfirmedWrite() = runBlocking<Unit> {
+        val db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java).build()
+        try {
+            val real = db.cardioDao()
+            val dao = object : CardioDao by real {
+                override suspend fun insert(entry: CardioEntryEntity): Long {
+                    val result = real.insert(entry)
+                    if (entry.distanceUnit == "MILE") throw IOException("Lost result")
+                    return result
+                }
+            }
+            val vm = CardioViewModel(app) { dao }
+            vm.saveAndWait { edit { it.copy(duration = "20:00", distance = "3") } }
+            vm.saveAndWait { edit { it.copy(unit = DistanceUnit.KILOMETER) } }
+            val rows = real.entries()
+            assertEquals(2, rows.size)
+            assertEquals(setOf("MILE", "KILOMETER"), rows.map { it.distanceUnit }.toSet())
+            assertEquals(CardioDraft(), vm.state.draft)
+        } finally {
+            db.close()
+        }
+    }
+
+    private suspend fun CardioViewModel.saveAndWait(prepare: CardioViewModel.() -> Unit) =
+        withContext(Dispatchers.Main) {
+            prepare()
+            save()
+            // Wait for the history reload too, before closing the test database.
+            withTimeout(5_000) { viewModelScope.coroutineContext.job.children.toList().joinAll() }
+            assertFalse(state.saving)
+        }
+}

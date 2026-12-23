@@ -2,7 +2,7 @@ package com.simplejim.tracker
 
 import com.simplejim.tracker.data.WorkoutSet
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -15,8 +15,9 @@ class DraftSetTest {
 
         val copied = original.withCopiedLastSet()
 
-        assertEquals(listOf(previous, last, last), copied)
-        assertNotSame(last, copied.last())
+        assertEquals(original, copied.dropLast(1))
+        assertNotEquals(last.id, copied.last().id)
+        assertEquals(last.copy(id = copied.last().id), copied.last())
         assertEquals(listOf(previous, last), original)
     }
 
@@ -34,7 +35,8 @@ class DraftSetTest {
         val bodyweight = DraftSet("0", "12")
 
         assertEquals(WorkoutSet(0.0, 12), bodyweight.toWorkoutSetOrNull())
-        assertEquals(listOf(bodyweight, bodyweight), listOf(bodyweight).withCopiedLastSet())
+        val copies = listOf(bodyweight).withCopiedLastSet()
+        assertEquals(listOf(WorkoutSet(0.0, 12), WorkoutSet(0.0, 12)), copies.map { it.toWorkoutSetOrNull() })
     }
 
     @Test

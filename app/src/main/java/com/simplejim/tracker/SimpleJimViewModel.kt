@@ -9,7 +9,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.data.DraftRevisionConflict
-import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutRepository
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
@@ -30,6 +29,7 @@ private val DEFAULT_PRESET_EXERCISES = listOf(
 enum class SimpleJimTab {
     Track,
     History,
+    Cardio,
 }
 
 enum class DraftReplacementAction {
@@ -51,7 +51,10 @@ data class SimpleJimUiState(
     val canDiscardUnreadableDraft: Boolean = false,
     val pendingDraftReplacement: DraftReplacementAction? = null,
     val quickPresets: List<String> = DEFAULT_PRESET_EXERCISES,
-)
+) {
+    val canRepeatLastWorkout: Boolean
+        get() = history.firstOrNull()?.let { !it.hasUnreadableDetails && it.exercises.isNotEmpty() } == true
+}
 
 internal data class StrengthHistoryState(
     val isOpen: Boolean = false,
@@ -256,7 +259,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun addPresetExercise(name: String) {
-        editDraft { copy(draftExercises = draftExercises + newDraftExercise(name = name)) }
+        editDraft { copy(draftExercises = draftExercises.withPreset(name, ::nextId)) }
     }
 
     fun removeExercise(exerciseId: Long) {
@@ -291,31 +294,15 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun updateSetWeight(exerciseId: Long, setIndex: Int, weight: String) {
+    fun updateSetWeight(exerciseId: Long, setId: String, weight: String) {
         updateExercise(exerciseId) { exercise ->
-            exercise.copy(
-                sets = exercise.sets.mapIndexed { index, draftSet ->
-                    if (index == setIndex) {
-                        draftSet.copy(weight = sanitizeDecimal(weight))
-                    } else {
-                        draftSet
-                    }
-                },
-            )
+            exercise.editSet(setId) { it.withWeightInput(weight) }
         }
     }
 
-    fun updateSetReps(exerciseId: Long, setIndex: Int, reps: String) {
+    fun updateSetReps(exerciseId: Long, setId: String, reps: String) {
         updateExercise(exerciseId) { exercise ->
-            exercise.copy(
-                sets = exercise.sets.mapIndexed { index, draftSet ->
-                    if (index == setIndex) {
-                        draftSet.copy(reps = reps.filter(Char::isDigit))
-                    } else {
-                        draftSet
-                    }
-                },
-            )
+            exercise.editSet(setId) { it.withRepsInput(reps) }
         }
     }
 
@@ -347,7 +334,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         if (uiState.draftBusy) return false
         return when (action) {
             DraftReplacementAction.Reset -> uiState.draftReady || uiState.canDiscardUnreadableDraft
-            DraftReplacementAction.Repeat -> uiState.draftReady && uiState.history.isNotEmpty()
+            DraftReplacementAction.Repeat -> uiState.draftReady && uiState.canRepeatLastWorkout
         }
     }
 
@@ -386,22 +373,13 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun saveWorkout() {
         if (!uiState.draftReady || uiState.draftBusy || uiState.pendingDraftReplacement != null) return
-        val cleanedExercises = uiState.draftExercises.mapNotNull { draftExercise ->
-            val name = draftExercise.name.trim()
-            val sets = draftExercise.sets.mapNotNull(DraftSet::toWorkoutSetOrNull)
-
-            if (name.isNotEmpty() && sets.isNotEmpty()) {
-                WorkoutExercise(name = name, sets = sets)
-            } else {
-                null
+        val validation = currentDraft().validateForSave()
+        val cleanedExercises = when (validation) {
+            is DraftValidation.Ready -> validation.exercises
+            is DraftValidation.Invalid -> {
+                uiState = uiState.copy(validationMessage = validation.message)
+                return
             }
-        }
-
-        if (cleanedExercises.isEmpty()) {
-            uiState = uiState.copy(
-                validationMessage = "Add at least one named exercise with valid weight and reps before saving.",
-            )
-            return
         }
 
         val timestamp = System.currentTimeMillis()
@@ -440,35 +418,12 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun currentDraft() = WorkoutDraft(uiState.draftNotes, uiState.draftExercises)
 
-    private fun newDraftExercise(name: String = ""): DraftExercise {
-        return DraftExercise(id = nextId(), name = name)
-    }
+    private fun newDraftExercise() = DraftExercise(id = nextId())
 
     private fun nextId(): Long {
         val currentId = idCounter
         idCounter += 1
         return currentId
-    }
-
-    private fun sanitizeDecimal(input: String): String {
-        val filtered = input.filter { it.isDigit() || it == '.' }
-        if (filtered.count { it == '.' } <= 1) {
-            return filtered
-        }
-
-        var dotSeen = false
-        return buildString {
-            filtered.forEach { character ->
-                if (character == '.') {
-                    if (!dotSeen) {
-                        dotSeen = true
-                        append(character)
-                    }
-                } else {
-                    append(character)
-                }
-            }
-        }
     }
 
     companion object {

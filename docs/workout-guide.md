@@ -2,18 +2,22 @@
 
 ## Start and add sets
 
-1. Open **Track**. Enter a custom exercise name or use **Quick add** for a preset lift.
-2. Enter weight in **lb** and a positive whole number for reps. Weight can be zero, for example when recording unweighted reps. Weight is the value you enter; the app does not add bars, plates, or bodyweight.
+1. Open **Track**. Enter a custom exercise name or use **Quick add** for a preset lift. Quick add fills the last exercise if its name and single set are empty. Otherwise it adds a new exercise.
+2. Enter weight in **lb** and a positive whole number for reps. Zero is valid for unweighted reps. Enter the total weight yourself, including any bar or plates you want to count.
 3. Choose **Add blank set** for different values, or **Copy last set** to copy the immediately preceding set for that exercise, if it is complete. The copy is editable independently of the original.
 4. Use **Add New Exercise** for another lift and **Workout notes (optional)** for session notes.
 
-Example: enter `95` lb and `8` reps for a squat. Tap **Copy last set**, then change the second row to `6` reps. The first row stays at `95 lb × 8`.
+Use **Next** on the keyboard to move from weight to reps and then to the next set in that exercise. The final reps field offers **Done**.
 
-**Repeat Last Workout** starts an editable draft from the latest completed workout’s exercises and sets. It replaces the current draft; the app asks first if the draft contains a name, notes, or any set input. Past sessions are unchanged, and previous notes are not copied. It is not a save.
+Enter a decimal weight with one point or comma. The app displays `102,5` as `102.5`. Leave out thousands separators and units. Invalid numeric edits, including pasted values such as `95 lb`, leave the previous input unchanged.
+
+For example, enter `95` lb and `8` reps for a squat. Tap **Copy last set**, then change the second row to `6` reps. The first row stays at `95 lb × 8`.
+
+**Repeat Last Workout** starts an editable draft from the latest completed workout’s exercises and sets. It is available when the latest session has complete, readable exercises. The app asks before replacing your draft if the draft contains a name, notes, or any set input. Past sessions are unchanged, and previous notes are not copied. It is not a save.
 
 ## Finish explicitly
 
-Dismiss the keyboard to reveal the **Save Workout** bar and tap it when finished. A workout needs at least one named exercise with a valid set. The current app saves the valid named exercises and sets and omits incomplete rows. If you meant to keep working on incomplete rows, leave the draft unsubmitted instead.
+Dismiss the keyboard to reveal the **Save Workout** bar and tap it when finished. A workout needs at least one named exercise with a complete set. Save skips fully blank rows. If you entered only part of a set, entered a set without an exercise name, or named a lift without completing a set, the app flags the problem and keeps your draft. Finish or clear the incomplete entry and save again.
 
 History opens after database confirmation. Session cards display the recorded exercises and sets without recalculating them. Open [Strength history](strength-history.md) for per-exercise heaviest sets, logged singles and separate provisional estimates. There is no aggregate training-volume calculation.
 

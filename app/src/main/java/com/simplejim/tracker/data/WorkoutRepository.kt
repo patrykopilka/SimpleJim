@@ -18,7 +18,7 @@ internal class WorkoutRepository(private val database: WorkoutDatabase) {
     suspend fun loadWorkouts(): List<WorkoutSession> =
         workoutDao.getAllSessions().map { entity -> entity.toDomainModel() }
 
-    // Keep this separate from the ordinary workout decoder, which has display defaults.
+    // Compute from the original observations independently of History presentation.
     suspend fun loadStrengthHistory(): Map<String, ExerciseStrengthHistory> {
         val completedSessions = workoutDao.getAllSessions()
         return withContext(Dispatchers.Default) {
