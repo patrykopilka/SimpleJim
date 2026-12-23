@@ -32,6 +32,7 @@ internal data class CardioState(
     val saving: Boolean = false,
     val message: String? = null,
     val historyUnavailable: Boolean = false,
+    val historyReady: Boolean = false,
 ) {
     val draft: CardioDraft get() = fieldValues[kind] ?: CardioDraft()
 }
@@ -130,11 +131,15 @@ internal class CardioViewModel(
         val request = ++historyRequest
         try {
             val entries = dao.entries()
-            if (request == historyRequest) state = state.copy(entries = entries, historyUnavailable = false)
+            if (request == historyRequest) {
+                state = state.copy(entries = entries, historyUnavailable = false, historyReady = true)
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            if (request == historyRequest) state = state.copy(historyUnavailable = true)
+            if (request == historyRequest) {
+                state = state.copy(historyUnavailable = true, historyReady = false)
+            }
         }
     }
 }

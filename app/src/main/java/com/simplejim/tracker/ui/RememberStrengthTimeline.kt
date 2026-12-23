@@ -14,9 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.scoring.AthleteTimeline
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.FoundationalTimeline
+import com.simplejim.tracker.scoring.RunReview
+import com.simplejim.tracker.scoring.RunningHistory
 import com.simplejim.tracker.scoring.SetKey
 import com.simplejim.tracker.scoring.foundationalTimeline
 import com.simplejim.tracker.scoring.nextRefreshAt
@@ -31,15 +35,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+internal class HomeTimeline(
+    val strength: FoundationalTimeline,
+    val running: RunningHistory?,
+    val runReviews: Map<String, RunReview>,
+) {
+    val athlete = running?.let { AthleteTimeline(strength, it) }
+}
+
 @Composable
-internal fun rememberFoundationalTimeline(
+internal fun rememberHomeTimeline(
     history: List<WorkoutSession>,
     lifter: LifterProfile?,
     confirmations: Map<SetKey, Confirmation>,
     legacyBenchSessionIds: Set<Long>,
-): FoundationalTimeline? = rememberProjection(history, lifter, confirmations, legacyBenchSessionIds) { now, zone ->
-    val timeline = foundationalTimeline(history, lifter, confirmations, now, zone, legacyBenchSessionIds)
-    timeline to timeline.nextSessionAt
+    cardio: List<CardioEntryEntity>?,
+    runReviews: Map<String, RunReview>,
+): HomeTimeline? = rememberProjection(
+    history, lifter, confirmations, legacyBenchSessionIds, cardio, refresh = runReviews,
+) { now, zone ->
+    val strength = foundationalTimeline(history, lifter, confirmations, now, zone, legacyBenchSessionIds)
+    val runs = cardio?.let { RunningHistory(it, lifter, now, zone, runReviews) }
+    val home = HomeTimeline(strength, runs, runReviews)
+    home to (home.athlete?.nextActivityAt ?: strength.nextSessionAt)
 }
 
 /** The optional Compare dialog keeps its own table bands and all-time best sets. */
@@ -58,12 +76,14 @@ internal fun rememberComparisonDashboard(
 @Composable
 private fun <T : Any> rememberProjection(
     vararg inputs: Any?,
+    refresh: Any? = null,
     load: (Instant, ZoneId) -> Pair<T, Long?>,
 ): T? {
     val revision = rememberClockRevision()
     var clockChanges by remember(revision) { mutableIntStateOf(0) }
     var result by remember(*inputs, revision, clockChanges) { mutableStateOf<T?>(null) }
-    LaunchedEffect(*inputs, revision, clockChanges) {
+    // Keep the open review list and its scroll position while recomputing a choice.
+    LaunchedEffect(*inputs, revision, clockChanges, refresh) {
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
         val (snapshot, nextSessionAt) = withContext(Dispatchers.Default) { load(now, zone) }

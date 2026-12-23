@@ -92,7 +92,7 @@ internal fun LifterProfileDialog(
             ) {
                 Text("Lifter profile", Modifier.semantics { heading() }, style = type.titleLarge)
                 Text(
-                    "Home uses your current age, sex and weight to estimate strength, including for earlier workouts. Your profile stays on this device.",
+                    "Home uses your current age, sex and weight to score lifts and runs, including earlier workouts. Your profile stays on this device.",
                     style = type.bodyMedium, color = colors.onSurfaceVariant,
                 )
                 ProfileChoices("Sex", listOf("M" to "Male", "F" to "Female"), sex) { sex = it }
@@ -170,8 +170,8 @@ internal fun LifterProfile.scoringNote(): String? {
     val limits = if (sex == "M") 55.0..160.0 else 43.0..135.0
     val kg = weightIn("kg").toDouble()
     return listOfNotNull(
-        if (age > 77) "Benchmarks use the age 77 factor." else null,
-        if (kg !in limits) "Benchmarks use ${kg.coerceIn(limits).toInt()} kg. Total loads still use your entered weight." else null,
+        if (age > 77) "Strength benchmarks use the age 77 factor." else null,
+        if (kg !in limits) "Strength benchmarks use ${kg.coerceIn(limits).toInt()} kg. Total loads still use your entered weight." else null,
     ).joinToString(" ").ifEmpty { null }
 }
 
