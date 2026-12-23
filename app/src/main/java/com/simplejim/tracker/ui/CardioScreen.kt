@@ -221,8 +221,8 @@ private fun CardioKind.label() = when (this) {
     CardioKind.OUTDOOR_RUN -> "Outdoor run"
     CardioKind.OUTDOOR_WALK -> "Outdoor walk"
 }
-private fun DistanceUnit.shortLabel() = if (this == DistanceUnit.MILE) "mi" else "km"
-private fun decimal(value: Long) = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
-private fun clock(seconds: Long): String =
+internal fun DistanceUnit.shortLabel() = if (this == DistanceUnit.MILE) "mi" else "km"
+internal fun decimal(value: Long) = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
+internal fun clock(seconds: Long): String =
     if (seconds >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
     else String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
