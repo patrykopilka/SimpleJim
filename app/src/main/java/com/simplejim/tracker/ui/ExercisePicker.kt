@@ -46,12 +46,14 @@ import androidx.compose.ui.window.DialogProperties
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.ExerciseTemplate
 import com.simplejim.tracker.standards.StrengthComparisonDialog
+import com.simplejim.tracker.standards.StrengthProfile
 
 @Composable
 internal fun BrowseExercisesButton(
     catalog: ExerciseCatalog,
     enabled: Boolean,
     onAddPresetExercise: (String) -> Unit,
+    profile: StrengthProfile?,
 ) {
     if (catalog.templates.isEmpty()) return
     var browsing by rememberSaveable { mutableStateOf(false) }
@@ -73,8 +75,12 @@ internal fun BrowseExercisesButton(
         )
         comparison?.let { name ->
             val exercise = catalog.templates.firstOrNull { it.name == name && it.hasStandards }
-            if (exercise != null) {
-                StrengthComparisonDialog(name, catalog.standards[name].orEmpty(), exercise.load) {
+            if (exercise != null && profile != null) {
+                StrengthComparisonDialog(
+                    name, catalog.standards[name].orEmpty(), exercise.load,
+                    saved = profile.ratings[name],
+                    referenceSex = profile.referenceSex,
+                ) {
                     comparison = null
                 }
             }

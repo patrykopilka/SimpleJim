@@ -27,6 +27,7 @@ private val DEFAULT_PRESET_EXERCISES = listOf(
 )
 
 enum class SimpleJimTab {
+    Home,
     Track,
     History,
     Cardio,
@@ -38,10 +39,11 @@ enum class DraftReplacementAction {
 }
 
 data class SimpleJimUiState(
-    val selectedTab: SimpleJimTab = SimpleJimTab.Track,
+    val selectedTab: SimpleJimTab = SimpleJimTab.Home,
     val draftNotes: String = "",
     val draftExercises: List<DraftExercise> = emptyList(),
     val history: List<WorkoutSession> = emptyList(),
+    val historyReady: Boolean = false,
     val validationMessage: String? = null,
     val lastSavedAt: Long? = null,
     val draftReady: Boolean = false,
@@ -72,6 +74,18 @@ internal data class StrengthHistoryState(
 }
 
 class SimpleJimViewModel(application: Application) : AndroidViewModel(application) {
+    private val comparisons = application.getSharedPreferences("comparison", 0)
+    internal var referenceSex by mutableStateOf(
+        if (comparisons.getString("group", null) == "F") "F" else "M",
+    )
+        private set
+
+    internal fun selectReferenceSex(group: String) {
+        require(group == "M" || group == "F")
+        referenceSex = group
+        comparisons.edit().putString("group", group).apply()
+    }
+
     private var idCounter = 1L
     private val repository = WorkoutRepository(application)
     internal var strengthHistory by mutableStateOf(StrengthHistoryState())
@@ -167,7 +181,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun restoreDraft() {
         val history = repository.loadWorkouts()
-        uiState = uiState.copy(history = history)
+        uiState = uiState.copy(history = history, historyReady = true)
         val stored = repository.readDraft()
         draftRevision = stored.revision
         val draft = try {

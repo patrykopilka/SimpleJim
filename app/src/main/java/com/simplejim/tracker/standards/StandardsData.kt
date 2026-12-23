@@ -18,6 +18,7 @@ internal data class ExerciseTemplate(
     val category: String = "",
     val hasStandards: Boolean = false,
     val load: LoadConvention = LoadConvention.NONE,
+    val muscle: Muscle = Muscle.OTHER,
 )
 
 internal data class StandardRow(
@@ -52,7 +53,10 @@ internal fun StandardRow.isUsable(): Boolean {
 internal data class ExerciseCatalog(
     val templates: List<ExerciseTemplate> = emptyList(),
     val standards: Map<String, List<StandardRow>> = emptyMap(),
-)
+    val loading: Boolean = false,
+) {
+    val byKey = templates.associateBy { catalogKey(it.name) }
+}
 
 private data class RowKey(
     val name: String,
@@ -72,12 +76,16 @@ private fun String.measurement(): Double {
 internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): ExerciseCatalog {
     val templates = names.map { line ->
         val pair = line.split('\t')
-        require(pair.size == 3 && pair[0].isNotBlank() && pair[0].trim() == pair[0])
+        require(pair.size in 3..4 && pair[0].isNotBlank() && pair[0].trim() == pair[0])
         require(pair[1] == "0" || pair[1] == "1")
         val load = requireNotNull(LoadConvention.entries.singleOrNull { it.code == pair[2] })
-        ExerciseTemplate(pair[0], hasStandards = pair[1] == "1", load = load)
+        val muscle = pair.getOrNull(3)?.let { Muscle.valueOf(it) } ?: Muscle.OTHER
+        ExerciseTemplate(
+            pair[0], category = if (pair.size == 4) muscle.label else "",
+            hasStandards = pair[1] == "1", load = load, muscle = muscle,
+        )
     }.toList()
-    require(templates.distinctBy { it.name.lowercase() }.size == templates.size)
+    require(templates.distinctBy { catalogKey(it.name) }.size == templates.size)
 
     // Never substitute another lift, cohort, unit or nearby age for an absent row.
     val rows = mutableMapOf<String, MutableList<StandardRow>>()
@@ -137,7 +145,7 @@ private fun AssetManager.readCatalog(): ExerciseCatalog = try {
 @Composable
 internal fun rememberExerciseCatalog(): ExerciseCatalog {
     val assets = LocalContext.current.applicationContext.assets
-    return produceState(ExerciseCatalog(), assets) {
+    return produceState(ExerciseCatalog(loading = true), assets) {
         value = withContext(Dispatchers.IO) { assets.readCatalog() }
     }.value
 }

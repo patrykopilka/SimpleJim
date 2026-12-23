@@ -71,6 +71,16 @@ class StrengthProfileTest {
     }
 
     @Test
+    fun tiedEstimatesInOneWorkoutPreferTheHeavierSetRegardlessOfOrder() {
+        val heavy = WorkoutSet(100.0, 6)
+        val light = WorkoutSet(90.0, 10)
+        val a = strengthProfile(listOf(pressSession(1, heavy, light)), presses, "M")
+        val b = strengthProfile(listOf(pressSession(1, light, heavy)), presses, "M")
+        assertEquals(a, b)
+        assertEquals(6, b.ratings.getValue("Press").reps)
+    }
+
+    @Test
     fun aliasesCombineOnlyKnownLiftsAndExactCatalogMatchesTakePrecedence() {
         val names = listOf("Shoulder Press", "Bent Over Row", "Seated Shoulder Press")
         val catalog = ExerciseCatalog(names.map { press.copy(name = it) }, names.associateWith { listOf(pounds) })
@@ -194,6 +204,8 @@ class StrengthProfileTest {
         val result = strengthProfile(listOf(entry), catalog, "M")
         assertTrue(result.ratings.isEmpty())
         assertEquals(catalog.templates.map { it.name }.toSet(), result.unrated.keys)
+        assertTrue(result.unrated.getValue("Hold").contains("timed"))
+        assertEquals("No comparable standard", result.unrated["Censored"])
     }
 
     @Test

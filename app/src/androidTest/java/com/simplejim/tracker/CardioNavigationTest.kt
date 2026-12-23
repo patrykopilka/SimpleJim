@@ -28,6 +28,7 @@ class CardioNavigationTest {
     @Test
     fun strengthBackAndCardioKeepSeparateEditorsAcrossTabChanges() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            selectTab("Track")
             compose.waitUntil(timeoutMillis = 5_000) {
                 compose.onAllNodes(hasText("Quick add")).fetchSemanticsNodes().isNotEmpty()
             }
