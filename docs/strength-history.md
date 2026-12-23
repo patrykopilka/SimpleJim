@@ -2,6 +2,18 @@
 
 SimpleJim 1.2.0 includes a read-only view at **History → Strength history → exercise**. It queries the completed strength rows, not the current draft. It does not persist new metrics, change the Room schema, add bodyweight, or update existing data. A workout repeated into Track does not appear until it is saved.
 
+## Optional strength dashboard
+
+With a local reference catalog, **Home** estimates strength for ten muscle groups. Set a profile with age, bodyweight in lb or kg, and sex. Without a profile the chart uses the overall standards for the selected sex. The public checkout includes the scoring code and synthetic tests. The private reference tables are excluded.
+
+The chart uses logged singles and the Epley estimate described below for weighted lifts. Use total load including the bar for barbell lifts and the weight of one dumbbell for dumbbell exercises. For bodyweight exercises, a zero external load uses logged reps. Added weight is eligible on singles. Timed exercises require a manual comparison. Unmatched exercises, unreadable sessions and drafts cannot supply ratings.
+
+SimpleJim selects the nearest listed age and bodyweight for the selected sex, choosing the lower value in a tie. For each muscle it averages the best available level from each table. The two lifts can differ. A single available level counts on its own. If both profile values are out of range, the chart uses overall standards. The score is a SimpleJim estimate based on separate comparisons. It does not establish a percentile for a joint age and weight group.
+
+Beginner through Elite span levels 1 to 5. Each comparison below Beginner contributes 0. A missing result leaves a gap. Half levels are preserved. Expand a group to see the sets and scores behind the result.
+
+Choose **1M**, **3M**, **6M**, **1Y** or **5Y** to compare today's bests with those earned through the end of the selected local date. **All** uses the best sets on each group's first rated day. **Now** hides the comparison. The solid green line shows current scores and the dashed blue line shows earlier scores. Both use the current profile because workouts lack historical age and bodyweight. The chart tracks records, so a break from training alone will not lower a score.
+
 ## Three separate measures
 
 | Measure | Meaning |

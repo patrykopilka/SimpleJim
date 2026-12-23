@@ -2,9 +2,11 @@
 
 SimpleJim is a simple Android gym log. Enter a lift, weight and reps, copy a set when you repeat it, then save the workout to your history. No account is required.
 
-## Local cardio preview
+## Development build
 
-Use the **app** debug configuration on a disposable emulator. The launcher label is **SimpleJim Cardio Dev** and the debug package is `com.simplejim.tracker.cardioqa`. This branch uses Room database schema 3. Keep it separate from your personal installation. Release approval is pending.
+Use the **app** debug configuration on a disposable emulator. The launcher label is **SimpleJim Standards Dev** and the debug package is `com.simplejim.tracker.standardsqa`. It uses Room schema 3 and has separate storage from the earlier cardio preview. Keep it separate from your personal installation.
+
+Use the appearance button in the header to choose **Follow system**, **Light** or **Dark**. Your selection applies across tabs and persists when you reopen the app.
 
 **Cardio** logs treadmill, stair machine, outdoor run and outdoor walk sessions. Enter duration as `mm:ss` or `hh:mm:ss`. Select miles or kilometres before entering distance. Stairs use floors and an optional level. **Save cardio** adds the activity to Cardio history. Only saved cardio entries survive process death. Track retains its separate strength draft.
 
@@ -16,7 +18,13 @@ Use the **app** debug configuration on a disposable emulator. The launcher label
 - **Finish:** tap **Save Workout** to add the session to **History**. **Start Fresh** clears only the current draft.
 - **History:** review completed sessions and their exercise/set breakdown. Open **Strength history** for per-exercise observed loads, logged singles and a provisional estimated 1RM trend. There is no aggregate training-volume calculation yet.
 
-Strength history includes a read-only chart for up to 12 completed sessions per exercise. Manual cardio is available in this preview only. Rep-specific PRs, bodyweight ratios and benchmarks remain planned. See the [roadmap](docs/roadmap.md).
+Strength history includes a read-only chart for up to 12 completed sessions per exercise. See the [roadmap](docs/roadmap.md).
+
+## Optional strength comparisons
+
+A fresh checkout includes Track, History, Cardio and appearance settings. The private exercise catalog and strength tables are excluded from Git. Without them, the app hides Home and the catalog browser. The standard Quick add presets still work.
+
+With an authorized local catalog, **Track → Quick add → Browse** offers exercise templates and comparisons. **Home** rates saved sets by muscle group and lets you compare your current radar chart with earlier dates. See [strength ratings and progress](docs/strength-history.md#optional-strength-dashboard) for the scoring rules. Keep any APK containing private reference data local.
 
 ## Get started
 

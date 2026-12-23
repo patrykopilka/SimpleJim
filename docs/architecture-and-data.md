@@ -33,6 +33,8 @@ All paths above are under `app/src/main/java/com/simplejim/tracker/`. The app is
 
 Strength history, strength drafts and cardio history use separate tables. Derived metrics never rewrite saved observations. Cardio inputs stay in memory until saved.
 
+The optional [strength dashboard](strength-history.md#optional-strength-dashboard) stores the selected comparison group and current profile in private app preferences. Removing the profile clears its sex, age, bodyweight and unit, restoring the previous group selection. Appearance uses separate preferences. The app derives past ratings from completed sessions in memory. These settings and calculations require no additional Room tables.
+
 If a session contains unreadable exercise data, History keeps its date, notes and any readable sets, and displays a warning. A missing weight is distinct from a logged zero. The app blocks Repeat for an incomplete or empty latest session and never stores the partial display as a replacement.
 
 ## Database migration 1 → 2

@@ -35,7 +35,9 @@ On Windows, use `gradlew.bat`. The app APK is `app/build/outputs/apk/debug/app-d
 
 ## Safe in-place update
 
-The 1.2.0 baseline uses `com.simplejim.tracker`, code 4 and Room schema 2. The local cardio preview uses `com.simplejim.tracker.cardioqa`, debug code 8 and Room schema 3. It registers both the 1 → 2 draft migration and the 2 → 3 cardio migration. Release metadata still specifies code 4. Do not distribute this preview or install it over a personal copy.
+The 1.2.0 baseline uses `com.simplejim.tracker`, code 4 and Room schema 2. The current **SimpleJim Standards Dev** build uses `com.simplejim.tracker.standardsqa`, debug code 8 and Room schema 3. It registers both the 1 → 2 draft migration and the 2 → 3 cardio migration. The earlier `com.simplejim.tracker.cardioqa` preview remains a separate installation with its own data. Release metadata still specifies code 4. Do not distribute this preview or install it over a personal copy.
+
+No external tables are needed to build or test the app. The optional debug catalog uses `templates.tsv` and `standards.tsv` in the ignored `app/src/debug/assets/private-standards/` directory. Keep these files and any APK containing them private. A missing or invalid catalog leaves the standard workout and cardio tabs available.
 
 Use a dedicated fixture for the checks below. A future release needs separate approval, a higher version code and verified signing continuity.
 

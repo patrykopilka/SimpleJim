@@ -1,6 +1,12 @@
 # Test coverage and evidence
 
-## Local cardio preview
+## Current debug build
+
+The strength dashboard build passed 112 JVM tests and 54 instrumentation tests on a dedicated API 34 emulator with synthetic workouts and a local catalog. A separate clean checkout without private assets passed the 112 JVM tests and built both debug APKs. Debug lint reported zero errors and three warnings. The tests use synthetic standards to exercise the comparison UI independently of the private catalog.
+
+The dashboard tests cover profile changes, half levels, gaps, local calendar boundaries, future sessions and first rated days. The UI tests also cover narrow displays, large text, light and dark themes, the six comparison ranges and spoken score changes.
+
+## Earlier cardio migration checks
 
 Debug code 8 passed 62 JVM tests on the build host and 19 instrumentation tests on a dedicated API 34 x86_64 emulator. Both APKs assembled. Debug lint reported 0 errors and 15 warnings. These results cover the local preview only.
 
@@ -10,6 +16,8 @@ Debug code 8 passed 62 JVM tests on the build host and 19 instrumentation tests 
 
 The regression tests cover a treadmill retry after a stair save for both a rejected insert and a lost result after commit. They check that a changed measurement receives a new ID and that two intentional saves of the same measurement remain distinct. Other tests edit a legacy draft containing Arabic-Indic reps across database reopens and reject trailing exercise data for Repeat and strength calculations.
 
+## Run the current debug suite
+
 **Run the full suite with an empty strength draft on a dedicated test package.** The logging smoke test replaces fields and commits the current draft. The suite adds one synthetic workout and four cardio entries. When checking a restored draft, finish the save and reset checks first or run only the database tests with `-e package com.simplejim.tracker.data`.
 
 Use the dedicated emulator after verifying its serial and the app and test package IDs. The following commands build both APKs and exercise an already installed, matching debug pair.
@@ -17,7 +25,7 @@ Use the dedicated emulator after verifying its serial and the app and test packa
 ```sh
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
 adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
-  com.simplejim.tracker.cardioqa.test/androidx.test.runner.AndroidJUnitRunner
+  com.simplejim.tracker.standardsqa.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 ## SimpleJim 1.2.0 baseline
