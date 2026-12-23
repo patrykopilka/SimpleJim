@@ -52,6 +52,7 @@ internal data class FirstRating(
 )
 
 internal const val SHORT_SET_MAX_REPS = 5
+private const val SHORT_SET_TOLERANCE = 0.05
 private const val RECENT_DAYS = 90L
 private const val RETAIN_DAYS = 180L
 
@@ -123,7 +124,7 @@ internal class FoundationalHistory(
                 }
 
         // A stale direct performance still beats a recent converted one.
-        candidates(lift).maxWithOrNull(preference)?.let { return it }
+        candidates(lift).bestSet()?.let { return it }
         return Variation.entries.asSequence()
             .filter { it.target == lift && it in performances }
             .flatMap { variation ->
@@ -131,24 +132,41 @@ internal class FoundationalHistory(
                 val personal = calibrate(tests[lift].orEmpty(), tests[variation].orEmpty(), listed, day)
                 if (personal == null && variation.requiresCalibration) return@flatMap emptySequence()
                 candidates(variation, Conversion(personal?.ratio ?: listed, personal?.pairs ?: 0))
-            }.maxWithOrNull(preference)
+            }.bestSet()
     }
 }
 
-// On the final day with a fresh result only the latest workout day was still
-// fresh. Keep that day's winner while stale, with the same rep priority.
-// All fresh days compete together regardless of date.
-private val preference = compareBy<LiftScore>(
+// All fresh days compete together. Once stale, only the last workout day competes.
+private val byFreshness = compareBy<LiftScore>(
     { !it.stale },
     { if (it.stale) it.source.day else null },
-    { it.source.reps <= SHORT_SET_MAX_REPS },
-    { it.maxKg },
-    { it.source.confirmation.testedToFailure },
-    { it.source.day },
-    { it.source.key.sessionId },
-    { it.source.key.exerciseIndex },
-    { it.source.key.setIndex },
 )
+
+private val preference = byFreshness
+    .thenBy { it.maxKg }
+    .thenBy { it.source.confirmation.testedToFailure }
+    .thenBy { it.source.day }
+    .thenBy { it.source.key.sessionId }
+    .thenBy { it.source.key.exerciseIndex }
+    .thenBy { it.source.key.setIndex }
+
+private fun Sequence<LiftScore>.bestSet(): LiftScore? {
+    var best: LiftScore? = null
+    var bestShort: LiftScore? = null
+    for (candidate in this) {
+        if (best == null || preference.compare(candidate, best) > 0) best = candidate
+        if (candidate.source.reps <= SHORT_SET_MAX_REPS &&
+            (bestShort == null || preference.compare(candidate, bestShort) > 0)
+        ) bestShort = candidate
+    }
+    val highest = best ?: return null
+    val cutoff = highest.maxKg * (1.0 - SHORT_SET_TOLERANCE)
+    // Allow for rounding in unit conversion, max estimation and stand-in ratios at the inclusive cutoff.
+    val roundingMargin = 8 * Math.ulp(cutoff)
+    return bestShort?.takeIf {
+        byFreshness.compare(it, highest) == 0 && it.maxKg >= cutoff - roundingMargin
+    } ?: highest
+}
 
 private fun readPerformances(
     history: List<WorkoutSession>,

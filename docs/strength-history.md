@@ -52,7 +52,9 @@ For calibration, confirm technique and effort for both lifts tested within 28 da
 
 Select **1M**, **3M**, **6M**, **1Y** or **5Y** to compare the current score with the selected local date. **All** uses each group's first scored day. **Now** hides the comparison. Solid green marks current results and dashed blue marks earlier results. Earlier scores are estimates using your current profile.
 
-Each date has its own 90-day window. The strongest eligible 1–5 rep set takes precedence over longer sets in that window. If no fresh set remains, Home carries the last winner as **Stale** through day 180. After that, the set expires from scoring. A training break can change your radar, while lifetime records remain available in Strength history.
+Each date has its own 90-day window. For each lift, Home finds the highest estimated max among eligible sets of 1–10 reps in that window. If the best 1–5 rep set is within 5% of that max, Home uses the shorter set’s estimate. Otherwise it uses the highest estimate. For example, a 45 lb × 5 warm-up estimates about 52 lb, so 275 lb × 6 wins with an estimate of about 325 lb.
+
+The same rule applies to stand-ins after conversion. If no fresh set remains, Home carries the winning set from the most recent eligible day as **Stale** through day 180. A stale direct lift still takes priority over a fresh stand-in. After day 180 the set expires from scoring. Lifetime records remain available in Strength history.
 
 ## Three separate measures in Strength history
 

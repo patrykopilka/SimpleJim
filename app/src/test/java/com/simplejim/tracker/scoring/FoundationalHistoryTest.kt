@@ -138,8 +138,28 @@ class FoundationalHistoryTest {
     }
 
     @Test
-    fun recentShortSetsBeatHigherLongEstimatesUntilTheyGoStale() {
-        val short = session(1, 90, exercise("Back Squat", 120.0, 5))
+    fun squatWarmupDoesNotOverrideTheWorkingSet() {
+        val sets = listOf(WorkoutSet(45.0, 5), WorkoutSet(275.0, 6))
+        val squat = history(session(1, 0, WorkoutExercise("Squat", sets))).asOf().lifts.getValue(Lift.SQUAT)
+        assertEquals(SetKey(1, 0, 1), squat.source.key)
+        assertEquals(324.68, squat.maxKg / kgPerLb, 0.01)
+    }
+
+    @Test
+    fun pausedBenchUsesTheEightRepSetAndKeepsLowConfidenceEvenWhenTested() {
+        val sets = listOf(WorkoutSet(135.0, 5), WorkoutSet(185.0, 3), WorkoutSet(225.0, 8))
+        val workout = session(1, 0, WorkoutExercise("Paused Bench Press", sets))
+        val key = SetKey(1, 0, 2)
+        val bench = history(workout, confirmations = mapOf(key to tested)).asOf().lifts.getValue(Lift.BENCH)
+        assertEquals(key, bench.source.key)
+        assertEquals(106.39, bench.score, 0.01)
+        assertTrue(bench.lowConfidence)
+        assertFalse(bench.atLeast)
+    }
+
+    @Test
+    fun recentShortSetWithinFivePercentWinsAcrossWorkoutDays() {
+        val short = session(1, 90, exercise("Back Squat", 190.0, 5))
         val long = session(2, 0, exercise("Back Squat", 190.0, 6))
         val stale = session(3, 91, exercise("Back Squat", 300.0))
         val ignored = session(4, 0, exercise("Back Squat", 400.0, 11))
@@ -150,13 +170,24 @@ class FoundationalHistoryTest {
     }
 
     @Test
-    fun staleBenchKeepsTheSingleInsteadOfPromotingTheTenRepEstimate() {
+    fun shortSetWinsAtExactlyFivePercentButNotBeyond() {
+        val long = session(1, 0, exercise("Squat", 120.0, 7)) // Estimates 146 lb, with a 138.7 lb cutoff.
+        fun winner(single: Double) = history(long, session(2, 0, exercise("Squat", single)))
+            .asOf().lifts.getValue(Lift.SQUAT).source.key.sessionId
+
+        assertEquals(2L, winner(138.7))
+        assertEquals(1L, winner(138.69))
+    }
+
+    @Test
+    fun staleBenchKeepsTheHigherTenRepEstimateFromTheLastFreshDay() {
         val sets = listOf(WorkoutSet(200.0, 1), WorkoutSet(170.0, 10))
         val log = history(session(1, 181, WorkoutExercise("Paused Bench Press", sets)))
         fun bench(age: Long) = log.asOf(today.minusDays(181 - age)).lifts[Lift.BENCH]
 
         val fresh = requireNotNull(bench(90))
-        assertEquals(200.0, fresh.maxKg / kgPerLb, 1e-9)
+        assertEquals(10, fresh.source.reps)
+        assertEquals(226.67, fresh.maxKg / kgPerLb, 0.01)
         assertFalse(fresh.stale)
         for (age in listOf(91L, 180L)) {
             val stale = requireNotNull(bench(age))
@@ -195,16 +226,28 @@ class FoundationalHistoryTest {
     }
 
     @Test
-    fun staleSubstitutionKeepsTheShortSetFromTheLatestDay() {
+    fun staleSubstitutionUsesTheHighestEstimateFromTheLatestDay() {
         val log = history(
-            session(1, 120, exercise("Dumbbell Bench Press", 95.0)),
+            session(1, 120, exercise("Dumbbell Bench Press", 110.0)),
             session(2, 91, exercise("Dumbbell Bench Press", 80.0)),
             session(3, 91, exercise("Dumbbell Bench Press", 75.0, 10)),
         )
         val bench = log.asOf().lifts.getValue(Lift.BENCH)
         assertTrue(bench.substituted && bench.stale)
-        assertEquals(2L, bench.source.key.sessionId)
-        assertEquals(160 / 0.84, bench.maxKg / kgPerLb, 1e-9)
+        assertEquals(3L, bench.source.key.sessionId)
+        assertEquals(200 / 0.84, bench.maxKg / kgPerLb, 1e-9)
+    }
+
+    @Test
+    fun standInsCompareEstimatesAfterConversion() {
+        val log = history(
+            session(1, 0, exercise("Low Handle Trap Bar Deadlift", 324.0)),
+            session(2, 0, exercise("High Handle Trap Bar Deadlift", 270.0, 10)),
+        )
+        // 324 vs 360 lb before conversion, 300 vs 313 lb after conversion.
+        val deadlift = log.asOf().lifts.getValue(Lift.DEADLIFT)
+        assertEquals(1L, deadlift.source.key.sessionId)
+        assertEquals(300.0, deadlift.maxKg / kgPerLb, 1e-9)
     }
 
     @Test
