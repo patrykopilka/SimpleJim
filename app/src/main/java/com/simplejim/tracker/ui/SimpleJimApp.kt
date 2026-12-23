@@ -56,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +82,7 @@ import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.isBackdatedWorkout
+import com.simplejim.tracker.motion.HowToButton
 import com.simplejim.tracker.scoring.isLegacyBenchName
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.LoadConvention
@@ -401,9 +403,9 @@ private fun TrackScreen(
                 }
             }
         }
-        LazyColumn(
+        ExerciseList(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
+            padding = 16.dp,
             verticalArrangement = Arrangement.spacedBy(if (classic) 12.dp else 9.dp),
         ) {
             item {
@@ -443,7 +445,7 @@ private fun TrackScreen(
                 }
             }
 
-            if (!state.draftReady) return@LazyColumn
+            if (!state.draftReady) return@ExerciseList
 
             item {
                 WorkoutDateField(
@@ -660,15 +662,20 @@ internal fun ExerciseEditorCard(
                 }
             }
 
-            if (fullNameField) OutlinedTextField(
-                value = exercise.name,
-                onValueChange = onNameChange,
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Exercise ${index + 1} name" },
-                label = { Text("Name (e.g. Squat)") },
-                shape = RoundedCornerShape(10.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                singleLine = true,
-            )
+            if (fullNameField) {
+                var focused by remember { mutableStateOf(false) }
+                OutlinedTextField(
+                    value = exercise.name,
+                    onValueChange = onNameChange,
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+                        .semantics { contentDescription = "Exercise ${index + 1} name" },
+                    label = { Text("Name (e.g. Squat)") },
+                    shape = RoundedCornerShape(10.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    singleLine = focused,
+                    maxLines = if (focused) 1 else 3,
+                )
+            }
             if (exercise.nameForSave != exercise.name.trim()) {
                 Text("Saves as ${exercise.nameForSave}", style = MaterialTheme.typography.bodySmall)
             }
@@ -704,6 +711,7 @@ internal fun ExerciseEditorCard(
                     onClick = onCopyLastSet,
                     enabled = exercise.sets.lastOrNull()?.toWorkoutSetOrNull() != null,
                 ) { Text("Copy last set") }
+                HowToButton(exercise.name)
 
                 if (exercise.sets.size > 1) {
                     TextButton(onClick = onRemoveLastSet) {
