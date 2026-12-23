@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,7 +69,7 @@ import com.simplejim.tracker.R
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
-import com.simplejim.tracker.WorkoutDraft
+import com.simplejim.tracker.isBackdatedWorkout
 import com.simplejim.tracker.toWorkoutSetOrNull
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
@@ -81,7 +83,12 @@ import com.simplejim.tracker.standards.match
 import com.simplejim.tracker.standards.rememberExerciseCatalog
 import com.simplejim.tracker.ui.theme.Appearance
 import com.simplejim.tracker.ui.theme.AppearanceButton
+import kotlinx.coroutines.launch
+import java.text.DateFormat
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Date
 import java.util.Locale
 
@@ -112,7 +119,7 @@ internal fun SimpleJimApp(
             title = { Text(if (repeat) "Replace this draft?" else "Clear this draft?") },
             text = {
                 Text(
-                    if (repeat) "The last saved workout will replace the current draft. Saved history will not change."
+                    if (repeat) "Use the most recent workout’s exercises and sets? This replaces your draft and notes but keeps the workout date you selected."
                     else "Your current draft will be discarded. Saved history will not change.",
                 )
             },
@@ -184,7 +191,7 @@ internal fun SimpleJimApp(
                             state.draftStorageError == null,
                         loadFailed = !state.historyReady && state.draftStorageError != null,
                         draftError = state.draftStorageError != null,
-                        hasDraft = WorkoutDraft(state.draftNotes, state.draftExercises).hasMeaningfulInput(),
+                        hasDraft = state.currentDraft().hasMeaningfulInput(),
                     )
                 }
                 SimpleJimTab.Track -> TrackScreen(
@@ -195,6 +202,8 @@ internal fun SimpleJimApp(
                     keyboardVisible = keyboardVisible,
                     modifier = Modifier.weight(1f),
                     state = state,
+                    today = remember(rememberClockRevision()) { LocalDate.now() },
+                    onDateChange = viewModel::updateWorkoutDate,
                     onNotesChange = viewModel::updateNotes,
                     onExerciseNameChange = viewModel::updateExerciseName,
                     onSetWeightChange = viewModel::updateSetWeight,
@@ -222,7 +231,7 @@ internal fun SimpleJimApp(
                     HistoryScreen(
                         modifier = Modifier.weight(1f),
                         history = state.history,
-                        lastSavedAt = state.lastSavedAt,
+                        lastSavedId = state.lastSavedId,
                         onStrengthHistory = viewModel::openStrengthHistory,
                     )
                 }
@@ -230,7 +239,7 @@ internal fun SimpleJimApp(
                 SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel)
             }
             if (selected == SimpleJimTab.Track && state.draftReady && !keyboardVisible) {
-                SaveBar(onSaveWorkout = viewModel::saveWorkout, enabled = !state.draftBusy)
+                SaveBar(date = state.draftDate, onSaveWorkout = viewModel::saveWorkout, enabled = !state.draftBusy)
             }
         }
     }
@@ -285,7 +294,7 @@ private fun LiftLogStamp() {
 }
 
 @Composable
-private fun SaveBar(onSaveWorkout: () -> Unit, enabled: Boolean) {
+private fun SaveBar(date: LocalDate?, onSaveWorkout: () -> Unit, enabled: Boolean) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -295,7 +304,9 @@ private fun SaveBar(onSaveWorkout: () -> Unit, enabled: Boolean) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Save Workout", modifier = Modifier.padding(vertical = 2.dp))
+                val label = if (date == null) "Save Workout"
+                    else "Save Workout · ${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))}"
+                Text(label, modifier = Modifier.padding(vertical = 2.dp))
             }
         }
     }
@@ -308,6 +319,8 @@ private fun TrackScreen(
     keyboardVisible: Boolean,
     modifier: Modifier,
     state: SimpleJimUiState,
+    today: LocalDate,
+    onDateChange: (LocalDate?) -> Unit,
     onNotesChange: (String) -> Unit,
     onExerciseNameChange: (Long, String) -> Unit,
     onSetWeightChange: (Long, String, String) -> Unit,
@@ -371,7 +384,7 @@ private fun TrackScreen(
                             state.draftBusy -> "Updating workout…"
                             state.pendingDraftWrites > 0 -> "Saving draft…"
                             state.history.isEmpty() -> "Start with one exercise."
-                            else -> "Last session: ${formatTimestamp(state.history.first().performedAt)}"
+                            else -> "Last session · ${formatSessionDate(state.history.first())}"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -380,6 +393,15 @@ private fun TrackScreen(
             }
 
             if (!state.draftReady) return@LazyColumn
+
+            item {
+                WorkoutDateField(
+                    date = state.draftDate,
+                    today = today,
+                    onDateChange = onDateChange,
+                    enabled = !state.draftBusy && state.pendingDraftReplacement == null,
+                )
+            }
 
             item {
                 QuickAddRow(
@@ -664,11 +686,15 @@ private fun SetEditorRow(
 internal fun HistoryScreen(
     modifier: Modifier,
     history: List<WorkoutSession>,
-    lastSavedAt: Long?,
+    lastSavedId: Long?,
     onStrengthHistory: () -> Unit,
 ) {
+    val scroll = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val savedIndex = if (lastSavedId == null) -1 else history.indexOfFirst { it.id == lastSavedId }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
+        state = scroll,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -689,18 +715,23 @@ internal fun HistoryScreen(
             }
         }
 
-        if (lastSavedAt != null) {
+        if (savedIndex >= 0) {
             item {
+                val saved = history[savedIndex]
                 StatusCard(
                     title = "Workout Saved!",
-                    body = "Last session logged at ${formatTimestamp(lastSavedAt)}.",
+                    body = "Saved for ${formatSessionDate(saved)}.",
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onViewWorkout = if (savedIndex == 0) null else {
+                        // The history shortcut and this confirmation precede the workouts.
+                        { scope.launch { scroll.scrollToItem(savedIndex + 2) } }
+                    },
                 )
             }
         }
 
-        items(history) { session ->
+        items(history, key = { it.id }) { session ->
             HistorySessionCard(session)
         }
     }
@@ -714,7 +745,7 @@ private fun HistorySessionCard(session: WorkoutSession) {
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = formatTimestamp(session.performedAt),
+                text = formatSessionDate(session),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -765,6 +796,7 @@ private fun StatusCard(
     contentColor: Color,
     modifier: Modifier = Modifier,
     aside: String? = null,
+    onViewWorkout: (() -> Unit)? = null,
 ) {
     Card(
         modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
@@ -781,6 +813,11 @@ private fun StatusCard(
                 fontWeight = FontWeight.Bold,
             )
             Text(text = body, style = MaterialTheme.typography.bodySmall)
+            if (onViewWorkout != null) {
+                TextButton(onClick = onViewWorkout) {
+                    Text("View workout", color = contentColor, fontWeight = FontWeight.Bold)
+                }
+            }
             if (aside != null) {
                 Text(
                     text = aside,
@@ -793,7 +830,9 @@ private fun StatusCard(
     }
 }
 
-private fun formatTimestamp(timestamp: Long): String {
-    val sdf = SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault())
-    return sdf.format(Date(timestamp))
+private fun formatSessionDate(session: WorkoutSession): String {
+    val format = if (isBackdatedWorkout(session.id, session.performedAt)) {
+        DateFormat.getDateInstance(DateFormat.MEDIUM)
+    } else SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault())
+    return format.format(Date(session.performedAt))
 }

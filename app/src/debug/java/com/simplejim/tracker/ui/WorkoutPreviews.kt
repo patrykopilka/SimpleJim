@@ -36,7 +36,7 @@ private fun RepeatedSetsPreview() {
 @Preview(name = "Empty history", widthDp = 360, heightDp = 480)
 @Composable
 private fun EmptyHistoryPreview() {
-    PreviewSurface { HistoryScreen(Modifier, emptyList(), lastSavedAt = null, onStrengthHistory = {}) }
+    PreviewSurface { HistoryScreen(Modifier, emptyList(), lastSavedId = null, onStrengthHistory = {}) }
 }
 
 @Preview(name = "Load error", widthDp = 320, heightDp = 480, uiMode = Configuration.UI_MODE_NIGHT_YES)
@@ -64,7 +64,7 @@ private fun LongHistoryPreview() {
             exercises = listOf(WorkoutExercise("Squat", List(5) { WorkoutSet(135.0, 5) })),
         )
     }
-    PreviewSurface { HistoryScreen(Modifier, history, lastSavedAt = null, onStrengthHistory = {}) }
+    PreviewSurface { HistoryScreen(Modifier, history, lastSavedId = null, onStrengthHistory = {}) }
 }
 
 @Composable

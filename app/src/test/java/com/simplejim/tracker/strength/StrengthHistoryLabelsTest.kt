@@ -18,6 +18,15 @@ class StrengthHistoryLabelsTest {
     }
 
     @Test
+    fun pastDatesDoNotPresentTheNoonAnchorAsAMeasuredTime() {
+        val time = 1_735_732_800_000L
+        val utc = TimeZone.getTimeZone("UTC")
+        val entry = SavedStrengthSet(time + 86_400_000L, time, "Squat", EnteredLoad(100.0, LoadUnit.Pounds), 5)
+        assertEquals("100 lb, 5 reps, Jan 1, 2025", sourceSetLabel(entry, Locale.US, utc))
+        assertTrue(sourceSetLabel(entry.copy(sessionId = time), Locale.US, utc).contains("12:00:00"))
+    }
+
+    @Test
     fun newestFirstKeepsChronologicalSessionNumbersAndSameDayTimes() {
         val midnight = 1_735_689_600_000L
         val one = SavedStrengthSet(1, midnight, "Squat", EnteredLoad(135.0, LoadUnit.Pounds), 8)

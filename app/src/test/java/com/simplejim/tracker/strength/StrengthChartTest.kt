@@ -44,6 +44,40 @@ class StrengthChartTest {
         assertEquals(99.7903214, result.maximumKg, 1e-9)
     }
 
+    @Test fun olderPagesPreserveSlotsAndUseASharedScaleAcrossWindows() {
+        val recent = (2..24).map { set(it, 1, 90.0) }
+        val backfilled = set(40, 6, 100.0).copy(performedAt = 1)
+        val history = calculateStrengthHistory(recent + backfilled).getValue("squat")
+        val pages = StrengthChartPages(history)
+        val newest = pages.chart(0)
+        val middle = pages.chart(1)
+        val oldest = pages.chart(pages.lastPage)
+        assertEquals(2, pages.lastPage)
+        assertEquals(13..24, newest.ordinals)
+        assertEquals(2..13, middle.ordinals)
+        assertEquals(1..2, oldest.ordinals)
+        assertTrue(newest.estimated.isEmpty() && middle.estimated.isEmpty())
+        assertSame(backfilled, oldest.estimated.single().sourceSet)
+        assertEquals(1, oldest.estimated.single().ordinal)
+        assertEquals(middle.observed.first(), oldest.observed.last())
+        assertEquals(newest.observed.first(), middle.observed.last())
+        assertEquals(120.0, newest.maximumKg, 1e-9)
+        assertEquals(newest.maximumKg, oldest.maximumKg, 0.0)
+        assertEquals(newest.yFraction(90.0), middle.yFraction(90.0))
+    }
+
+    @Test fun pagingIncludesEverySessionAndKeepsSmallChartsUnchanged() {
+        for (count in 1..60) {
+            val history = calculateStrengthHistory((1..count).map { set(it, 3, 0.0) }).getValue("squat")
+            val pages = StrengthChartPages(history)
+            val windows = (pages.lastPage downTo 0).map(pages::chart)
+            if (count <= 12) assertEquals(strengthChart(history), windows.single())
+            assertEquals((1..count).toList(), windows.flatMap { it.ordinals }.distinct())
+            assertTrue(windows.all { it.maximumKg == 0.0 && it.estimated.isEmpty() })
+            if (count > 1) assertTrue(windows.all { it.observed.size in 2..12 })
+        }
+    }
+
     @Test fun usesRecentWindowWithStableOrdinalsAndSharedZeroScale() {
         val result = chart(*(1..14).map { set(it, 3, 0.0) }.toTypedArray())
         assertEquals(3..14, result.ordinals)

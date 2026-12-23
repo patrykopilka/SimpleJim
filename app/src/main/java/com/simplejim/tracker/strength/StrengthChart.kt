@@ -13,22 +13,41 @@ internal data class StrengthChart(
     val estimated: List<StrengthChartDot>,
 )
 
-// Preserve every session slot, including those without estimates. Both series share a scale.
-internal fun strengthChart(history: ExerciseStrengthHistory): StrengthChart {
-    val recent = strengthSessionRows(history, newestFirst = false).takeLast(12)
-    val observed = recent.map { row ->
-        val source = row.point.heaviestActual
-        StrengthChartDot(row.ordinal, source.load.toKilograms(), source)
+private const val CHART_SIZE = 12
+
+internal fun strengthChart(history: ExerciseStrengthHistory): StrengthChart =
+    chartWindow(history.sessions, history.sessions.size)
+
+/** Page zero is the most recent window. Adjacent pages share one session for continuity. */
+internal class StrengthChartPages(history: ExerciseStrengthHistory) {
+    private val sessions = history.sessions
+    private val stride = CHART_SIZE - 1
+    // Leave at least two sessions on the oldest page whenever the chart has multiple pages.
+    val lastPage = (sessions.size - 2).coerceAtLeast(0) / stride
+    private val maximumKg = sessions.chartMaximum()
+
+    fun chart(page: Int): StrengthChart {
+        require(page in 0..lastPage)
+        return chartWindow(sessions, sessions.size - page * stride, maximumKg)
     }
-    val estimated = recent.mapNotNull { row ->
-        row.point.bestEstimate?.let { StrengthChartDot(row.ordinal, it.kilograms, it.sourceSet) }
+}
+
+private fun List<StrengthSessionPoint>.chartMaximum(): Double = maxOfOrNull {
+    maxOf(it.heaviestActual.load.toKilograms(), it.bestEstimate?.kilograms ?: 0.0)
+} ?: 0.0
+
+// Session ordinals stay global and missing estimates keep their own slots.
+private fun chartWindow(sessions: List<StrengthSessionPoint>, end: Int, maximumKg: Double? = null): StrengthChart {
+    val start = (end - CHART_SIZE).coerceAtLeast(0)
+    val visible = sessions.subList(start, end)
+    val observed = visible.mapIndexed { index, point ->
+        val source = point.heaviestActual
+        StrengthChartDot(start + index + 1, source.load.toKilograms(), source)
     }
-    return StrengthChart(
-        ordinals = if (recent.isEmpty()) IntRange.EMPTY else recent.first().ordinal..recent.last().ordinal,
-        maximumKg = (observed + estimated).maxOfOrNull { it.kilograms } ?: 0.0,
-        observed = observed,
-        estimated = estimated,
-    )
+    val estimated = visible.mapIndexedNotNull { index, point ->
+        point.bestEstimate?.let { StrengthChartDot(start + index + 1, it.kilograms, it.sourceSet) }
+    }
+    return StrengthChart(start + 1..end, maximumKg ?: visible.chartMaximum(), observed, estimated)
 }
 
 internal fun StrengthChart.xFraction(ordinal: Int): Float =

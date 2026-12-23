@@ -3,6 +3,7 @@ package com.simplejim.tracker
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSet
 import com.simplejim.tracker.standards.newExerciseName
+import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,8 +41,17 @@ internal fun List<DraftExercise>.withPreset(name: String, nextId: () -> Long): L
     }
 }
 
-internal data class WorkoutDraft(val notes: String, val exercises: List<DraftExercise>) {
-    fun hasMeaningfulInput(): Boolean = notes.isNotBlank() || exercises.any { exercise ->
+internal data class WorkoutDraft(
+    val notes: String,
+    val exercises: List<DraftExercise>,
+    // Null follows the clock at save time, even after an overnight draft restore.
+    val performedDate: LocalDate? = null,
+) {
+    init {
+        require(performedDate == null || performedDate.year in 1970..9999) { "Invalid workout date" }
+    }
+
+    fun hasMeaningfulInput(): Boolean = performedDate != null || notes.isNotBlank() || exercises.any { exercise ->
         exercise.name.isNotBlank() || exercise.sets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }
     }
 }
@@ -84,6 +94,7 @@ internal object WorkoutDraftJson {
     fun encode(draft: WorkoutDraft): String = JSONObject().apply {
         put("version", VERSION)
         put("notes", draft.notes)
+        draft.performedDate?.let { put("performedDate", it.toString()) }
         put("exercises", JSONArray().apply {
             draft.exercises.forEach { exercise ->
                 put(JSONObject().apply {
@@ -132,7 +143,13 @@ internal object WorkoutDraftJson {
             )
         }
         require(exercises.isNotEmpty()) { "Missing workout exercise" }
-        return WorkoutDraft(readString(json, "notes"), exercises)
+        // A calendar choice survives time-zone changes. Check for future dates at save time.
+        val performedDate = if (json.has("performedDate")) {
+            val text = readString(json, "performedDate")
+            require(text.length == 10) { "Invalid workout date" }
+            LocalDate.parse(text)
+        } else null
+        return WorkoutDraft(readString(json, "notes"), exercises, performedDate)
     }
 
     private fun readString(row: JSONObject, key: String): String =

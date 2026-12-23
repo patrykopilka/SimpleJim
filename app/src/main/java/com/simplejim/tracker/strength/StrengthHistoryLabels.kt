@@ -1,5 +1,6 @@
 package com.simplejim.tracker.strength
 
+import com.simplejim.tracker.isBackdatedWorkout
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
@@ -16,7 +17,8 @@ internal fun sourceSetLabel(
 ): String {
     val amount = source.load.value.toString().removeSuffix(".0")
     val reps = if (source.reps == 1) "1 rep" else "${source.reps} reps"
-    return "$amount ${source.load.unit.dimensionLabel}, $reps, ${strengthDateTime(source.performedAt, locale, timeZone)}"
+    val date = strengthDateTime(source.performedAt, locale, timeZone, source.sessionId)
+    return "$amount ${source.load.unit.dimensionLabel}, $reps, $date"
 }
 
 internal fun estimateLabel(
@@ -38,9 +40,14 @@ internal fun strengthDateTime(
     timestamp: Long,
     locale: Locale = Locale.getDefault(),
     timeZone: TimeZone = TimeZone.getDefault(),
-): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale).apply {
-    this.timeZone = timeZone
-}.format(Date(timestamp))
+    sessionId: Long = timestamp,
+): String {
+    val format = if (isBackdatedWorkout(sessionId, timestamp)) {
+        DateFormat.getDateInstance(DateFormat.MEDIUM, locale)
+    } else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale)
+    format.timeZone = timeZone
+    return format.format(Date(timestamp))
+}
 
 internal data class StrengthSessionRow(val ordinal: Int, val point: StrengthSessionPoint)
 

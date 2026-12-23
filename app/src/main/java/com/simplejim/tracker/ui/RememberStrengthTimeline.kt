@@ -60,6 +60,24 @@ private fun <T : Any> rememberProjection(
     vararg inputs: Any?,
     load: (Instant, ZoneId) -> Pair<T, Long?>,
 ): T? {
+    val revision = rememberClockRevision()
+    var clockChanges by remember(revision) { mutableIntStateOf(0) }
+    var result by remember(*inputs, revision, clockChanges) { mutableStateOf<T?>(null) }
+    LaunchedEffect(*inputs, revision, clockChanges) {
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        val (snapshot, nextSessionAt) = withContext(Dispatchers.Default) { load(now, zone) }
+        result = snapshot
+        val next = nextRefreshAt(now, zone, nextSessionAt)
+        delay((next - System.currentTimeMillis()).coerceAtLeast(1L))
+        clockChanges++
+    }
+    return result
+}
+
+/** Refresh local dates after clock or time-zone changes. */
+@Composable
+internal fun rememberClockRevision(): Int {
     val context = LocalContext.current
     var clockChanges by remember { mutableIntStateOf(0) }
     DisposableEffect(context) {
@@ -74,16 +92,5 @@ private fun <T : Any> rememberProjection(
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
-
-    var result by remember(*inputs, clockChanges) { mutableStateOf<T?>(null) }
-    LaunchedEffect(*inputs, clockChanges) {
-        val now = Instant.now()
-        val zone = ZoneId.systemDefault()
-        val (snapshot, nextSessionAt) = withContext(Dispatchers.Default) { load(now, zone) }
-        result = snapshot
-        val next = nextRefreshAt(now, zone, nextSessionAt)
-        delay((next - System.currentTimeMillis()).coerceAtLeast(1L))
-        clockChanges++
-    }
-    return result
+    return clockChanges
 }
