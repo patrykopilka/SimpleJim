@@ -1,6 +1,7 @@
 package com.simplejim.tracker.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +35,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,11 +44,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.LiftRating
+import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.Muscle
 import com.simplejim.tracker.standards.StrengthComparisonDialog
+import com.simplejim.tracker.standards.StrengthDashboard
 import com.simplejim.tracker.standards.StrengthProfile
 import com.simplejim.tracker.standards.radarMuscles
 import com.simplejim.tracker.standards.sexes
+import com.simplejim.tracker.standards.standardNumber
 import com.simplejim.tracker.standards.strengthBands
 import java.math.RoundingMode
 import java.text.DateFormat
@@ -53,7 +60,7 @@ import java.util.Date
 @Composable
 internal fun StrengthHome(
     modifier: Modifier,
-    profile: StrengthProfile?,
+    dashboard: StrengthDashboard?,
     catalog: ExerciseCatalog,
     referenceSex: String,
     onReferenceChange: (String) -> Unit,
@@ -63,8 +70,16 @@ internal fun StrengthHome(
     loadFailed: Boolean,
     draftError: Boolean,
     hasDraft: Boolean,
+    onProfileChange: (LifterProfile?) -> Unit,
 ) {
+    val profile = dashboard?.primary
+    val ageProfile = dashboard?.age
     var help by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var focus by rememberSaveable { mutableStateOf<String?>(null) }
+    val active = if (focus == "age" && ageProfile != null) ageProfile else profile
+    val secondary = ageProfile.takeIf { focus == null }
+    var comparingAge by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf<Muscle?>(null) }
     var browseGroup by rememberSaveable { mutableStateOf<Muscle?>(null) }
     var comparison by rememberSaveable { mutableStateOf<String?>(null) }
@@ -86,7 +101,7 @@ internal fun StrengthHome(
                 TextButton(onClick = { help = true }) { Text("How it works", color = colors.tertiary) }
             }
         }
-        if (profile == null) {
+        if (profile == null || active == null) {
             item {
                 if (loadFailed) {
                     Text("Could not load saved sets. Open Track to retry.")
@@ -98,8 +113,13 @@ internal fun StrengthHome(
             }
             return@LazyColumn
         }
-        val axes = radarMuscles.map { RadarAxis(it.label, profile.byMuscle[it]?.firstOrNull()?.level) }
-        val measured = axes.count { it.level != null }
+        val axes = radarMuscles.map { group ->
+            val score = active.byMuscle[group]?.firstOrNull()?.level
+            val age = secondary?.byMuscle?.get(group)?.firstOrNull()?.level
+            if (active.dimension == "age") RadarAxis(group.label, null, score)
+            else RadarAxis(group.label, score, age)
+        }
+        val measured = axes.count { it.level != null || it.ageLevel != null }
         if (draftError || hasDraft) {
             item {
                 TextButton(onClick = onTrack) {
@@ -114,11 +134,17 @@ internal fun StrengthHome(
                 shape = RoundedCornerShape(18.dp),
             ) {
                 Column(Modifier.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    ReferenceSelector(referenceSex, onReferenceChange)
+                    if (profile.lifter == null) {
+                        ReferenceSelector(referenceSex, onReferenceChange) { editing = true }
+                    } else {
+                        ProfileHeader(profile, ageProfile, focus, { editing = true }) { selected ->
+                            focus = if (focus == selected) null else selected
+                        }
+                    }
                     StrengthRadar(axes)
                     if (measured == 0) {
                         Text(
-                            if (profile.ratings.isEmpty()) "Your first strength level"
+                            if (active.ratings.isEmpty() && secondary?.ratings.isNullOrEmpty()) "Your first strength level"
                             else "Other lifts have individual ratings only",
                             style = type.titleMedium,
                         )
@@ -150,36 +176,29 @@ internal fun StrengthHome(
                 Text("$measured of ${axes.size} rated", style = type.labelLarge, color = colors.secondary)
             }
         }
-        val groups = radarMuscles.sortedByDescending { it in profile.byMuscle } + Muscle.OTHER
+        val groups = radarMuscles.sortedByDescending {
+            it in active.byMuscle || secondary?.byMuscle?.containsKey(it) == true
+        } + Muscle.OTHER
         for (group in groups) {
-            val lifts = profile.byMuscle[group].orEmpty()
+            val lifts = active.byMuscle[group].orEmpty()
+            val ageLifts = secondary?.byMuscle?.get(group).orEmpty()
+            val empty = lifts.isEmpty() && ageLifts.isEmpty()
             val open = group == expanded
             item(key = group.name) {
-                GroupSummary(group, lifts, open) {
+                GroupSummary(group, lifts, open, if (secondary != null) ageLifts else null, active.dimension == "age") {
                     when {
-                        lifts.isEmpty() -> browseGroup = group
+                        empty -> browseGroup = group
                         open -> expanded = null
                         else -> expanded = group
                     }
                 }
             }
-            if (open) {
-                items(lifts, key = { "result-${it.exercise}" }) { lift ->
-                    Surface(Modifier.widthIn(max = 570.dp).fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Compare saved set") {
-                                comparison = lift.exercise
-                            }.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(lift.exercise, style = type.titleSmall)
-                                val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(lift.performedAt))
-                                Text("${lift.performance()}  ·  $date", style = type.bodySmall, color = colors.onSurfaceVariant)
-                            }
-                            Text(lift.band, style = type.labelLarge, color = colors.secondary)
-                        }
+            if (open && !empty) {
+                val exercises = (lifts + ageLifts).map { it.exercise }.distinct()
+                items(exercises, key = { "result-$it" }) { name ->
+                    LiftDetails(name, active, secondary) { age ->
+                        comparingAge = age
+                        comparison = name
                     }
                 }
                 item {
@@ -187,15 +206,16 @@ internal fun StrengthHome(
                 }
             }
         }
-        if (profile.unrated.isNotEmpty()) {
+        val unrated = active.unrated.filterKeys { it !in secondary?.ratings.orEmpty() }
+        if (unrated.isNotEmpty()) {
             item {
-                val count = profile.unrated.size
+                val count = unrated.size
                 TextButton(onClick = { showUnrated = !showUnrated }) {
                     Text(if (showUnrated) "Hide unrated exercises" else "Show unrated exercises ($count)")
                 }
             }
             if (showUnrated) {
-                items(profile.unrated.toList()) { (name, reason) ->
+                items(unrated.toList()) { (name, reason) ->
                     Column(Modifier.widthIn(max = 570.dp).fillMaxWidth().padding(vertical = 8.dp)) {
                         Text(name, style = type.titleSmall)
                         Text(reason, style = type.bodySmall, color = colors.onSurfaceVariant)
@@ -209,21 +229,38 @@ internal fun StrengthHome(
     }
 
     if (help) MethodDialog { help = false }
-    if (profile != null) {
+    if (profile != null && active != null) {
+        if (editing) {
+            fun update(value: LifterProfile?) {
+                editing = false
+                focus = null
+                expanded = null
+                onProfileChange(value)
+            }
+            LifterProfileDialog(
+                current = profile.lifter, referenceSex = referenceSex, onSave = ::update,
+                onRemove = { update(null) }, onDismiss = { editing = false },
+            )
+        }
         browseGroup?.let { group ->
             ExercisePicker(
                 templates = catalog.templates.filter { it.muscle == group },
                 canAdd = canAdd,
                 onAdd = onAdd,
-                onCompare = { comparison = it },
+                onCompare = {
+                    comparingAge = active.dimension == "age" || (it !in active.ratings && it in secondary?.ratings.orEmpty())
+                    comparison = it
+                },
                 onDismiss = { browseGroup = null },
             )
         }
         comparison?.let { name ->
             val exercise = catalog.templates.firstOrNull { it.name == name } ?: return@let
+            val result = if (comparingAge && ageProfile != null) ageProfile else active
             StrengthComparisonDialog(
                 name, catalog.standards[name].orEmpty(), exercise.load,
-                saved = profile.ratings[name], referenceSex = profile.referenceSex,
+                saved = result.ratings[name], referenceSex = result.referenceSex,
+                dashboard = dashboard, initialDimension = result.dimension,
             ) { comparison = null }
         }
     }
@@ -231,21 +268,119 @@ internal fun StrengthHome(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReferenceSelector(selected: String, onSelect: (String) -> Unit) {
+private fun ReferenceSelector(selected: String, onSelect: (String) -> Unit, edit: () -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            "Compare with", Modifier.weight(1f).align(Alignment.CenterVertically),
-            style = MaterialTheme.typography.labelLarge,
-        )
+        TextButton(onClick = edit, modifier = Modifier.weight(1f)) { Text("Set up profile", color = MaterialTheme.colorScheme.secondary) }
         for (option in sexes) {
             FilterChip(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 label = { Text(if (option == "M") "Male" else "Female") },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileHeader(
+    profile: StrengthProfile,
+    age: StrengthProfile?,
+    focus: String?,
+    onEdit: () -> Unit,
+    onFocus: (String) -> Unit,
+) {
+    val lifter = profile.lifter ?: return
+    val sex = if (lifter.sex == "M") "Male" else "Female"
+    val weight = lifter.weight.stripTrailingZeros().toPlainString()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "$sex · ${lifter.age} years · $weight ${lifter.weightUnit}",
+            Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+        )
+        TextButton(onClick = onEdit) { Text("Edit profile", color = MaterialTheme.colorScheme.secondary) }
+    }
+    if (!lifter.ageInRange || !lifter.weightInRange) {
+        Text(
+            when {
+                profile.dimension == "overall" -> "Age and weight outside the listed ranges. Showing overall levels."
+                !lifter.ageInRange -> "Age outside the listed range. Showing bodyweight only."
+                else -> "Bodyweight outside the listed range. Showing age only."
+            },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    FlowRow(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        for (result in listOfNotNull(profile, age)) {
+            val isAge = result.dimension == "age"
+            val axis = result.ratings.values.firstNotNullOfOrNull { it.referenceAxis }?.let(::standardNumber)
+            val label = when {
+                result.dimension == "overall" -> "Overall"
+                isAge -> if (axis == null) "Age" else "Age $axis"
+                else -> if (axis == null) "Bodyweight" else "Weight $axis ${lifter.weightUnit}"
+            }
+            val color = if (isAge) radarAgeColor() else radarPrimaryColor()
+            val legend: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Canvas(Modifier.size(23.dp, 12.dp)) {
+                        val pattern = if (isAge) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null
+                        drawLine(color, Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx(), pathEffect = pattern)
+                        drawCircle(color, 4.dp.toPx())
+                        if (isAge) drawCircle(androidx.compose.ui.graphics.Color.White, 2.dp.toPx())
+                    }
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = color)
+                }
+            }
+            if (age == null) legend()
+            else FilterChip(
+                selected = focus == result.dimension,
+                onClick = { onFocus(result.dimension) },
+                label = legend,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiftDetails(
+    name: String,
+    primary: StrengthProfile,
+    secondary: StrengthProfile?,
+    onCompare: (Boolean) -> Unit,
+) {
+    val type = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.widthIn(max = 570.dp).fillMaxWidth()) {
+        Column {
+            for (result in listOfNotNull(primary, secondary)) {
+                val lift = result.ratings[name] ?: continue
+                val age = result.dimension == "age"
+                val label = when {
+                    secondary == null -> lift.band
+                    age -> "Age · ${lift.band}"
+                    else -> "Weight · ${lift.band}"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Compare saved set") {
+                        onCompare(age)
+                    }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name, style = type.titleSmall)
+                        val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(lift.performedAt))
+                        Text("${lift.performance()}  ·  $date", style = type.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    Text(label, style = type.labelMedium, color = if (age) radarAgeColor() else radarPrimaryColor())
+                }
+            }
         }
     }
 }
@@ -262,14 +397,25 @@ private fun LiftRating.performance(): String {
 }
 
 @Composable
-private fun GroupSummary(group: Muscle, lifts: List<LiftRating>, expanded: Boolean, onClick: () -> Unit) {
-    val best = lifts.firstOrNull()
+private fun GroupSummary(
+    group: Muscle,
+    lifts: List<LiftRating>,
+    expanded: Boolean,
+    ageLifts: List<LiftRating>?,
+    ageOnly: Boolean,
+    onClick: () -> Unit,
+) {
+    val best = lifts.firstOrNull() ?: ageLifts?.firstOrNull()
+    val ageBest = ageLifts?.firstOrNull()
+    val singleColor = if (ageOnly) radarAgeColor() else MaterialTheme.colorScheme.secondary
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val other = group == Muscle.OTHER
     val hint = when {
         best == null -> "Browse exercises"
         other -> "Individual comparisons"
+        ageBest != null && (ageBest.exercise != best.exercise || ageBest.unit != best.unit) ->
+            "Weight · ${best.exercise} ${best.performance()}\nAge · ${ageBest.exercise} ${ageBest.performance()}"
         else -> "${best.exercise}   ${best.performance()}"
     }
     Column(Modifier.widthIn(max = 570.dp).fillMaxWidth()) {
@@ -292,14 +438,18 @@ private fun GroupSummary(group: Muscle, lifts: List<LiftRating>, expanded: Boole
             }
             when {
                 best == null -> Text("Unrated", style = type.labelLarge, color = colors.onSurfaceVariant)
-                other -> Text("${lifts.size} rated", style = type.labelLarge)
+                other -> Text("${(lifts + ageLifts.orEmpty()).distinctBy { it.exercise }.size} rated", style = type.labelLarge)
+                ageLifts != null -> Column(horizontalAlignment = Alignment.End) {
+                    Text("Weight · ${lifts.firstOrNull()?.band ?: "Unrated"}", style = type.labelMedium, color = radarPrimaryColor())
+                    Text("Age · ${ageBest?.band ?: "Unrated"}", style = type.labelMedium, color = radarAgeColor())
+                }
                 else -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(best.band, style = type.labelLarge, color = colors.secondary)
+                    Text(best.band, style = type.labelLarge, color = singleColor)
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         repeat(strengthBands.size) { index ->
                             Surface(
                                 modifier = Modifier.width(14.dp).height(4.dp),
-                                color = if (index < best.level) colors.secondary else colors.outlineVariant,
+                                color = if (index < best.level) singleColor else colors.outlineVariant,
                                 shape = RoundedCornerShape(3.dp),
                             ) {}
                         }
@@ -321,8 +471,10 @@ private fun MethodDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Each spoke shows the highest level reached by any saved exercise in that group, across all time. Each exercise counts toward one primary group. Other lifts have individual comparisons only.")
                 Text("The five rings are Beginner, Novice, Intermediate, Advanced and Elite. A dot inside the first ring is below Beginner. A gap means no eligible set.")
-                Text("We use the overall Strength Level standards for the selected group. Singles use the logged weight. For 2–10 reps we estimate your one-rep max with Epley’s formula, weight × (1 + reps ÷ 30).")
-                Text("Log barbell weights including the bar and dumbbell weights per dumbbell. Use 0 lb for bodyweight reps. For weighted pull-ups, chin-ups, dips and muscle-ups, only a single with added weight can be rated without your bodyweight.")
+                Text("Strength Level publishes separate age and bodyweight tables for each sex. We match each to your nearest listed value, choosing the lower one in a tie. The chart shows the two ratings independently. Tap a legend label to focus on it, then tap it again to see both.")
+                Text("Update your profile when your age or weight changes. Your current profile applies to all saved sets. Without a profile, we use overall standards for your selected sex.")
+                Text("Singles use the logged weight. For 2–10 reps we estimate your one-rep max with Epley’s formula, weight × (1 + reps ÷ 30).")
+                Text("Include the bar for barbell lifts and log one dumbbell for dumbbell lifts. Use 0 lb for bodyweight reps. For weighted pull-ups, chin-ups, dips and muscle-ups we rate only singles because past sets don’t record your bodyweight on that day.")
                 Text("Drafts and unreadable workouts are skipped. Your data stays on this device.")
             }
         },

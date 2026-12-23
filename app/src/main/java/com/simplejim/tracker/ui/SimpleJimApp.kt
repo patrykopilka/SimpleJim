@@ -74,10 +74,10 @@ import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.LoadConvention
-import com.simplejim.tracker.standards.StrengthProfile
+import com.simplejim.tracker.standards.StrengthDashboard
 import com.simplejim.tracker.standards.match
 import com.simplejim.tracker.standards.rememberExerciseCatalog
-import com.simplejim.tracker.standards.strengthProfile
+import com.simplejim.tracker.standards.strengthDashboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -89,14 +89,15 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
     val catalog = rememberExerciseCatalog()
     val state = viewModel.uiState
     val referenceSex = viewModel.referenceSex
+    val lifter = viewModel.lifter
     val hasStandards = catalog.loading || catalog.standards.isNotEmpty()
     val tabs = SimpleJimTab.entries.filter { it != SimpleJimTab.Home || hasStandards }
     val selected = state.selectedTab.takeIf { it in tabs } ?: SimpleJimTab.Track
     // Compute once per committed history snapshot, never on a draft keystroke.
-    var profile by remember(state.history, catalog, referenceSex) { mutableStateOf<StrengthProfile?>(null) }
-    LaunchedEffect(state.history, state.historyReady, catalog, referenceSex) {
+    var dashboard by remember(state.history, catalog, referenceSex, lifter) { mutableStateOf<StrengthDashboard?>(null) }
+    LaunchedEffect(state.history, state.historyReady, catalog, referenceSex, lifter) {
         if (catalog.standards.isNotEmpty() && state.historyReady) {
-            profile = withContext(Dispatchers.Default) { strengthProfile(state.history, catalog, referenceSex) }
+            dashboard = withContext(Dispatchers.Default) { strengthDashboard(state.history, catalog, referenceSex, lifter) }
         }
     }
     val strength = viewModel.strengthHistory
@@ -155,10 +156,11 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
             when (selected) {
                 SimpleJimTab.Home -> StrengthHome(
                     modifier = Modifier.weight(1f),
-                    profile = profile,
+                    dashboard = dashboard,
                     catalog = catalog,
                     referenceSex = referenceSex,
                     onReferenceChange = viewModel::selectReferenceSex,
+                    onProfileChange = viewModel::setLifterProfile,
                     onTrack = { viewModel.selectTab(SimpleJimTab.Track) },
                     onAdd = {
                         viewModel.addPresetExercise(it)
@@ -172,7 +174,7 @@ internal fun SimpleJimApp(viewModel: SimpleJimViewModel, cardioViewModel: Cardio
                 )
                 SimpleJimTab.Track -> TrackScreen(
                     catalog = catalog,
-                    profile = profile,
+                    dashboard = dashboard,
                     keyboardVisible = keyboardVisible,
                     modifier = Modifier.weight(1f),
                     state = state,
@@ -282,7 +284,7 @@ private fun SaveBar(onSaveWorkout: () -> Unit, enabled: Boolean) {
 @Composable
 private fun TrackScreen(
     catalog: ExerciseCatalog,
-    profile: StrengthProfile?,
+    dashboard: StrengthDashboard?,
     keyboardVisible: Boolean,
     modifier: Modifier,
     state: SimpleJimUiState,
@@ -362,7 +364,7 @@ private fun TrackScreen(
             item {
                 QuickAddRow(
                     catalog = catalog,
-                    profile = profile,
+                    dashboard = dashboard,
                     presets = state.quickPresets,
                     enabled = !state.draftBusy && state.pendingDraftReplacement == null,
                     onAddPresetExercise = onAddPresetExercise,
@@ -438,7 +440,7 @@ private fun TrackScreen(
 @Composable
 private fun QuickAddRow(
     catalog: ExerciseCatalog,
-    profile: StrengthProfile?,
+    dashboard: StrengthDashboard?,
     enabled: Boolean,
     presets: List<String>,
     onAddPresetExercise: (String) -> Unit,
@@ -451,7 +453,7 @@ private fun QuickAddRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            BrowseExercisesButton(catalog, enabled, onAddPresetExercise, profile)
+            BrowseExercisesButton(catalog, enabled, onAddPresetExercise, dashboard)
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(presets) { preset ->

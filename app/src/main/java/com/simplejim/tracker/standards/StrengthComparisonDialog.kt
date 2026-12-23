@@ -55,6 +55,8 @@ internal fun StrengthComparisonDialog(
     load: LoadConvention = LoadConvention.TOTAL,
     saved: LiftRating? = null,
     referenceSex: String = "M",
+    dashboard: StrengthDashboard? = null,
+    initialDimension: String = "overall",
     onDismiss: () -> Unit,
 ) {
     val rows = remember(source, load) {
@@ -98,7 +100,7 @@ internal fun StrengthComparisonDialog(
                     if (rows.isEmpty()) {
                         Text("No standards are available for this exercise.")
                     } else {
-                        ComparisonForm(name, rows, load, saved?.takeIf { it.exercise == name }, referenceSex)
+                        ComparisonForm(name, rows, load, saved?.takeIf { it.exercise == name }, referenceSex, dashboard, initialDimension)
                     }
                 }
             }
@@ -106,13 +108,11 @@ internal fun StrengthComparisonDialog(
     }
 }
 
-private val kilogramsPerPound = BigDecimal("0.45359237")
-
 private fun LiftRating.valueFor(target: String): BigDecimal? = when {
     unit == target -> value
     unit == "lb" && target == "ratio" -> value
-    unit == "lb" && target == "kg" -> value * kilogramsPerPound
-    unit == "load-lb" && target == "load-kg" -> value * kilogramsPerPound
+    unit == "lb" && target == "kg" -> LifterProfile.convertWeight(value, "lb", "kg")
+    unit == "load-lb" && target == "load-kg" -> LifterProfile.convertWeight(value, "lb", "kg")
     else -> null
 }
 
@@ -131,26 +131,40 @@ private fun ComparisonForm(
     name: String,
     rows: List<StandardRow>,
     load: LoadConvention,
-    saved: LiftRating?,
+    original: LiftRating?,
     referenceSex: String,
+    dashboard: StrengthDashboard?,
+    initialDimension: String,
 ) {
+    val lifter = dashboard?.primary?.lifter
+    val winners = listOfNotNull(dashboard?.primary, dashboard?.age).associate { it.dimension to it.ratings[name] }
+    var sourceDimension by rememberSaveable(name, initialDimension) { mutableStateOf(initialDimension) }
+    val saved = winners[sourceDimension] ?: original
     val availableSexes = sexes.filter { sex -> rows.any { it.sex == sex } }
     var sexChoice by rememberSaveable(name, referenceSex) { mutableStateOf(referenceSex) }
     val sex = sexChoice.takeIf { it in availableSexes } ?: availableSexes.first()
     val availableUnits = units.filter { unit -> rows.any { it.sex == sex && it.unit == unit } }
-    var unitChoice by rememberSaveable(name, saved?.unit) { mutableStateOf(saved?.unit ?: availableUnits.first()) }
+    val originalUnit = saved?.unit ?: availableUnits.first()
+    var unitChoice by rememberSaveable(name, original?.unit, initialDimension, lifter) {
+        mutableStateOf(
+            if (lifter != null && initialDimension == "bodyweight") comparisonUnit(originalUnit, lifter.weightUnit)
+            else originalUnit,
+        )
+    }
     val savedUnit = availableUnits.firstOrNull { it == saved?.unit }
         ?: availableUnits.firstOrNull { saved?.valueFor(it) != null }
     val unit = unitChoice.takeIf { it in availableUnits } ?: savedUnit ?: availableUnits.first()
     val choices = rows.filter { it.sex == sex && it.unit == unit }
     val groups = dimensions.filter { group -> choices.any { it.dimension == group } }
-    var groupChoice by rememberSaveable(name) { mutableStateOf(groups.first()) }
+    var groupChoice by rememberSaveable(name, initialDimension) { mutableStateOf(initialDimension) }
     val dimension = groupChoice.takeIf { it in groups } ?: groups.first()
     val references = choices.filter { it.dimension == dimension }
     val weightUnits = references.map { it.bodyweightUnit }.distinct()
-    var bodyweightChoice by rememberSaveable(name) { mutableStateOf("lb") }
+    var bodyweightChoice by rememberSaveable(name, lifter) { mutableStateOf(lifter?.weightUnit ?: "lb") }
     val bodyweightUnit = bodyweightChoice.takeIf { it in weightUnits } ?: weightUnits.first()
-    var axis by rememberSaveable(name, sex, unit, dimension, bodyweightUnit) { mutableStateOf<Double?>(null) }
+    val groupRows = references.filter { it.bodyweightUnit == bodyweightUnit }
+    val automatic = groupRows.profileRow(dimension, lifter?.takeIf { it.sex == sex })?.axis
+    var axis by rememberSaveable(name, sex, unit, dimension, bodyweightUnit, automatic) { mutableStateOf(automatic) }
     // An intentionally cleared field is still a manual edit. Only null follows the saved set.
     var manualInput by rememberSaveable(name, unit, saved) { mutableStateOf<String?>(null) }
     val savedValue = saved?.valueFor(unit)
@@ -159,7 +173,11 @@ private fun ComparisonForm(
         savedValue.setScale(3, RoundingMode.DOWN).takeIf { it.signum() != 0 } ?: savedValue
     } else savedValue
     val input = manualInput ?: displayValue?.stripTrailingZeros()?.toPlainString().orEmpty()
-    var weightInput by rememberSaveable(name, unit) { mutableStateOf("") }
+    val ratioUnit = if (savedValue != null) "lb" else lifter?.weightUnit
+    val profileMass = if (unit == "ratio" && ratioUnit != null) lifter?.weightIn(ratioUnit) else null
+    var weightOverride by rememberSaveable(name, unit, profileMass) { mutableStateOf<String?>(null) }
+    val weightInput = weightOverride ?: profileMass?.setScale(3, RoundingMode.HALF_UP)
+        ?.stripTrailingZeros()?.toPlainString().orEmpty()
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (option in availableSexes) {
@@ -185,12 +203,28 @@ private fun ComparisonForm(
             }
         }
     }
-    if (groups.size > 1) {
+    // A saved set may have peers in a different unit, such as a metric weight row
+    // and an age row in pounds. Both must remain reachable directly.
+    val followDashboard = lifter != null && usingSaved && sex == lifter.sex && unit != "ratio"
+    val visibleGroups = if (followDashboard) dimensions.filter { it in groups || winners[it] != null } else groups
+    if (visibleGroups.size > 1) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (group in groups) {
+            for (group in visibleGroups) {
                 FilterChip(
                     selected = dimension == group,
-                    onClick = { groupChoice = group },
+                    onClick = {
+                        groupChoice = group
+                        // Automatically follow the dashboard's unit when switching the saved set
+                        // between tables. Manual measurements stay in the user's chosen unit.
+                        if (followDashboard && lifter != null && group != "overall") {
+                            // For e.g. pull-ups, reps can win one table and added load the other.
+                            sourceDimension = group
+                            val target = if (group == "bodyweight") lifter.weightUnit else "lb"
+                            val matchingUnit = comparisonUnit(winners[group]?.unit ?: unit, target)
+                            if (matchingUnit in availableUnits) unitChoice = matchingUnit
+                            bodyweightChoice = lifter.weightUnit
+                        }
+                    },
                     label = { Text(group.replaceFirstChar { it.uppercase() }) },
                 )
             }
@@ -207,7 +241,6 @@ private fun ComparisonForm(
             }
         }
     }
-    val groupRows = references.filter { it.bodyweightUnit == bodyweightUnit }
     if (dimension != "overall") {
         AxisSelector(
             dimension = dimension,
@@ -220,7 +253,7 @@ private fun ComparisonForm(
     val isRatio = unit == "ratio"
     val loadUnit = when {
         !isRatio -> unit
-        savedValue != null -> "lb"
+        ratioUnit != null -> ratioUnit
         else -> "kg or lb"
     }
     val label = when (unit) {
@@ -257,11 +290,15 @@ private fun ComparisonForm(
         )
     }
     val measurement = if (usingSaved) savedValue else comparisonValue(input, unit)
-    val bodyweight = if (isRatio) comparisonValue(weightInput, unit) else BigDecimal.ONE
+    val bodyweight = when {
+        !isRatio -> BigDecimal.ONE
+        weightOverride == null -> profileMass
+        else -> comparisonValue(weightInput, unit)
+    }
     MeasurementField(input, label, unit, measurement == null, next = isRatio) { manualInput = it }
     if (isRatio) {
-        val weightLabel = if (savedValue == null) "Bodyweight (same unit)" else "Bodyweight (lb)"
-        MeasurementField(weightInput, weightLabel, unit, bodyweight == null) { weightInput = it }
+        val weightLabel = if (ratioUnit == null) "Bodyweight (same unit)" else "Bodyweight ($ratioUnit)"
+        MeasurementField(weightInput, weightLabel, unit, bodyweight == null) { weightOverride = it }
     }
     val row = groupRows.singleOrNull { it.axis == axis }
     if (row != null) {

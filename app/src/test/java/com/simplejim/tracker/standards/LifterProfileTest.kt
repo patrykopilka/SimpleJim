@@ -100,6 +100,27 @@ class LifterProfileTest {
     }
 
     @Test
+    fun dashboardSeparatesTheTwoRatingsAndOnlyFallsBackWhenOutsideThePublishedRanges() {
+        val rows = listOf(overall, lower, upper, younger, older)
+        val source = ExerciseCatalog(listOf(press), mapOf(press.name to rows))
+        val session = history(press.name, WorkoutSet(100.0, 1))
+        fun view(person: LifterProfile?) = strengthDashboard(session, source, "M", person)
+        val peers = view(lifter)
+        assertEquals("bodyweight", peers.primary.dimension)
+        assertEquals("Elite", peers.primary.ratings.getValue(press.name).band)
+        assertEquals("Novice", requireNotNull(peers.age).ratings.getValue(press.name).band)
+        assertEquals("age", view(lifter.copy(weight = BigDecimal("340"))).primary.dimension)
+        val weightOnly = view(lifter.copy(age = 97))
+        assertNull(weightOnly.age)
+        assertEquals("bodyweight", weightOnly.primary.dimension)
+        for (fallback in listOf(view(null), view(lifter.copy(weight = BigDecimal("340"), age = 97)))) {
+            assertNull(fallback.age)
+            assertEquals("overall", fallback.primary.dimension)
+            assertEquals("Intermediate", fallback.primary.ratings.getValue(press.name).band)
+        }
+    }
+
+    @Test
     fun midpointChoosesLowerRegardlessOfRowOrderAndFractionalDifferencesCount() {
         for (rows in listOf(listOf(lower, upper), listOf(upper, lower))) {
             fun band(weight: String) =

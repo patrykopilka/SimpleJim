@@ -24,6 +24,7 @@ internal data class LiftRating(
     val value: BigDecimal,
     // 0 is below Beginner. A missing result is distinct from 0.
     val level: Int,
+    val referenceAxis: Double? = null,
 ) {
     val estimated: Boolean get() = unit == "lb" && reps > 1
     val band: String get() = strengthBands.getOrNull(level - 1) ?: "Below Beginner"
@@ -35,7 +36,26 @@ internal data class StrengthProfile(
     val byMuscle: Map<Muscle, List<LiftRating>>,
     val unrated: Map<String, String>,
     val skippedSessions: Int,
+    val lifter: LifterProfile? = null,
+    val dimension: String = "overall",
 )
+
+internal data class StrengthDashboard(val primary: StrengthProfile, val age: StrengthProfile?)
+
+/** With both tables available, keep both winners per exercise and per muscle independent. */
+internal fun strengthDashboard(
+    history: List<WorkoutSession>,
+    catalog: ExerciseCatalog,
+    referenceSex: String,
+    lifter: LifterProfile?,
+): StrengthDashboard {
+    fun calculate(dimension: String) =
+        strengthProfile(history, catalog, lifter?.sex ?: referenceSex, lifter, dimension)
+    val weight = if (lifter?.weightInRange == true) calculate("bodyweight") else null
+    val age = if (lifter?.ageInRange == true) calculate("age") else null
+    return if (weight != null) StrengthDashboard(weight, age)
+    else StrengthDashboard(age ?: calculate("overall"), null)
+}
 
 // Exact catalog names win. Only known spelling variants and the app's two older
 // quick presets are translated. Saved names and History grouping stay untouched.
@@ -101,9 +121,27 @@ private fun rate(
     }
     val row = rows[unit] ?: return null
     if (row.levels.last() == null) return null
-    val band = highestBand(value, row.levels, signedLoad = unit.isSignedLoad())
+    val comparison = if (row.unit == "kg" || row.unit == "load-kg") {
+        LifterProfile.convertWeight(value, "lb", "kg")
+    } else value
+    val band = highestBand(comparison, row.levels, signedLoad = unit.isSignedLoad())
     val level = if (band == null) 0 else strengthBands.indexOf(band) + 1
-    return LiftRating(template.name, name, date, weight, set.reps, unit, value, level)
+    return LiftRating(template.name, name, date, weight, set.reps, unit, value, level, row.axis)
+}
+
+private fun List<StandardRow>.referenceRows(
+    sex: String,
+    lifter: LifterProfile?,
+    dimension: String,
+): Map<String, StandardRow> {
+    val massUnit = if (dimension == "bodyweight") lifter?.weightUnit ?: return emptyMap() else "lb"
+    return filter {
+        it.sex == sex && it.dimension == dimension && it.bodyweightUnit == massUnit &&
+            it.unit == comparisonUnit(it.unit, massUnit) && it.isUsable()
+    }.groupBy { it.unit }.mapNotNull { (unit, options) ->
+        // Workout logs stay in their original units, even when using a metric reference.
+        options.profileRow(dimension, lifter)?.let { comparisonUnit(unit, "lb") to it }
+    }.toMap()
 }
 
 /** One best performance per exercise. More sets and more sessions cannot inflate a score. */
@@ -111,8 +149,12 @@ internal fun strengthProfile(
     history: List<WorkoutSession>,
     catalog: ExerciseCatalog,
     referenceSex: String,
+    lifter: LifterProfile? = null,
+    dimension: String = "overall",
 ): StrengthProfile {
     require(referenceSex in sexes)
+    require(dimension in dimensions)
+    require(lifter == null || lifter.sex == referenceSex)
     val results = mutableMapOf<String, LiftRating>()
     val skipped = mutableMapOf<String, String>()
     val references = mutableMapOf<String, Map<String, StandardRow>>()
@@ -132,11 +174,7 @@ internal fun strengthProfile(
             }
             val key = template.name
             val rows = references.getOrPut(key) {
-                catalog.standards[key].orEmpty()
-                    .filter { it.sex == referenceSex && it.dimension == "overall" && it.isUsable() }
-                    .groupBy { it.unit }
-                    .mapNotNull { (unit, options) -> options.singleOrNull()?.let { unit to it } }
-                    .toMap()
+                catalog.standards[key].orEmpty().referenceRows(referenceSex, lifter, dimension)
             }
             for (set in exercise.sets) {
                 val result = rate(template, rows, name, session.performedAt, set) ?: continue
@@ -162,6 +200,6 @@ internal fun strengthProfile(
     )
     return StrengthProfile(
         referenceSex, results, ranked.groupBy { catalog.byKey.getValue(catalogKey(it.exercise)).muscle },
-        skipped, ignored,
+        skipped, ignored, lifter, dimension,
     )
 }

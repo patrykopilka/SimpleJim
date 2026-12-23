@@ -25,12 +25,14 @@ import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.ExerciseTemplate
+import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.LoadConvention
 import com.simplejim.tracker.standards.Muscle
 import com.simplejim.tracker.standards.StandardRow
-import com.simplejim.tracker.standards.StrengthProfile
-import com.simplejim.tracker.standards.strengthProfile
+import com.simplejim.tracker.standards.StrengthDashboard
+import com.simplejim.tracker.standards.strengthDashboard
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
+import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -57,17 +59,25 @@ class StrengthHomeTest {
         WorkoutSession(1L, 1000L, "", listOf(WorkoutExercise(template.name, listOf(WorkoutSet(weight, reps))))),
     )
 
-    private fun show(compact: Boolean = false, draft: Boolean = false, error: Boolean = false) {
+    private val person = mutableStateOf<LifterProfile?>(null)
+
+    private fun show(
+        compact: Boolean = false,
+        draft: Boolean = false,
+        error: Boolean = false,
+        exercises: ExerciseCatalog = catalog,
+    ) {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides if (compact) Density(density.density, 1.5f) else density) {
                 SimpleJimTheme(darkTheme = compact) {
                     StrengthHome(
                         modifier = if (compact) Modifier.width(320.dp) else Modifier,
-                        profile = strengthProfile(history.value, catalog, reference.value),
-                        catalog = catalog,
+                        dashboard = strengthDashboard(history.value, exercises, reference.value, person.value),
+                        catalog = exercises,
                         referenceSex = reference.value,
                         onReferenceChange = { reference.value = it },
+                        onProfileChange = { person.value = it },
                         onTrack = { openedTrack = true },
                         onAdd = { added = it },
                         canAdd = !error,
@@ -140,15 +150,67 @@ class StrengthHomeTest {
     }
 
     @Test
+    fun bothPersonalRatingsUpdateAndOpenOnTheCorrectMetricOrAgeRow() {
+        val metric = StandardRow("M", "kg", "bodyweight", 80.0, listOf(10.0, 20.0, 40.0, 50.0, 60.0))
+        val age = StandardRow("M", "lb", "age", 35.0, listOf(10.0, 20.0, 30.0, 40.0, 50.0))
+        val rows = listOf(metric, metric.copy(axis = 85.0), age, age.copy(axis = 30.0)) + catalog.standards.getValue(press.name)
+        history.value = workout(press, 60.0, 6)
+        show(exercises = ExerciseCatalog(listOf(press), mapOf(press.name to rows)))
+        compose.runOnIdle { person.value = LifterProfile("M", 33, BigDecimal("81.5"), "kg") }
+        scrollTo("Weight · Novice")
+        scrollTo("Age · Elite")
+        scrollTo("Age 35")
+        compose.onNodeWithText("Age 35").performClick().assertIsSelected()
+        scrollTo("Elite")
+        scrollTo("Age 35")
+        compose.onNodeWithText("Age 35").performClick()
+        compose.onNodeWithText("Weight 80 kg").performClick().assertIsSelected()
+        scrollTo("Novice")
+        compose.onNodeWithText("Chest").performClick()
+        scrollTo("Sample press")
+        compose.onNodeWithText("Sample press").performClick()
+        compose.onNodeWithText("Change bodyweight · 80 kg").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Meets the Novice threshold").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Age").performScrollTo().performClick()
+        compose.onNodeWithText("Change age · 35 years").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Meets the Elite threshold").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun changingTheTableFollowsItsWinningSetForBodyweightAndAddedLoad() {
+        val pull = ExerciseTemplate("Pull Ups", hasStandards = true, muscle = Muscle.BACK)
+        val reps = StandardRow("M", "reps", "bodyweight", 160.0, listOf(1.0, 2.0, 4.0, 6.0, 8.0))
+        val added = StandardRow("M", "load-lb", "bodyweight", 160.0, listOf(-10.0, 0.0, 20.0, 40.0, 60.0))
+        val rows = listOf(
+            reps, added,
+            reps.copy(dimension = "age", axis = 30.0, levels = listOf(1.0, 4.0, 8.0, 10.0, 12.0)),
+            added.copy(dimension = "age", axis = 30.0, levels = listOf(-10.0, 0.0, 5.0, 10.0, 20.0)),
+        )
+        val moves = ExerciseCatalog(listOf(pull), mapOf(pull.name to rows))
+        val both = workout(pull, 0.0, 6) + workout(pull, 20.0, 1)
+        val profile = strengthDashboard(both, moves, "M", LifterProfile("M", 30, BigDecimal("160"), "lb"))
+        compose.setContent { SimpleJimTheme { BrowseExercisesButton(moves, true, {}, profile) } }
+        compose.onNodeWithText("Browse").performClick()
+        compose.onNodeWithContentDescription("Compare Pull Ups").performClick()
+        compose.onNodeWithText("Logged reps · Pull Ups · 0 lb × 6").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Meets the Advanced threshold").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Age").performScrollTo().performClick()
+        compose.onNodeWithText("Logged single · Pull Ups · 20 lb × 1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Meets the Elite threshold").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Bodyweight").performScrollTo().performClick()
+        compose.onNodeWithText("Logged reps · Pull Ups · 0 lb × 6").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun pickerWaitsForHistoryAndUsesSavedReference() {
-        val profile = mutableStateOf<StrengthProfile?>(null)
+        val profile = mutableStateOf<StrengthDashboard?>(null)
         compose.setContent {
             SimpleJimTheme { BrowseExercisesButton(catalog, true, {}, profile.value) }
         }
         compose.onNodeWithText("Browse").performClick()
         compose.onNodeWithContentDescription("Compare Sample press").performClick()
         compose.onNodeWithText("Strength standards").assertDoesNotExist()
-        compose.runOnIdle { profile.value = strengthProfile(workout(press, 60.0, 6), catalog, "F") }
+        compose.runOnIdle { profile.value = strengthDashboard(workout(press, 60.0, 6), catalog, "F", null) }
         compose.onNodeWithText("Meets the Elite threshold").performScrollTo().assertIsDisplayed()
     }
 }
