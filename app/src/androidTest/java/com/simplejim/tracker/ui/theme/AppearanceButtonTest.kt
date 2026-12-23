@@ -53,7 +53,8 @@ class AppearanceButtonTest {
         choose("Dark")
         compose.runOnIdle { assertEquals(Graphite, background) }
         open("Dark")
-        choose("Cancel")
+        compose.onNodeWithText("Cancel").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Appearance").assertDoesNotExist()
         compose.runOnIdle { assertEquals(Appearance.Dark, selection.value) }
         open("Dark")
         choose("Light")

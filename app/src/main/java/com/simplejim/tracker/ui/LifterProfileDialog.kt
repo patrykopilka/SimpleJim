@@ -92,7 +92,7 @@ internal fun LifterProfileDialog(
             ) {
                 Text("Lifter profile", Modifier.semantics { heading() }, style = type.titleLarge)
                 Text(
-                    "Compare with lifters of the same sex. We match age and bodyweight separately to the nearest listed values.",
+                    "Home estimates each muscle group’s level by averaging your age and bodyweight ratings for the selected sex.",
                     style = type.bodyMedium, color = colors.onSurfaceVariant,
                 )
                 ProfileChoices("Sex", listOf("M" to "Male", "F" to "Female"), sex) { sex = it }

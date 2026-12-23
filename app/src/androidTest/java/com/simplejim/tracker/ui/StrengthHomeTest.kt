@@ -150,30 +150,48 @@ class StrengthHomeTest {
     }
 
     @Test
-    fun bothPersonalRatingsUpdateAndOpenOnTheCorrectMetricOrAgeRow() {
+    fun oneEstimateKeepsHalfLevelsAndOpensOnTheCorrectMetricOrAgeRow() {
         val metric = StandardRow("M", "kg", "bodyweight", 80.0, listOf(10.0, 20.0, 40.0, 50.0, 60.0))
         val age = StandardRow("M", "lb", "age", 35.0, listOf(10.0, 20.0, 30.0, 40.0, 50.0))
         val rows = listOf(metric, metric.copy(axis = 85.0), age, age.copy(axis = 30.0)) + catalog.standards.getValue(press.name)
         history.value = workout(press, 60.0, 6)
         show(exercises = ExerciseCatalog(listOf(press), mapOf(press.name to rows)))
         compose.runOnIdle { person.value = LifterProfile("M", 33, BigDecimal("81.5"), "kg") }
-        scrollTo("Weight · Novice")
-        scrollTo("Age · Elite")
-        scrollTo("Age 35")
-        compose.onNodeWithText("Age 35").performClick().assertIsSelected()
-        scrollTo("Elite")
-        scrollTo("Age 35")
-        compose.onNodeWithText("Age 35").performClick()
-        compose.onNodeWithText("Weight 80 kg").performClick().assertIsSelected()
-        scrollTo("Novice")
+        scrollTo("Intermediate+")
+        compose.onNodeWithText("3.5/5").assertIsDisplayed()
+        compose.onNodeWithText("Weight 80 kg").assertDoesNotExist()
+        compose.onNodeWithText("Age 35").assertDoesNotExist()
         compose.onNodeWithText("Chest").performClick()
-        scrollTo("Sample press")
-        compose.onNodeWithText("Sample press").performClick()
+        scrollTo("Weight 2/5  ·  Age 5/5")
+        scrollTo("Weight 80 kg")
+        compose.onNodeWithText("Weight 80 kg").performClick()
         compose.onNodeWithText("Change bodyweight · 80 kg").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Meets the Novice threshold").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Age").performScrollTo().performClick()
         compose.onNodeWithText("Change age · 35 years").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Meets the Elite threshold").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun changesInProfileRecalculateTheSingleScoreAndShowMissingAgeRatingsAccurately() {
+        val weight = StandardRow("M", "lb", "bodyweight", 175.0, listOf(20.0, 40.0, 75.0, 100.0, 130.0))
+        val older = StandardRow("M", "lb", "age", 60.0, listOf(20.0, 30.0, 50.0, 60.0, 100.0))
+        val younger = weight.copy(dimension = "age", axis = 30.0)
+        val rows = listOf(weight, older, younger)
+        history.value = workout(press, 60.0, 6)
+        person.value = LifterProfile("M", 60, BigDecimal("175"), "lb")
+        show(compact = true, exercises = ExerciseCatalog(listOf(press), mapOf(press.name to rows)))
+        scrollTo("Intermediate")
+        scrollTo("3/5")
+        compose.runOnIdle { person.value = person.value?.copy(age = 30) }
+        scrollTo("Novice")
+        scrollTo("2/5")
+        compose.runOnIdle { person.value = person.value?.copy(age = 72) }
+        scrollTo("Sample press · Weight only")
+        scrollTo("2/5")
+        compose.onNodeWithText("Chest").performClick()
+        scrollTo("Weight 175 lb")
+        compose.onNodeWithText("Age 60").assertDoesNotExist()
     }
 
     @Test

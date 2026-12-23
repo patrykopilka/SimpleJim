@@ -40,7 +40,44 @@ internal data class StrengthProfile(
     val dimension: String = "overall",
 )
 
-internal data class StrengthDashboard(val primary: StrengthProfile, val age: StrengthProfile?)
+/**
+ * An app estimate on a 0–5 scale, not a published age-by-bodyweight standard.
+ * Keep each contributing performance so the result can be explained even when
+ * different sets (or different exercises) lead the two comparisons.
+ */
+internal data class MuscleEstimate(
+    val weight: LiftRating?,
+    val age: LiftRating?,
+    val overall: LiftRating?,
+) {
+    init {
+        require(if (overall == null) weight != null || age != null else weight == null && age == null)
+    }
+
+    val score: Double = listOfNotNull(weight, age, overall).map { it.level }.average()
+    val band: String get() {
+        val whole = score.toInt()
+        if (whole == 0) return "Below Beginner"
+        return strengthBands[whole - 1] + if (score > whole) "+" else ""
+    }
+}
+
+internal data class StrengthDashboard(val primary: StrengthProfile, val age: StrengthProfile?) {
+    // Both chart and group list read the same immutable snapshot. Absent data is
+    // excluded from the denominator. A genuine below-Beginner rating counts as 0.
+    val estimates: Map<Muscle, MuscleEstimate> = buildMap {
+        for (muscle in radarMuscles) {
+            val first = primary.byMuscle[muscle]?.firstOrNull()
+            val second = age?.byMuscle?.get(muscle)?.firstOrNull()
+            if (first == null && second == null) continue
+            put(muscle, MuscleEstimate(
+                weight = first.takeIf { primary.dimension == "bodyweight" },
+                age = if (primary.dimension == "age") first else second,
+                overall = first.takeIf { primary.dimension == "overall" },
+            ))
+        }
+    }
+}
 
 /** With both tables available, keep both winners per exercise and per muscle independent. */
 internal fun strengthDashboard(
