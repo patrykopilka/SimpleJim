@@ -70,7 +70,7 @@ internal fun groupScores(scores: Map<Lift, Double>, substitutions: Set<Lift> = e
     return GroupScores(groups, overall)
 }
 
-private fun geometricMean(values: List<Double>): Double {
+internal fun geometricMean(values: List<Double>): Double {
     // Preserve exact single scores and avoid log/exp drift at level boundaries.
     if (values.all { it == values.first() }) return values.first()
     val product = values.reduce(Double::times)
