@@ -375,7 +375,8 @@ private fun MethodDialog(onDismiss: () -> Unit) {
                     }
                 }
                 Text("What counts", style = type.titleMedium)
-                Text("Use a paused bench, below-parallel back squat, deadlift from the floor, strict standing press, overhand pull-up and row starting on the floor. For Arms, use a strict wall curl and close-grip bench. Confirm generic names in Review sets.")
+                Text("Use a below-parallel back squat, deadlift from the floor, strict standing overhead press, overhand pull-up and Pendlay Row from the floor. For Arms, use a strict wall curl and close-grip bench.")
+                Text("Log Paused Bench Press for Chest. Bench Press sets saved before this update count as paused unless excluded in Review sets. New Bench Press sets keep their records but do not score Chest.")
                 Text("Singles use the logged load. For 2–10 reps we average Epley and Brzycki. Recent sets of 1–5 reps take priority. Unknown effort gives a lower bound. We add both dumbbells and include bodyweight for pull-ups, chin-ups and dips.")
                 Text("Scores over time", style = type.titleMedium)
                 Text("Each date uses the best eligible set in the previous 90 days. Days 91–180 show a stale result. After 180 days that set drops out. Your records stay in History. Earlier estimates use your current profile. All compares each group to its first scored day.")

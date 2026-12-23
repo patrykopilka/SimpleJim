@@ -2,6 +2,7 @@ package com.simplejim.tracker
 
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.standards.newExerciseName
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -9,18 +10,33 @@ data class DraftExercise(
     val id: Long,
     val name: String = "",
     val sets: List<DraftSet> = listOf(DraftSet()),
+    internal val applyNameMerges: Boolean = true,
+) {
+    // Preserve the text while typing. A longer custom name can start with a known alias.
+    internal val nameForSave: String
+        get() = if (applyNameMerges) newExerciseName(name.trim()) else name.trim()
+
+    internal fun withNameInput(input: String): DraftExercise =
+        if (name == input) this else copy(name = input, applyNameMerges = true)
+}
+
+internal fun WorkoutExercise.repeatAsDraft(id: Long) = DraftExercise(
+    id = id,
+    name = newExerciseName(name),
+    sets = sets.map { DraftSet(it.weight.toString(), it.reps.toString()) },
 )
 
 internal fun DraftExercise.editSet(setId: String, update: (DraftSet) -> DraftSet): DraftExercise =
     copy(sets = sets.map { if (it.id == setId) update(it) else it })
 
 internal fun List<DraftExercise>.withPreset(name: String, nextId: () -> Long): List<DraftExercise> {
+    val preset = newExerciseName(name)
     val last = lastOrNull()
     val set = last?.sets?.singleOrNull()
     return if (last != null && last.name.isEmpty() && set != null && set.weight.isEmpty() && set.reps.isEmpty()) {
-        dropLast(1) + last.copy(name = name)
+        dropLast(1) + last.withNameInput(preset)
     } else {
-        this + DraftExercise(id = nextId(), name = name)
+        this + DraftExercise(id = nextId(), name = preset)
     }
 }
 
@@ -39,7 +55,7 @@ internal fun WorkoutDraft.validateForSave(): DraftValidation {
     // Committing clears the entire draft. Only completely blank placeholders may be skipped.
     val completed = mutableListOf<WorkoutExercise>()
     for ((index, exercise) in exercises.withIndex()) {
-        val name = exercise.name.trim()
+        val name = exercise.nameForSave
         val number = index + 1
         val sets = mutableListOf<WorkoutSet>()
         for ((setIndex, row) in exercise.sets.withIndex()) {
@@ -73,6 +89,7 @@ internal object WorkoutDraftJson {
                 put(JSONObject().apply {
                     put("id", exercise.id)
                     put("name", exercise.name)
+                    if (exercise.applyNameMerges) put("applyNameMerges", true)
                     put("sets", JSONArray().apply {
                         exercise.sets.forEach { set ->
                             put(JSONObject().apply {
@@ -102,6 +119,8 @@ internal object WorkoutDraftJson {
             DraftExercise(
                 id = id,
                 name = readString(row, "name"),
+                // A pre-cleanup draft keeps its name until the user edits that field.
+                applyNameMerges = row.optBoolean("applyNameMerges", false),
                 sets = List(sets.length()) { setIndex ->
                     val set = sets.getJSONObject(setIndex)
                     // Older drafts have no set IDs. Give each original row a stable ID

@@ -22,9 +22,12 @@ internal fun foundationalTimeline(
     confirmations: Map<SetKey, Confirmation>,
     now: Instant,
     zone: ZoneId,
+    legacyBenchSessionIds: Set<Long> = emptySet(),
 ): FoundationalTimeline {
     val today = now.atZone(zone).toLocalDate()
-    val log = lifter?.adultAthlete()?.let { FoundationalHistory(history, it, now, zone, confirmations) }
+    val log = lifter?.adultAthlete()?.let {
+        FoundationalHistory(history, it, now, zone, confirmations, legacyBenchSessionIds)
+    }
     fun snapshot(date: LocalDate) = log?.asOf(date) ?: ScoresOnDate(date, emptyMap(), groupScores(emptyMap()))
 
     // Each cutoff has its own tests, eligible sources and 90/180-day windows.

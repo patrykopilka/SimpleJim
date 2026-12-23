@@ -57,12 +57,16 @@ internal data class ReviewSet(
     val movement: Movement,
 )
 
-internal fun reviewableSets(history: List<WorkoutSession>, now: Long): List<ReviewSet> = buildList {
+internal fun reviewableSets(
+    history: List<WorkoutSession>,
+    now: Long,
+    legacyBenchSessionIds: Set<Long>,
+): List<ReviewSet> = buildList {
     for (session in history.sortedByDescending { it.performedAt }) {
         if (session.hasUnreadableDetails || session.id <= 0 || session.performedAt !in 1L..now) continue
         for ((index, exercise) in session.exercises.withIndex()) {
             // Ask about every potentially eligible lift. This alone never confirms the set.
-            val movement = scoringMovement(exercise.name, true) ?: continue
+            val movement = scoringMovement(exercise.name, true, session.id in legacyBenchSessionIds) ?: continue
             val bodyweight = movement == Lift.PULL_UP || movement == Variation.CHIN_UP || movement == Variation.DIP
             for ((position, set) in exercise.sets.withIndex()) {
                 if (set.reps !in 1..10 || !set.weight.isFinite() || set.weight < 0) continue
@@ -74,8 +78,15 @@ internal fun reviewableSets(history: List<WorkoutSession>, now: Long): List<Revi
 }
 
 @Composable
-internal fun SetReviewDialog(history: List<WorkoutSession>, reviews: SetReviews, onDismiss: () -> Unit) {
-    val sets = remember(history) { reviewableSets(history, System.currentTimeMillis()) }
+internal fun SetReviewDialog(
+    history: List<WorkoutSession>,
+    reviews: SetReviews,
+    legacyBenchSessionIds: Set<Long>,
+    onDismiss: () -> Unit,
+) {
+    val sets = remember(history, legacyBenchSessionIds) {
+        reviewableSets(history, System.currentTimeMillis(), legacyBenchSessionIds)
+    }
     var query by rememberSaveable { mutableStateOf("") }
     val results = remember(sets, query) { sets.filter { it.name.contains(query.trim(), ignoreCase = true) } }
     Dialog(

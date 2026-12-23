@@ -15,16 +15,19 @@ import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
 import com.simplejim.tracker.strength.StrengthSnapshotGate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val DEFAULT_PRESET_EXERCISES = listOf(
-    "Bench Press",
     "Squat",
     "Deadlift",
+    "Paused Bench Press",
     "Overhead Press",
-    "Barbell Row",
+    "Pull Ups",
+    "Pendlay Row",
 )
 
 enum class SimpleJimTab {
@@ -45,6 +48,7 @@ data class SimpleJimUiState(
     val draftExercises: List<DraftExercise> = emptyList(),
     val history: List<WorkoutSession> = emptyList(),
     val historyReady: Boolean = false,
+    val legacyBenchSessionIds: Set<Long> = emptySet(),
     val validationMessage: String? = null,
     val lastSavedAt: Long? = null,
     val draftReady: Boolean = false,
@@ -202,7 +206,11 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun restoreDraft() {
         val history = repository.loadWorkouts()
-        uiState = uiState.copy(history = history, historyReady = true)
+        // Take the snapshot before any editor can save a new session, even on a fresh install.
+        val legacyBench = withContext(Dispatchers.IO) {
+            legacyBenchSessions(getApplication<Application>().getSharedPreferences("bench_rollout", 0), history)
+        }
+        uiState = uiState.copy(history = history, historyReady = true, legacyBenchSessionIds = legacyBench)
         val stored = repository.readDraft()
         draftRevision = stored.revision
         val draft = try {
@@ -306,7 +314,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun updateExerciseName(exerciseId: Long, name: String) {
         updateExercise(exerciseId) { exercise ->
-            exercise.copy(name = name)
+            exercise.withNameInput(name)
         }
     }
 
@@ -385,18 +393,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun repeatLastWorkout() {
         val lastSession = uiState.history.firstOrNull() ?: return
-        val repeatedExercises = lastSession.exercises.map { exercise ->
-            DraftExercise(
-                id = nextId(),
-                name = exercise.name,
-                sets = exercise.sets.map { set ->
-                    DraftSet(
-                        weight = set.weight.toString(),
-                        reps = set.reps.toString(),
-                    )
-                },
-            )
-        }
+        val repeatedExercises = lastSession.exercises.map { it.repeatAsDraft(nextId()) }
         editDraft {
             copy(
                 selectedTab = SimpleJimTab.Track,

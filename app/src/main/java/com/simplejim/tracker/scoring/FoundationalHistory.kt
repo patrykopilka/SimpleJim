@@ -66,9 +66,10 @@ internal class FoundationalHistory(
     now: Instant,
     zone: ZoneId,
     confirmations: Map<SetKey, Confirmation> = emptyMap(),
+    legacyBenchSessionIds: Set<Long> = emptySet(),
 ) {
     val today: LocalDate = now.atZone(zone).toLocalDate()
-    private val performances = readPerformances(history, now, zone, athlete, confirmations)
+    private val performances = readPerformances(history, now, zone, athlete, confirmations, legacyBenchSessionIds)
         .groupBy { it.movement }
     private val tests = performances.mapValues { (_, sets) ->
         sets.filter { it.confirmation.standardMet == true && it.confirmation.testedToFailure }
@@ -155,16 +156,18 @@ private fun readPerformances(
     zone: ZoneId,
     athlete: Athlete,
     confirmations: Map<SetKey, Confirmation>,
+    legacyBenchSessionIds: Set<Long>,
 ): List<Performance> = buildList {
     val through = now.toEpochMilli()
     for (session in history) {
         if (session.hasUnreadableDetails || session.id <= 0 || session.performedAt !in 1L..through) continue
         val day = Instant.ofEpochMilli(session.performedAt).atZone(zone).toLocalDate()
+        val legacyBench = session.id in legacyBenchSessionIds
         for ((exerciseIndex, exercise) in session.exercises.withIndex()) {
             for ((setIndex, set) in exercise.sets.withIndex()) {
                 val key = SetKey(session.id, exerciseIndex, setIndex)
                 val confirmation = confirmations[key] ?: Confirmation()
-                val movement = scoringMovement(exercise.name, confirmation.standardMet) ?: continue
+                val movement = scoringMovement(exercise.name, confirmation.standardMet, legacyBench) ?: continue
                 val entered = EnteredLoad(set.weight, LoadUnit.Pounds).toKilograms()
                 val total = movement.totalLoadKg(entered, athlete.bodyweightKg) ?: continue
                 val max = setMaxKg(total, set.reps) ?: continue

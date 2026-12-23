@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,6 +76,7 @@ import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.LoadConvention
 import com.simplejim.tracker.standards.StrengthDashboard
 import com.simplejim.tracker.standards.StrengthRange
+import com.simplejim.tracker.scoring.isLegacyBenchName
 import com.simplejim.tracker.standards.match
 import com.simplejim.tracker.standards.rememberExerciseCatalog
 import com.simplejim.tracker.ui.theme.Appearance
@@ -154,11 +156,13 @@ internal fun SimpleJimApp(
                 SimpleJimTab.Home -> {
                     val reviews = rememberSetReviews(state.history)
                     var reviewing by rememberSaveable { mutableStateOf(false) }
-                    if (reviewing) SetReviewDialog(state.history, reviews) { reviewing = false }
+                    if (reviewing) SetReviewDialog(state.history, reviews, state.legacyBenchSessionIds) { reviewing = false }
                     StrengthHome(
                         modifier = Modifier.weight(1f),
                         timeline = if (state.historyReady) {
-                            rememberFoundationalTimeline(state.history, lifter, reviews.confirmations)
+                            rememberFoundationalTimeline(
+                                state.history, lifter, reviews.confirmations, state.legacyBenchSessionIds,
+                            )
                         } else null,
                         selectedRange = range,
                         onRangeChange = { range = it },
@@ -382,6 +386,9 @@ private fun TrackScreen(
                     catalog = catalog,
                     dashboard = dashboard,
                     presets = state.quickPresets,
+                    loggedNames = remember(state.history) {
+                        state.history.flatMap { session -> session.exercises.map { it.name } }.distinct()
+                    },
                     enabled = !state.draftBusy && state.pendingDraftReplacement == null,
                     onAddPresetExercise = onAddPresetExercise,
                 )
@@ -459,6 +466,7 @@ private fun QuickAddRow(
     dashboard: StrengthDashboard?,
     enabled: Boolean,
     presets: List<String>,
+    loggedNames: List<String>,
     onAddPresetExercise: (String) -> Unit,
 ) {
     Column {
@@ -469,7 +477,7 @@ private fun QuickAddRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            BrowseExercisesButton(catalog, enabled, onAddPresetExercise, dashboard)
+            BrowseExercisesButton(catalog, enabled, onAddPresetExercise, dashboard, loggedNames)
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(presets) { preset ->
@@ -534,6 +542,12 @@ internal fun ExerciseEditorCard(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 singleLine = true,
             )
+            if (exercise.nameForSave != exercise.name.trim()) {
+                Text("Saves as ${exercise.nameForSave}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (isLegacyBenchName(exercise.name)) {
+                Text("For a Chest score, log Paused Bench Press.", style = MaterialTheme.typography.bodySmall)
+            }
             if (measurementHint != null) {
                 Text(measurementHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
