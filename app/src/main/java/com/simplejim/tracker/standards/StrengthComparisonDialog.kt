@@ -61,7 +61,11 @@ private fun StandardRow.isUsable(): Boolean {
 
 @Composable
 internal fun StrengthComparisonDialog(name: String, onDismiss: () -> Unit) {
-    val source = rememberStandards(name)
+    StrengthComparisonDialog(name, rememberStandards(name), onDismiss)
+}
+
+@Composable
+internal fun StrengthComparisonDialog(name: String, source: List<StandardRow>, onDismiss: () -> Unit) {
     val rows = remember(source) { source.filter { it.isUsable() }.distinct() }
     Dialog(
         onDismissRequest = onDismiss,
