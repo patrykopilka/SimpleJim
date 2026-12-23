@@ -46,12 +46,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 @Composable
 internal fun StrengthComparisonDialog(
     name: String,
     source: List<StandardRow>,
     load: LoadConvention = LoadConvention.TOTAL,
+    saved: LiftRating? = null,
+    referenceSex: String = "M",
     onDismiss: () -> Unit,
 ) {
     val rows = remember(source, load) {
@@ -95,7 +98,7 @@ internal fun StrengthComparisonDialog(
                     if (rows.isEmpty()) {
                         Text("No standards are available for this exercise.")
                     } else {
-                        ComparisonForm(name, rows, load)
+                        ComparisonForm(name, rows, load, saved?.takeIf { it.exercise == name }, referenceSex)
                     }
                 }
             }
@@ -103,15 +106,42 @@ internal fun StrengthComparisonDialog(
     }
 }
 
+private val kilogramsPerPound = BigDecimal("0.45359237")
+
+private fun LiftRating.valueFor(target: String): BigDecimal? = when {
+    unit == target -> value
+    unit == "lb" && target == "ratio" -> value
+    unit == "lb" && target == "kg" -> value * kilogramsPerPound
+    unit == "load-lb" && target == "load-kg" -> value * kilogramsPerPound
+    else -> null
+}
+
+private fun LiftRating.sourceLabel(): String {
+    val kind = when {
+        unit == "reps" -> "Logged reps"
+        estimated -> "Estimated 1RM"
+        else -> "Logged single"
+    }
+    return "$kind · $sourceName · ${standardNumber(weightLb)} lb × $reps"
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConvention) {
+private fun ComparisonForm(
+    name: String,
+    rows: List<StandardRow>,
+    load: LoadConvention,
+    saved: LiftRating?,
+    referenceSex: String,
+) {
     val availableSexes = sexes.filter { sex -> rows.any { it.sex == sex } }
-    var sexChoice by rememberSaveable(name) { mutableStateOf(availableSexes.first()) }
+    var sexChoice by rememberSaveable(name, referenceSex) { mutableStateOf(referenceSex) }
     val sex = sexChoice.takeIf { it in availableSexes } ?: availableSexes.first()
     val availableUnits = units.filter { unit -> rows.any { it.sex == sex && it.unit == unit } }
-    var unitChoice by rememberSaveable(name) { mutableStateOf(availableUnits.first()) }
-    val unit = unitChoice.takeIf { it in availableUnits } ?: availableUnits.first()
+    var unitChoice by rememberSaveable(name, saved?.unit) { mutableStateOf(saved?.unit ?: availableUnits.first()) }
+    val savedUnit = availableUnits.firstOrNull { it == saved?.unit }
+        ?: availableUnits.firstOrNull { saved?.valueFor(it) != null }
+    val unit = unitChoice.takeIf { it in availableUnits } ?: savedUnit ?: availableUnits.first()
     val choices = rows.filter { it.sex == sex && it.unit == unit }
     val groups = dimensions.filter { group -> choices.any { it.dimension == group } }
     var groupChoice by rememberSaveable(name) { mutableStateOf(groups.first()) }
@@ -121,8 +151,14 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
     var bodyweightChoice by rememberSaveable(name) { mutableStateOf("lb") }
     val bodyweightUnit = bodyweightChoice.takeIf { it in weightUnits } ?: weightUnits.first()
     var axis by rememberSaveable(name, sex, unit, dimension, bodyweightUnit) { mutableStateOf<Double?>(null) }
-    // Never reinterpret the previous measurement in a different unit.
-    var input by rememberSaveable(name, unit) { mutableStateOf("") }
+    // An intentionally cleared field is still a manual edit. Only null follows the saved set.
+    var manualInput by rememberSaveable(name, unit, saved) { mutableStateOf<String?>(null) }
+    val savedValue = saved?.valueFor(unit)
+    val usingSaved = manualInput == null && savedValue != null
+    val displayValue = if (saved?.estimated == true && savedValue != null && savedValue.stripTrailingZeros().scale() > 3) {
+        savedValue.setScale(3, RoundingMode.DOWN).takeIf { it.signum() != 0 } ?: savedValue
+    } else savedValue
+    val input = manualInput ?: displayValue?.stripTrailingZeros()?.toPlainString().orEmpty()
     var weightInput by rememberSaveable(name, unit) { mutableStateOf("") }
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -182,7 +218,11 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
         )
     }
     val isRatio = unit == "ratio"
-    val loadUnit = if (isRatio) "kg or lb" else unit
+    val loadUnit = when {
+        !isRatio -> unit
+        savedValue != null -> "lb"
+        else -> "kg or lb"
+    }
     val label = when (unit) {
         "reps" -> "Reps"
         "sec" -> "Duration (seconds)"
@@ -194,7 +234,21 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
             else -> "1RM ($loadUnit)"
         }
     }
-    if (isRatio) {
+    if (usingSaved && saved != null) {
+        Text(saved.sourceLabel(), style = MaterialTheme.typography.labelLarge)
+        if (displayValue != savedValue) {
+            Text("The comparison uses the full estimate.", style = MaterialTheme.typography.bodySmall)
+        }
+    } else if (savedUnit != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Manual comparison", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            TextButton(onClick = {
+                manualInput = null
+                if (savedValue == null) unitChoice = savedUnit
+            }) { Text("Use saved set") }
+        }
+    }
+    if (isRatio && savedValue == null) {
         Text("Use the same unit for load and bodyweight.", style = MaterialTheme.typography.bodySmall)
     } else if (unit.isSignedLoad()) {
         Text(
@@ -202,11 +256,12 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
             style = MaterialTheme.typography.bodySmall,
         )
     }
-    val measurement = comparisonValue(input, unit)
+    val measurement = if (usingSaved) savedValue else comparisonValue(input, unit)
     val bodyweight = if (isRatio) comparisonValue(weightInput, unit) else BigDecimal.ONE
-    MeasurementField(input, label, unit, measurement == null, next = isRatio) { input = it }
+    MeasurementField(input, label, unit, measurement == null, next = isRatio) { manualInput = it }
     if (isRatio) {
-        MeasurementField(weightInput, "Bodyweight (same unit)", unit, bodyweight == null) { weightInput = it }
+        val weightLabel = if (savedValue == null) "Bodyweight (same unit)" else "Bodyweight (lb)"
+        MeasurementField(weightInput, weightLabel, unit, bodyweight == null) { weightInput = it }
     }
     val row = groupRows.singleOrNull { it.axis == axis }
     if (row != null) {

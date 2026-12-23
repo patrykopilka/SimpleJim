@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
+import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -164,12 +165,108 @@ class StrengthComparisonDialogTest {
         }
     }
 
-    private fun show(vararg rows: StandardRow, load: LoadConvention = LoadConvention.TOTAL) {
+    @Test
+    fun savedEstimateUsesSelectedReferenceAndFullPrecisionUntilEdited() {
+        show(
+            StandardRow("M", "lb", "overall", null, listOf(50.0, 120.0, 130.0, 140.0, 150.0)),
+            StandardRow("F", "lb", "overall", null, listOf(40.0, 70.0, 100.0, 116.667, 130.0)),
+            // This boundary falls between the shortened text and the original estimate.
+            StandardRow("F", "lb", "age", 30.0, listOf(35.0, 60.0, 95.0, 116.6665, 125.0)),
+            saved = LiftRating(
+                "Sample lift", "Overhead Press", 100L, 100.0, 5, "lb", BigDecimal("116.6666666666666667"), 3,
+            ),
+            referenceSex = "F",
+        )
+        val source = "Estimated 1RM · Overhead Press · 100 lb × 5"
+        visible(source)
+        fieldIs("1RM (lb)", "116.666")
+        visible("Meets the Intermediate threshold")
+        enter("1RM (lb)", "116.667")
+        visible("Manual comparison")
+        compose.onNodeWithText(source).assertDoesNotExist()
+        visible("Meets the Advanced threshold")
+        enter("1RM (lb)", "")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+        click("Use saved set")
+        visible(source)
+        visible("Meets the Intermediate threshold")
+        click("Age")
+        click("Select age (years)")
+        compose.onNodeWithText("30 years").performClick()
+        visible("Meets the Advanced threshold")
+    }
+
+    @Test
+    fun savedSingleConvertsExactlyAndRatioKeepsBodyweightInPounds() {
+        show(
+            StandardRow("M", "lb", "overall", null, listOf(50.0, 75.0, 100.0, 120.0, 150.0)),
+            StandardRow("M", "kg", "overall", null, listOf(20.0, 35.0, 45.36, 55.0, 65.0)),
+            StandardRow("M", "ratio", "overall", null, listOf(0.1, 0.25, 0.5, 0.75, 1.0)),
+            saved = LiftRating("Sample lift", "Sample lift", 100L, 100.0, 1, "lb", BigDecimal("100"), 3),
+        )
+        visible("Logged single · Sample lift · 100 lb × 1")
+        visible("Meets the Intermediate threshold")
+        click("kg")
+        fieldIs("1RM (kg)", "45.359237")
+        visible("Meets the Novice threshold")
+        click("Ratio")
+        fieldIs("1RM (lb)", "100")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+        enter("Bodyweight (lb)", "200")
+        visible("Meets the Intermediate threshold")
+    }
+
+    @Test
+    fun savedAddedLoadOpensOnItsOwnUnitAndNeverBecomesARepCount() {
+        show(
+            StandardRow("M", "reps", "overall", null, listOf(1.0, 5.0, 10.0, 15.0, 20.0)),
+            StandardRow("M", "load-lb", "overall", null, listOf(-20.0, 0.0, 20.0, 40.0, 60.0)),
+            StandardRow("M", "load-kg", "overall", null, listOf(-10.0, 0.0, 10.0, 20.0, 30.0)),
+            saved = LiftRating("Sample lift", "Sample lift", 100L, 20.0, 1, "load-lb", BigDecimal("20"), 3),
+        )
+        fieldIs("1RM load adjustment (lb)", "20")
+        visible("Meets the Intermediate threshold")
+        click("1RM kg")
+        fieldIs("1RM load adjustment (kg)", "9.0718474")
+        visible("Meets the Novice threshold")
+        click("reps")
+        fieldIs("Reps", "")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+        click("Use saved set")
+        fieldIs("1RM load adjustment (lb)", "20")
+    }
+
+    @Test
+    fun savedRepsDoNotPrefillAnAddedLoad() {
+        show(
+            StandardRow("M", "reps", "overall", null, listOf(1.0, 5.0, 10.0, 15.0, 20.0)),
+            StandardRow("M", "load-lb", "overall", null, listOf(-20.0, 0.0, 20.0, 40.0, 60.0)),
+            saved = LiftRating("Sample lift", "Sample lift", 100L, 0.0, 10, "reps", BigDecimal.TEN, 3),
+        )
+        visible("Logged reps · Sample lift · 0 lb × 10")
+        fieldIs("Reps", "10")
+        visible("Meets the Intermediate threshold")
+        click("1RM lb")
+        fieldIs("1RM load adjustment (lb)", "")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+    }
+
+    private fun show(
+        vararg rows: StandardRow,
+        load: LoadConvention = LoadConvention.TOTAL,
+        saved: LiftRating? = null,
+        referenceSex: String = "M",
+    ) {
         compose.setContent {
             SimpleJimTheme {
-                StrengthComparisonDialog("Sample lift", source = rows.toList(), load = load, onDismiss = {})
+                StrengthComparisonDialog("Sample lift", rows.toList(), load, saved, referenceSex) {}
             }
         }
+    }
+
+    private fun fieldIs(label: String, expected: String) {
+        val field = compose.onNode(hasSetTextAction() and hasText(label))
+        assertEquals(expected, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
     }
 
     private fun enter(label: String, value: String) {
