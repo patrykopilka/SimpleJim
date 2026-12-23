@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.simplejim.tracker.standards.StrengthRange
+import com.simplejim.tracker.ui.theme.Design
+import com.simplejim.tracker.ui.theme.LocalDesign
 
 private val ranges = listOf(
     null to "Now",
@@ -41,6 +43,7 @@ private val ranges = listOf(
 
 @Composable
 internal fun StrengthRangeSelector(selected: StrengthRange?, onSelect: (StrengthRange?) -> Unit) {
+    val classic = LocalDesign.current == Design.Classic
     val colors = MaterialTheme.colorScheme
     val label = MaterialTheme.typography.labelLarge
     val minSegmentWidth = with(LocalDensity.current) { maxOf(44.dp, label.fontSize.toDp() * 2.5f + 8.dp) }
@@ -55,7 +58,7 @@ internal fun StrengthRangeSelector(selected: StrengthRange?, onSelect: (Strength
     }
 
     BoxWithConstraints(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surfaceVariant),
+        Modifier.fillMaxWidth().clip(if (classic) RoundedCornerShape(14.dp) else MaterialTheme.shapes.medium).background(colors.surfaceVariant),
     ) {
         Row(
             Modifier.horizontalScroll(scroll).width(maxOf(maxWidth, minSegmentWidth * ranges.size)).selectableGroup(),
@@ -67,7 +70,8 @@ internal fun StrengthRangeSelector(selected: StrengthRange?, onSelect: (Strength
                         .selectable(selected = active, role = Role.Tab, onClick = { onSelect(range) })
                         .semantics { contentDescription = range?.label ?: "Current only" }
                         .padding(3.dp)
-                        .background(if (active) colors.secondary else Color.Transparent, RoundedCornerShape(11.dp)),
+                        .background(if (active) colors.secondary else Color.Transparent,
+                            if (classic) RoundedCornerShape(11.dp) else MaterialTheme.shapes.small),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

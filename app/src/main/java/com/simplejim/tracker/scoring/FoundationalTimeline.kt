@@ -7,14 +7,16 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** All compares each group with its own first rated day. Only a dated snapshot has an overall score. */
+/** Current and past use all-time records at their respective dates. Recent is
+ * independent. The All comparison uses each group's first rated day. */
 internal data class FoundationalTimeline(
     val today: LocalDate,
     val current: ScoresOnDate,
+    val recent: ScoresOnDate,
     val past: Map<StrengthRange, ScoresOnDate>,
     val first: Map<StrengthGroup, FirstRating>,
     val nextSessionAt: Long?,
-    val matchedWork: Map<SetKey, Map<StrengthRange, MatchedProgress>> = emptyMap(),
+    val matchedWork: Map<SetKey, Map<StrengthRange, MatchedProgress>>,
 )
 
 internal fun foundationalTimeline(
@@ -29,24 +31,23 @@ internal fun foundationalTimeline(
     val log = lifter?.adultAthlete()?.let {
         FoundationalHistory(history, it, now, zone, confirmations, legacyBenchSessionIds)
     }
-    fun snapshot(date: LocalDate) = log?.asOf(date) ?: ScoresOnDate(date, emptyMap(), groupScores(emptyMap()))
+    fun empty(date: LocalDate) = ScoresOnDate(date, emptyMap(), groupScores(emptyMap()))
 
-    // Each cutoff has its own tests, eligible sources and 90/180-day windows.
+    val bests = log?.bestAsOf() ?: empty(today).let { StrengthBests(it, it) }
     val past = StrengthRange.entries.mapNotNull { range ->
-        range.cutoff(today)?.let { range to snapshot(it) }
+        range.cutoff(today)?.let { date -> range to (log?.asOf(date) ?: empty(date)) }
     }.toMap()
-    val current = snapshot(today)
-    val displayed = current.lifts.values + current.freshAlternatives.values
-    val matchedWork = displayed.filterNot { it.stale }.associate { score ->
-        val source = score.source
-        source.key to matchedWorkByRange(source, log?.performances?.get(source.movement).orEmpty(), today)
+    // Compare recent work even when an older, different set wins the all-time record.
+    val matchedWork = bests.recent.lifts.values.associate { score ->
+        score.source.key to log?.matchedWork(score.source).orEmpty()
     }
     return FoundationalTimeline(
-        today, current, past, log?.firstRatings().orEmpty(), history.nextSessionAfter(now), matchedWork,
+        today, bests.allTime, bests.recent, past, log?.firstRatings().orEmpty(),
+        history.nextSessionAfter(now), matchedWork,
     )
 }
 
-private fun LifterProfile.adultAthlete(): Athlete? {
+internal fun LifterProfile.adultAthlete(): Athlete? {
     if (age < 18 || weightUnit !in listOf("lb", "kg")) return null
     val reference = when (sex) {
         "M" -> Sex.MALE

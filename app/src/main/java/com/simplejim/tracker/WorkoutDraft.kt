@@ -17,6 +17,8 @@ data class DraftExercise(
     internal val nameForSave: String
         get() = if (applyNameMerges) newExerciseName(name.trim()) else name.trim()
 
+    internal fun hasInput() = name.isNotBlank() || sets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }
+
     internal fun withNameInput(input: String): DraftExercise =
         if (name == input) this else copy(name = input, applyNameMerges = true)
 }
@@ -51,9 +53,7 @@ internal data class WorkoutDraft(
         require(performedDate == null || performedDate.year in 1970..9999) { "Invalid workout date" }
     }
 
-    fun hasMeaningfulInput(): Boolean = performedDate != null || notes.isNotBlank() || exercises.any { exercise ->
-        exercise.name.isNotBlank() || exercise.sets.any { it.weight.isNotBlank() || it.reps.isNotBlank() }
-    }
+    fun hasMeaningfulInput(): Boolean = performedDate != null || notes.isNotBlank() || exercises.any { it.hasInput() }
 }
 
 internal sealed interface DraftValidation {

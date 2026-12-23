@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp" android:height="56dp" android:viewportWidth="96" android:viewportHeight="96">
+    <!-- A stack of three competition plates seen at an angle. -->
+    <path android:fillType="evenOdd" android:fillColor="#2A56B5"
+        android:pathData="M36,9a25,39 0,1 0,0,78h24a25,39 0,1 0,0,-78ZM34,9c34,0 34,78 0,78h5c34,0 34,-78 0,-78ZM46,9c34,0 34,78 0,78h5c34,0 34,-78 0,-78ZM34,35a8,13 0,1 0,0,26a8,13 0,1 0,0,-26Z"/>
+</vector>

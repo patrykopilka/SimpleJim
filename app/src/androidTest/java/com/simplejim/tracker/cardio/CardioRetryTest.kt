@@ -18,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -29,6 +30,37 @@ class CardioRetryTest {
     @Test fun retryAfterLostResultAndSavingStairs() = retry(lostResult = true, interleave = true)
     @Test fun immediateRetryAfterRejectedInsert() = retry(lostResult = false, interleave = false)
     @Test fun retryAfterRejectedInsertAndSavingStairs() = retry(lostResult = false, interleave = true)
+
+    @Test
+    fun historyDistinguishesInitialLoadEmptyResultsAndFailedRefresh() = runBlocking<Unit> {
+        val dao = object : CardioDao {
+            var fail = false
+            override suspend fun entries(): List<CardioEntryEntity> {
+                if (fail) throw IOException("Simulated read failure")
+                return emptyList()
+            }
+            override suspend fun entry(id: String): CardioEntryEntity? = error("Unexpected lookup")
+            override suspend fun insert(entry: CardioEntryEntity): Long = error("Unexpected save")
+        }
+        val vm = CardioViewModel(app) { dao }
+        suspend fun reload() = withContext(Dispatchers.Main) {
+            vm.refresh()
+            withTimeout(5_000) { vm.viewModelScope.coroutineContext.job.children.toList().joinAll() }
+        }
+        assertFalse(vm.state.historyReady)
+        assertFalse(vm.state.historyUnavailable)
+        reload()
+        assertTrue(vm.state.historyReady)
+        assertTrue(vm.state.entries.isEmpty())
+        dao.fail = true
+        reload()
+        assertFalse(vm.state.historyReady)
+        assertTrue(vm.state.historyUnavailable)
+        dao.fail = false
+        reload()
+        assertTrue(vm.state.historyReady)
+        assertFalse(vm.state.historyUnavailable)
+    }
 
     private fun retry(lostResult: Boolean, interleave: Boolean) = runBlocking<Unit> {
         val db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java).build()

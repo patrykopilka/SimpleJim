@@ -37,12 +37,13 @@ class MainActivity : ComponentActivity() {
                 bars.isAppearanceLightStatusBars = !dark
                 bars.isAppearanceLightNavigationBars = !dark
             }
-            SimpleJimTheme(darkTheme = dark) {
+            SimpleJimTheme(darkTheme = dark, design = appearance.design) {
                 SimpleJimApp(
                     viewModel = viewModel,
                     cardioViewModel = cardioViewModel,
                     appearance = mode,
                     onAppearanceChange = appearance::select,
+                    onDesignChange = appearance::selectDesign,
                 )
             }
         }

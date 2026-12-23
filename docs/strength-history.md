@@ -1,6 +1,6 @@
 # Strength history calculations
 
-**Home** scores recent foundational lifts. **History → Strength history → exercise** keeps your personal records and per-session estimates across all completed workouts. Both views exclude drafts.
+**Home** shows your all-time strength and a separate score for the last 90 days. **History → Strength history → exercise** keeps your personal records and per-session estimates across all completed workouts. Both views exclude drafts.
 
 [Backdated workouts](workout-guide.md#enter-an-earlier-workout) enter the trend and any applicable Home comparisons on their chosen date.
 
@@ -10,7 +10,13 @@ Today’s workouts use the time of saving. For an earlier date the app stores lo
 
 Open **Home → Set up profile** to enter your age, sex and bodyweight in lb or kg. Home works without the optional exercise catalog. Scores require an adult profile. Under 18, use **View strength history** to track personal progress.
 
-Expand a group to see its lifts, source sets and benchmarks. Use the **Log** button to add a lift to Track. A group without an eligible result shows **Not yet scored** and leaves a gap on the radar.
+Expand a group to see the lifts, sets and dates behind both scores. If the same set wins both periods, it appears once. Use **Log** to add a lift to Track. A group without an eligible result shows **Not yet scored** and leaves a gap on the radar.
+
+### All-time best and last 90 days
+
+**All-time best** combines the best eligible result for each lift, even when those results come from different years. Sets never age out. The combined score can change when you fill in a missing lift, replace a variation with a direct lift, edit your profile or review a set.
+
+**Last 90 days** scores the same lifts independently. A set from exactly 90 local calendar days ago can still win. A set from 91 days ago cannot win, though an older test can still help calibrate a recent variation. If the recent workouts cannot produce an overall score, Home shows **No recent score**. You can still inspect eligible recent lifts in their groups.
 
 | Group | Scoring lifts |
 | --- | --- |
@@ -46,21 +52,25 @@ Home matches the saved exercise name independently of the catalog muscle. Bench 
 
 Use **Review sets** to confirm technique and effort. **No** excludes that set from scoring while preserving its record. **Reset** clears the review. Mark **Tested to failure** only for a confirmed test. Otherwise Home treats effort as unknown. A single records the load you lifted. A multiple-rep estimate can be above or below your actual one-rep max, even for a confirmed test.
 
-An eligible direct lift always takes priority. Dumbbell bench, trap or hex bar deadlifts with known handle height and chin-ups can stand in immediately. Low handles use 1.08 and high handles use 1.15. Unknown handle heights never convert. Incline bench, Smith bench, dips, front squats and standing or seated dumbbell presses require calibration. Dumbbell Shoulder Press means standing. Choose Seated Dumbbell Shoulder Press for the seated variation. Home divides the variation max by the conversion ratio.
+An eligible direct lift takes priority within each period. For example, a paused bench press from last year can set your all-time Chest score while a dumbbell bench press from last week supplies the recent estimate. The recent estimate can be higher.
 
-For calibration, confirm technique and **Tested to failure** on both movements. Home selects one test per movement per day using the same 5% rule described below. It pairs tests up to 28 days apart, oldest first, using each daily test once per variation. One accepted pair unlocks the listed ratio. Two or more use the median of your variation-to-direct ratios. Deviations above 25% need three consistent pairs on the same side.
+Dumbbell bench, trap or hex bar deadlifts with known handle height and chin-ups can stand in immediately. Low handles use 1.08 and high handles use 1.15. Unknown handle heights never convert. Incline bench, Smith bench, dips, front squats and standing or seated dumbbell presses require calibration. Dumbbell Shoulder Press means standing. Choose Seated Dumbbell Shoulder Press for the seated variation. Home divides the variation max by the conversion ratio.
 
-A pair counts through day 365 after the later test. This lets a new variation set use the calibration after the direct result expires. It never extends a set’s 180-day scoring window.
+For each lift, Home picks one winning set per saved workout. If the best 1–5 rep set reaches at least 95% of that workout’s highest estimated max, the shorter set wins. Otherwise the highest estimate wins. This rule also applies to stand-ins after conversion. Home then compares workout winners by their full-precision max, even for two workouts on the same day.
+
+For example, 120 lb × 7 estimates 146 lb. A 140 lb single wins within that workout because it clears the 138.7 lb cutoff. If those sets were in separate workouts, the 146 lb estimate wins.
+
+For calibration, confirm technique and **Tested to failure** on both movements. Home selects one test per movement per day using the same 5% rule described above. It pairs tests up to 28 days apart, oldest first, using each daily test once per variation. One accepted pair unlocks the listed ratio. Two or more use the median of your variation-to-direct ratios. Deviations above 25% need three consistent pairs on the same side.
+
+A pair counts through day 365 after the later test. This lets a recent variation use a calibration from an older direct lift. The direct lift stays eligible for all-time best. Only sets up to 90 days old contribute performances to the recent score.
 
 ### Comparing dates
 
-Select **1M**, **3M**, **6M**, **1Y** or **5Y** to compare today with an earlier local date. **All** uses each group’s first scored day, so it has no single earlier overall score. **Now** hides the comparison. Solid green marks current results and dashed blue marks earlier results. Home recalculates both dates using your current profile and set reviews. Only workouts and tests performed by each date count.
+The solid green radar shows all-time bests. Select **1M**, **3M**, **6M**, **1Y** or **5Y** to see bests through an earlier local date in dashed blue. For example, **3M** shows what you had achieved by three calendar months ago. The separate **Last 90 days** score stays anchored to today.
 
-Sets from day 0 through day 90 are recent at each date. For each lift, Home finds the highest estimated max among eligible sets of 1–10 reps in that window. If the best 1–5 rep set reaches at least 95% of that max, Home uses the shorter set’s estimate. Otherwise it uses the highest estimate. For example, a 45 lb × 5 warm-up estimates about 52 lb, so 275 lb × 6 wins with an estimate of about 325 lb.
+**All** compares each group to its own first scored day. Those dates can differ, so there is no single earlier overall score for **All**. **Now** hides the comparison. Both dates use your current profile and set reviews.
 
-If no recent set remains, Home applies the same rule to the latest eligible day from 91 through 180 days ago and marks the result **Stale**. Stand-ins follow the same rules after conversion. A stale direct lift still determines the score. Home can show a recent converted variation alongside it for context only. After day 180 a set leaves scoring and stays in Strength history.
-
-**Score changes** require the same contributing lifts and recent results on both dates. Each lift must match on movement, exercise name, reps, technique and effort reviews, and conversion ratio. Home treats hyphens as spaces and ignores case and extra spaces. Conventional and sumo deadlifts stay separate for comparisons. Each replacement set must come from a day after the earlier comparison date.
+**Score changes** require the same contributing lifts and results within 90 days of each comparison date. Older bests remain visible on the radar. A record that still comes from the same sets is marked as carried forward. Each lift must match on movement, exercise name, reps, technique and effort reviews, and conversion ratio. Home treats hyphens as spaces and ignores case and extra spaces. Conventional and sumo deadlifts stay separate for comparisons. Each replacement set must come from a day after the earlier comparison date.
 
 **Matched work** compares logged loads for the same movement, exercise name, reps and reviews as the displayed recent source set. For each comparison date, Home finds the latest matching day 0–90 days back and takes the heaviest matching load that day. The newer day must fall after the earlier comparison date. **All** starts on the first matching day. This comparison uses added weight for pull-ups, chin-ups and dips and weight per dumbbell. The latest matching work can differ from the set behind the highest estimate.
 

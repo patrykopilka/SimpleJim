@@ -3,6 +3,8 @@ package com.simplejim.tracker.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +47,11 @@ import com.simplejim.tracker.scoring.matched
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.strength.LoadUnit
+import com.simplejim.tracker.ui.theme.Design
+import com.simplejim.tracker.ui.theme.LocalDesign
+import com.simplejim.tracker.ui.theme.LogRule
+import com.simplejim.tracker.ui.theme.logBorder
+import com.simplejim.tracker.ui.theme.logEdge
 
 private val panel = Modifier.widthIn(max = 570.dp).fillMaxWidth()
 private val groups = StrengthGroup.entries
@@ -67,18 +74,24 @@ internal fun StrengthHome(
     loadFailed: Boolean,
     draftError: Boolean,
     hasDraft: Boolean,
+    athleteCard: @Composable (Modifier, StrengthRange?) -> Unit = { _, _ -> },
 ) {
     var help by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf<StrengthGroup?>(null) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val adult = lifter != null && lifter.age >= 18
+    val range = selectedRange.takeIf { timeline?.first?.isNotEmpty() == true }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 20.dp),
     ) {
+        if (adult && timeline != null) {
+            item(key = "athlete") { athleteCard(panel.padding(top = 10.dp), range) }
+        }
         item {
             Row(panel, verticalAlignment = Alignment.CenterVertically) {
                 Text("Strength profile", Modifier.weight(1f).semantics { heading() }, style = type.titleLarge)
@@ -106,8 +119,6 @@ internal fun StrengthHome(
             return@LazyColumn
         }
 
-        val adult = lifter != null && lifter.age >= 18
-        val range = selectedRange.takeIf { timeline.first.isNotEmpty() }
         val current = timeline.current
         val readings = groups.associateWith(current::reading)
         val previous = groups.associateWith { timeline.previous(it, range) }
@@ -119,7 +130,10 @@ internal fun StrengthHome(
         }
         val count = axes.count { it.level != null }
         item {
-            Surface(panel, shape = RoundedCornerShape(18.dp)) {
+            Surface(
+                panel.logEdge(), border = logBorder(),
+                shape = if (LocalDesign.current == Design.Classic) RoundedCornerShape(18.dp) else MaterialTheme.shapes.medium,
+            ) {
                 Column(
                     Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -127,7 +141,7 @@ internal fun StrengthHome(
                     if (lifter == null) {
                         Text("Your strength across six groups", panel.padding(top = 16.dp), style = type.titleMedium)
                         Text(
-                            "Add your age, sex and weight to score your saved lifts. Your profile stays on this device.",
+                            "Add your age, sex and weight to score your saved lifts and runs. Your profile stays on this device.",
                             panel.padding(vertical = 10.dp), style = type.bodyMedium, color = colors.onSurfaceVariant,
                         )
                         Button(onClick = { editing = true }, modifier = panel) { Text("Set up profile") }
@@ -135,7 +149,7 @@ internal fun StrengthHome(
                         ProfileHeader(lifter) { editing = true }
                     }
                     if (adult) {
-                        OverallScore(current, range?.let { timeline.past[it] })
+                        OverallScore(current, timeline.recent, range?.let { timeline.past[it] })
                         if (timeline.first.isNotEmpty()) {
                             StrengthRangeSelector(range, onRangeChange)
                             if (range != null) {
@@ -147,7 +161,7 @@ internal fun StrengthHome(
                             ProgressSummary(changes.values)
                             Caption("Both dates use your current profile and reviews.")
                         } else {
-                            Caption("100 matches the reference for each lift.")
+                            Caption("All-time bests · 100 matches each lift’s reference.")
                         }
                     }
                 }
@@ -162,6 +176,7 @@ internal fun StrengthHome(
                 if (!hasDraft && !draftError) TextButton(onClick = onTrack) { Text("Log a workout") }
                 TextButton(onClick = onHistory) { Text("View strength history") }
             }
+            item(key = "running-times") { athleteCard(panel.padding(top = 10.dp), null) }
             return@LazyColumn
         }
         item {
@@ -185,11 +200,19 @@ internal fun StrengthHome(
             val prior = previous[group]
             val open = expanded == group
             item(key = group.name) {
-                GroupRow(group, reading, changes[group], open, group.lifts.any { it in current.freshAlternatives }) {
+                val hasRecentVariation = group.lifts.any { lift ->
+                    timeline.recent.lifts[lift]?.substituted == true && current.lifts[lift]?.substituted == false
+                }
+                GroupRow(group, reading, changes[group], open, hasRecentVariation) {
                     expanded = if (open) null else group
                 }
             }
             if (open) {
+                if (group.lifts.size > 1 && reading != null) {
+                    item(key = "recent-$group") {
+                        RecentScore(timeline.recent.reading(group), panel.padding(14.dp))
+                    }
+                }
                 for (lift in group.lifts) {
                     item(key = "lift-$lift") {
                         LiftDetails(lift, timeline, range, requireNotNull(lifter), canAdd, onAdd)
@@ -235,13 +258,13 @@ private fun ProfileHeader(lifter: LifterProfile, edit: () -> Unit) {
 }
 
 @Composable
-private fun OverallScore(current: ScoresOnDate, previous: ScoresOnDate?) {
+private fun OverallScore(current: ScoresOnDate, recent: ScoresOnDate, previous: ScoresOnDate?) {
     val reading = current.overallReading()
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
-    HorizontalDivider(color = colors.outlineVariant)
+    LogRule()
     Column(panel.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("Overall strength", style = type.labelLarge, color = colors.onSurfaceVariant)
+        Text("Overall strength · All-time best", style = type.labelLarge, color = colors.onSurfaceVariant)
         if (reading == null) {
             Text("Not yet scored", style = type.titleMedium)
             Caption(
@@ -257,6 +280,28 @@ private fun OverallScore(current: ScoresOnDate, previous: ScoresOnDate?) {
             Caption(if (reading.flags.isEmpty()) coverage else "$coverage · ${reading.flags}")
         }
         if (previous != null) scoreChange(previous.overallReading(), reading)?.let { ChangeLabel(it) }
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = colors.outlineVariant)
+        RecentScore(recent.overallReading(), Modifier.fillMaxWidth())
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentScore(reading: GroupReading?, modifier: Modifier) {
+    val type = MaterialTheme.typography
+    FlowRow(
+        modifier.semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text("Last 90 days", Modifier.padding(end = 8.dp), style = type.labelLarge)
+        if (reading == null) {
+            Caption("No recent score")
+        } else {
+            Column {
+                Text("${reading.value} · ${reading.rating.level.title}", style = type.titleSmall)
+                if (reading.flags.isNotEmpty()) Caption(reading.flags)
+            }
+        }
     }
 }
 
@@ -266,7 +311,7 @@ private fun GroupRow(
     reading: GroupReading?,
     change: ScoreChange?,
     expanded: Boolean,
-    hasAlternative: Boolean,
+    hasRecentVariation: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -283,7 +328,7 @@ private fun GroupRow(
             if (reading != null) {
                 if (group.lifts.size > 1) Caption("${reading.sources.size} of ${group.lifts.size} lifts")
                 if (reading.flags.isNotEmpty()) Caption(reading.flags)
-                if (hasAlternative) Caption("Recent variation available")
+                if (hasRecentVariation) Caption("Recent score uses a variation")
             }
             if (change != null) ChangeLabel(change)
         }
@@ -320,6 +365,7 @@ private fun LiftDetails(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val result = timeline.current.lifts[lift]
+    val recent = timeline.recent.lifts[lift]
     Surface(panel, color = colors.surface) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(lift.detailTitle, style = type.titleSmall)
@@ -328,16 +374,18 @@ private fun LiftDetails(
             } else {
                 val total = if (lift == Lift.PULL_UP) " total" else ""
                 val benchmark = if (result.estimatedBenchmark) "Bench-based reference" else "Reference"
-                Text(
-                    "${result.score.scoreText()} · ${result.level.title}",
-                    style = type.titleMedium, color = radarPrimaryColor(),
-                )
                 Caption("$benchmark · ${lifter.mass(result.expectedKg)}$total")
-                LiftEvidence(result, lifter, timeline.matched(result.source, range))
-                timeline.current.freshAlternatives[lift]?.let { alternative ->
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    Text("Recent variation · Excluded from score", style = type.labelLarge)
-                    LiftEvidence(alternative, lifter, timeline.matched(alternative.source, range))
+                Caption(if (recent == result) "Best all-time and in the last 90 days" else "All-time best")
+                val matched = recent?.let { timeline.matched(it.source, range) }
+                LiftEvidence(result, lifter, matched.takeIf { recent == result })
+                if (recent != result) {
+                    HorizontalDivider(Modifier.padding(vertical = 5.dp), color = colors.outlineVariant)
+                    if (recent == null) {
+                        Caption("No score in the last 90 days")
+                    } else {
+                        Caption("Last 90 days")
+                        LiftEvidence(recent, lifter, matched)
+                    }
                 }
             }
             TextButton(onClick = { onAdd(lift.title) }, enabled = canAdd) {
@@ -351,10 +399,13 @@ private fun LiftDetails(
 private fun LiftEvidence(result: LiftScore, lifter: LifterProfile, matched: MatchedProgress?) {
     val source = result.source
     val kind = if (result.substituted) "Converted" else "Direct"
-    val recency = if (result.stale) "Stale" else "Recent"
     val effort = if (result.effortUnknown) "Effort unknown" else "Tested to failure"
     val technique = if (source.confirmation.standardMet == true) "Technique confirmed" else "Technique unreviewed"
-    Text("$kind · $recency · ${source.day.display()}", style = MaterialTheme.typography.labelLarge)
+    Text(
+        "${result.score.scoreText()} · ${result.level.title}",
+        style = MaterialTheme.typography.titleMedium, color = radarPrimaryColor(),
+    )
+    Text("$kind · ${source.day.display()}", style = MaterialTheme.typography.labelLarge)
     Text("${source.name} · ${source.loggedSet}", style = MaterialTheme.typography.bodyMedium)
     Caption("$effort · $technique")
     val basis = when (source.movement.loggedLoad) {
@@ -432,13 +483,13 @@ private fun MethodDialog(onDismiss: () -> Unit) {
                 Text("Use a below-parallel back squat, deadlift from the floor, strict standing overhead press, overhand pull-up and Pendlay Row from the floor. For Arms, use a strict wall curl and close-grip bench.")
                 Text("Log Paused Bench Press for Chest. Bench Press sets saved before the two names were separated count as paused unless excluded in Review sets. New Bench Press records stay in History.")
                 Text("Singles use the logged load. For 2–10 reps we average Epley and Brzycki. An estimate can be high or low. Effort stays unknown unless you mark Tested to failure. We count both dumbbells and add current bodyweight for pull-ups, chin-ups and dips.")
-                Text("We use the highest estimate from 1–10 reps, preferring a 1–5 rep set if it reaches 95% of that estimate.")
+                Text("We pick one set per lift per workout. A 1–5 rep set wins if it reaches 95% of that workout’s highest estimate from 1–10 reps. We then use the highest winning max across workouts.")
                 Text("Direct and converted lifts", style = type.titleMedium)
-                Text("A direct lift scores through day 180. Days 0–90 are recent. On days 91–180 we show the latest eligible day as stale. A recent variation can appear beside it for context. After day 180 the set stays in History and an eligible variation can score.")
+                Text("All-time best includes every eligible workout. Last 90 days uses only sets up to 90 days old. A direct lift takes priority in each period. An older direct lift can set your all-time score while a variation sets your recent score.")
                 Text("Some variations require calibration. Confirm technique and failure on both lifts within 28 days. The 95% rule also selects each day’s tests. One accepted pair unlocks the listed ratio. Two or more use your median. Pairs count through day 365 from the later test.")
                 Text("Scores over time", style = type.titleMedium)
-                Text("Both dates use your current profile and reviews. All starts at each group’s first score. We show score changes only with recent, comparable sources and new results. Changing exercises, reps, reviews, contributing lifts or conversion ratios can change the score on its own.")
-                Text("Expand a lift to see matched work when available. We compare the heaviest load on the latest matching day within 90 days of each date. Exercise, reps and reviews must match the displayed set. All starts at the first matching day. Matching reviews can still hide differences in effort.")
+                Text("The radar compares all-time bests through each date using your current profile and reviews. All starts at each group’s first score. We show changes only with comparable results within 90 days of each date and new work after the earlier date.")
+                Text("Matched work uses the exercise, reps and reviews behind the 90-day score. We compare the heaviest load on the latest matching day within 90 days of each date. All starts at the first matching day. Actual effort can still differ.")
                 Text("Overall strength", style = type.titleMedium)
                 Text("Legs, push and pull contribute equally using geometric means. A missing lift makes its region provisional. A missing region or more than two substitutions leaves overall unscored. Arms is estimated separately and excluded from overall.")
             }

@@ -28,7 +28,7 @@ class MatchedProgressTest {
         foundationalTimeline(sessions.toList(), profile, reviews, now, ZoneOffset.UTC)
 
     private fun FoundationalTimeline.match(range: StrengthRange?, lift: Lift = Lift.BENCH) =
-        matched(current.lifts.getValue(lift).source, range)
+        recent.lifts[lift]?.let { matched(it.source, range) }
 
     @Test
     fun latestDayThenHeaviestSetAtEachCutoffEvenWhenTheScoreKeepsAnOlderBest() {
@@ -114,17 +114,34 @@ class MatchedProgressTest {
     }
 
     @Test
-    fun freshAlternativeHasItsOwnMatchedWorkBesideAStaleDirectScore() {
+    fun onlyTheRecentVariationGetsMatchedWorkBesideAnAllTimeDirectRecord() {
         val log = timeline(
             session(1, today.minusDays(120), 210.0),
             session(2, monthAgo, 75.0, "Dumbbell Bench Press"),
             session(3, today, 80.0, "Dumbbell Bench Press"),
         )
-        assertNull(log.match(StrengthRange.ONE_MONTH))
-        val alternative = log.current.freshAlternatives.getValue(Lift.BENCH).source
-        val match = requireNotNull(log.matched(alternative, StrengthRange.ONE_MONTH))
+        val direct = log.current.lifts.getValue(Lift.BENCH).source
+        assertEquals(Lift.BENCH, direct.movement)
+        assertNull(log.matched(direct, StrengthRange.ONE_MONTH))
+        assertEquals(Variation.DUMBBELL_BENCH, log.recent.lifts.getValue(Lift.BENCH).source.movement)
+        val match = requireNotNull(log.match(StrengthRange.ONE_MONTH))
         assertEquals(75.0, match.earlier.loggedLb, 0.0)
         assertEquals(80.0, match.current.loggedLb, 0.0)
+    }
+
+    @Test
+    fun anOlderRecordForTheSameExerciseDoesNotDuplicateRecentMatchedWork() {
+        val log = timeline(
+            session(1, today.minusYears(1), 255.0),
+            session(2, monthAgo, 215.0),
+            session(3, today, 225.0),
+        )
+        val record = log.current.lifts.getValue(Lift.BENCH).source
+        assertEquals(255.0, record.loggedLb, 0.0)
+        assertNull(log.matched(record, StrengthRange.ONE_MONTH))
+        val match = requireNotNull(log.match(StrengthRange.ONE_MONTH))
+        assertEquals(215.0, match.earlier.loggedLb, 0.0)
+        assertEquals(225.0, match.current.loggedLb, 0.0)
     }
 
     @Test

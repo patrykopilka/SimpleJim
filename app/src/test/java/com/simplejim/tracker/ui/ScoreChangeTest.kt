@@ -21,7 +21,7 @@ class ScoreChangeTest {
         SetKey(1, 0, 0), "Paused Bench Press", cutoff.minusDays(10), Lift.BENCH, 100.0, 215.0, 8, Confirmation(),
     )
     private val latest = earlier.copy(key = SetKey(2, 0, 0), day = today, maxKg = 105.0, loggedLb = 225.0)
-    private val bench = LiftScore(Lift.BENCH, earlier, 125.0, 100.0, null, false, true)
+    private val bench = LiftScore(Lift.BENCH, earlier, 125.0, 100.0, null, true)
     private val updated = bench.copy(source = latest, maxKg = 105.0)
     private val row = bench.copy(
         lift = Lift.ROW, source = earlier.copy(key = SetKey(1, 1, 0), name = "Pendlay Row", movement = Lift.ROW),
@@ -57,13 +57,17 @@ class ScoreChangeTest {
         assertEquals("Earlier · 80 · Different lifts", scoreChange(first, second)?.label)
         assertEquals("not compared", scoreChange(reading(cutoff, row), second)?.summary)
         assertEquals("higher", scoreChange(first, reading(today, updated, row))?.summary)
-        assertEquals("not compared", scoreChange(first, reading(today, updated, row.copy(stale = true)))?.summary)
+        val oldRow = row.copy(source = row.source.copy(day = today.minusDays(91)))
+        assertEquals("not compared", scoreChange(reading(cutoff, bench, oldRow), reading(today, updated, oldRow))?.summary)
     }
 
     @Test
-    fun staleOrReplacedByPreCutoffWorkCannotClaimProgress() {
-        assertEquals("not compared", change(updated, bench.copy(stale = true)).summary)
-        assertEquals("not compared", change(updated.copy(stale = true)).summary)
+    fun anOlderRecordRemainsVisibleWithoutImplyingRecentProgress() {
+        val old = bench.copy(source = earlier.copy(day = cutoff.minusDays(91)))
+        assertEquals("not compared", change(updated, old).summary)
+        assertEquals("carried forward", change(old, old).summary)
+        assertEquals("higher", change(updated, bench.copy(source = earlier.copy(day = cutoff.minusDays(90)))).summary)
+        assertEquals("not compared", scoreChange(reading(cutoff, bench), reading(today.plusDays(91), updated))?.summary)
         assertEquals("not compared", change(updated.copy(source = latest.copy(day = cutoff))).summary)
         assertEquals("not compared", change(updated.copy(source = latest.copy(day = cutoff.minusDays(5)))).summary)
     }

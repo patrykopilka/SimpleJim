@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.simplejim.tracker.ui.theme.Design
+import com.simplejim.tracker.ui.theme.LocalDesign
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -57,9 +59,10 @@ internal fun WorkoutDateField(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val formatted = (date ?: today).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+    val classic = LocalDesign.current == Design.Classic
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = if (classic) RoundedCornerShape(14.dp) else MaterialTheme.shapes.small,
         color = if (date == null) colors.surfaceVariant else colors.secondaryContainer,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -73,7 +76,7 @@ internal fun WorkoutDateField(
             ) {
                 Icon(Icons.Outlined.DateRange, contentDescription = null, tint = colors.secondary)
                 Column(Modifier.weight(1f)) {
-                    Text("Workout date", style = type.labelMedium, color = colors.onSurfaceVariant)
+                    if (classic) Text("Workout date", style = type.labelMedium, color = colors.onSurfaceVariant)
                     Text(
                         if (date == null) "Today · $formatted" else "Backdated · $formatted",
                         style = type.titleSmall, color = colors.onSurface,

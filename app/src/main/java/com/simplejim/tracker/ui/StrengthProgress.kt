@@ -26,6 +26,7 @@ import com.simplejim.tracker.scoring.LiftScore
 import com.simplejim.tracker.scoring.LoggedLoad
 import com.simplejim.tracker.scoring.MatchedProgress
 import com.simplejim.tracker.scoring.Performance
+import com.simplejim.tracker.scoring.RECENT_DAYS
 import com.simplejim.tracker.scoring.ScoresOnDate
 import com.simplejim.tracker.scoring.StrengthGroup
 import com.simplejim.tracker.scoring.StrengthLevel
@@ -90,7 +91,6 @@ internal data class GroupReading(
 ) {
     val value = rating.score.scoreText()
     val flags = listOfNotNull(
-        "Stale".takeIf { sources.any { it.stale } },
         "Converted".takeIf { sources.any { it.substituted } },
         "Provisional".takeIf { rating.provisional },
         "Effort unknown".takeIf { sources.any { it.effortUnknown } },
@@ -100,6 +100,7 @@ internal data class GroupReading(
             else -> "Includes bench-based targets"
         },
     ).joinToString(" · ")
+    val hasOlderSource get() = sources.any { it.source.day < day.minusDays(RECENT_DAYS) }
 }
 
 internal fun ScoresOnDate.reading(group: StrengthGroup): GroupReading? =
@@ -147,7 +148,6 @@ internal fun scoreChange(previous: GroupReading?, current: GroupReading?): Score
     fun skip(reason: String) = ScoreChange("not compared", "$earlier · $reason")
     val prior = previous.sources.associateBy { it.lift }
     if (prior.keys != current.sources.map { it.lift }.toSet()) return skip("Different lifts")
-    if (previous.sources.any { it.stale } || current.sources.any { it.stale }) return skip("Stale result")
     var updated = false
     for (now in current.sources) {
         val old = prior.getValue(now.lift)
@@ -157,10 +157,11 @@ internal fun scoreChange(previous: GroupReading?, current: GroupReading?): Score
         if (now.conversion?.ratio != old.conversion?.ratio) return skip("Different conversion")
         if (now.expectedKg != old.expectedKg) return skip("Different benchmark")
         if (now.source.key == old.source.key) continue
-        if (now.source.day <= previous.day) return skip("Older set dropped out")
+        if (now.source.day <= previous.day) return skip("No new set")
         updated = true
     }
     if (!updated) return ScoreChange("carried forward", "$earlier · Same scoring sets")
+    if (previous.hasOlderSource || current.hasOlderSource) return skip("Older evidence")
 
     val delta = current.rating.score - previous.rating.score
     if (previous.value == current.value) return ScoreChange("unchanged", "$earlier  (steady)")
@@ -180,7 +181,7 @@ internal fun ProgressLegend(range: StrengthRange, today: LocalDate, hasPrior: Bo
         Modifier.fillMaxWidth().padding(top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
     ) {
-        SeriesKey("Current", previous = false)
+        SeriesKey("All-time best", previous = false)
         if (hasPrior) {
             SeriesKey(date ?: "First day per group", previous = true)
         } else {

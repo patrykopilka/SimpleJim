@@ -157,169 +157,71 @@ class FoundationalHistoryTest {
     }
 
     @Test
-    fun recentShortSetWithinFivePercentWinsAcrossWorkoutDays() {
-        val short = session(1, 90, exercise("Back Squat", 190.0, 5))
-        val long = session(2, 0, exercise("Back Squat", 190.0, 6))
-        val stale = session(3, 91, exercise("Back Squat", 300.0))
-        val ignored = session(4, 0, exercise("Back Squat", 400.0, 11))
-        val withShort = history(ignored, stale, long, short).asOf()
-        assertEquals(1L, withShort.lifts.getValue(Lift.SQUAT).source.key.sessionId)
-        val without = history(stale, long, ignored).asOf()
-        assertEquals(2L, without.lifts.getValue(Lift.SQUAT).source.key.sessionId)
+    fun fiveRepPreferenceAppliesWithinTheWorkoutBeforeComparingWorkoutWinners() {
+        val sets = listOf(WorkoutSet(190.0, 5), WorkoutSet(190.0, 6), WorkoutSet(400.0, 11))
+        val earlier = session(1, 60, WorkoutExercise("Back Squat", sets))
+        val later = session(2, 0, exercise("Squat", 220.0))
+        val log = history(earlier, later)
+        val first = log.asOf(today.minusDays(1)).lifts.getValue(Lift.SQUAT)
+        assertEquals(SetKey(1, 0, 0), first.source.key)
+        // The 220 lb single beats the five-rep winner (217.7 lb). The six estimated 224.3 lb.
+        val best = log.bestAsOf()
+        assertEquals(SetKey(2, 0, 0), best.allTime.lifts.getValue(Lift.SQUAT).source.key)
+        assertEquals(best.allTime, best.recent)
     }
 
     @Test
-    fun shortSetWinsAtExactlyFivePercentButNotBeyond() {
-        val long = session(1, 0, exercise("Squat", 120.0, 7)) // Estimates 146 lb, with a 138.7 lb cutoff.
-        fun winner(single: Double) = history(long, session(2, 0, exercise("Squat", single)))
-            .asOf().lifts.getValue(Lift.SQUAT).source.key.sessionId
-
-        assertEquals(2L, winner(138.7))
-        assertEquals(1L, winner(138.69))
-    }
-
-    @Test
-    fun staleBenchKeepsTheHigherTenRepEstimateFromTheLastFreshDay() {
+    fun tenRepRecordSurvivesBothFormerExpiryBoundaries() {
         val sets = listOf(WorkoutSet(200.0, 1), WorkoutSet(170.0, 10))
         val log = history(session(1, 181, WorkoutExercise("Paused Bench Press", sets)))
-        fun bench(age: Long) = log.asOf(today.minusDays(181 - age)).lifts[Lift.BENCH]
-
-        val fresh = requireNotNull(bench(90))
-        assertEquals(10, fresh.source.reps)
-        assertEquals(226.67, fresh.maxKg / kgPerLb, 0.01)
-        assertFalse(fresh.stale)
-        for (age in listOf(91L, 180L)) {
-            val stale = requireNotNull(bench(age))
-            assertTrue(stale.stale)
-            assertEquals(fresh.source, stale.source)
-            assertEquals(fresh.score, stale.score, 0.0)
+        val performed = today.minusDays(181)
+        val bench = log.asOf(performed).lifts.getValue(Lift.BENCH)
+        assertEquals(10, bench.source.reps)
+        assertEquals(226.67, bench.maxKg / kgPerLb, 0.01)
+        for (age in listOf(90L, 91L, 180L, 181L)) {
+            val scores = log.bestAsOf(performed.plusDays(age))
+            assertEquals(bench, scores.allTime.lifts[Lift.BENCH])
+            assertEquals(bench.takeIf { age <= 90 }, scores.recent.lifts[Lift.BENCH])
         }
-        assertNull(bench(181))
     }
 
     @Test
-    fun anOlderRecordCannotReturnWhenTheMostRecentSessionGoesStale() {
+    fun onlyTheRecentScoreFallsBackToAWeakerWorkoutAndThenDisappears() {
         val log = history(
             session(1, 161, exercise("Paused Bench Press", 225.0)),
             session(2, 91, exercise("Paused Bench Press", 200.0)),
         )
-        fun bench(daysAgo: Long) = log.asOf(today.minusDays(daysAgo)).lifts.getValue(Lift.BENCH)
+        fun bench(daysAgo: Long) = log.bestAsOf(today.minusDays(daysAgo)).recent.lifts[Lift.BENCH]
 
-        assertEquals(225.0, bench(71).maxKg / kgPerLb, 1e-9)
-        assertEquals(200.0, bench(1).maxKg / kgPerLb, 1e-9)
-        assertEquals(bench(1).source, bench(0).source)
-        assertTrue(bench(0).stale)
+        assertEquals(1L, requireNotNull(bench(71)).source.key.sessionId)
+        assertEquals(2L, requireNotNull(bench(70)).source.key.sessionId)
+        assertEquals(2L, requireNotNull(bench(1)).source.key.sessionId)
+        assertNull(bench(0))
+        assertEquals(1L, log.asOf().lifts.getValue(Lift.BENCH).source.key.sessionId)
     }
 
     @Test
-    fun latestStaleDayWinsEvenIfItsOnlyResultIsALongerSet() {
+    fun allTimeSubstitutionUsesTheStrongestWorkoutUntilADirectLiftIsLogged() {
         val log = history(
-            session(1, 120, exercise("Paused Bench Press", 225.0)),
-            session(2, 91, exercise("Paused Bench Press", 150.0, 8)),
+            session(1, 365, exercise("Dumbbell Bench Press", 110.0)),
+            session(2, 30, exercise("Dumbbell Bench Press", 75.0, 10)),
+            session(3, 0, exercise("Paused Bench Press", 135.0)),
         )
-        val lastFresh = log.asOf(today.minusDays(1)).lifts.getValue(Lift.BENCH)
-        val stale = log.asOf().lifts.getValue(Lift.BENCH)
-        assertFalse(lastFresh.stale)
-        assertEquals(2L, lastFresh.source.key.sessionId)
-        assertEquals(lastFresh.copy(stale = true), stale)
-    }
-
-    @Test
-    fun staleSubstitutionUsesTheHighestEstimateFromTheLatestDay() {
-        val log = history(
-            session(1, 120, exercise("Dumbbell Bench Press", 110.0)),
-            session(2, 91, exercise("Dumbbell Bench Press", 80.0)),
-            session(3, 91, exercise("Dumbbell Bench Press", 75.0, 10)),
-        )
-        val bench = log.asOf().lifts.getValue(Lift.BENCH)
-        assertTrue(bench.substituted && bench.stale)
-        assertEquals(3L, bench.source.key.sessionId)
-        assertEquals(200 / 0.84, bench.maxKg / kgPerLb, 1e-9)
-    }
-
-    @Test
-    fun standInsCompareEstimatesAfterConversion() {
-        val log = history(
-            session(1, 0, exercise("Low Handle Trap Bar Deadlift", 324.0)),
-            session(2, 0, exercise("High Handle Trap Bar Deadlift", 270.0, 10)),
-        )
-        // 324 vs 360 lb before conversion, 300 vs 313 lb after conversion.
-        val deadlift = log.asOf().lifts.getValue(Lift.DEADLIFT)
-        assertEquals(1L, deadlift.source.key.sessionId)
-        assertEquals(300.0, deadlift.maxKg / kgPerLb, 1e-9)
-    }
-
-    @Test
-    fun everyCutoffRecomputesFreshnessAndPrefersEvenAStaleDirectSetOverAConversion() {
-        val performed = today.minusDays(181)
-        val log = history(
-            session(5, 14, exercise("Dumbbell Bench Press", 80.0, 5)),
-            session(1, 181, exercise("Paused Bench Press", 135.0)),
-        )
-        fun bench(days: Long) = log.asOf(performed.plusDays(days)).lifts[Lift.BENCH]
-        assertNull(bench(-1))
-        assertFalse(requireNotNull(bench(90)).stale)
-        assertTrue(requireNotNull(bench(91)).stale)
-        assertFalse(requireNotNull(bench(180)).substituted)
-        assertTrue(requireNotNull(bench(181)).substituted)
+        val previous = log.bestAsOf(today.minusDays(1))
+        val bench = previous.allTime.lifts.getValue(Lift.BENCH)
+        assertTrue(bench.substituted)
+        assertEquals(220 / 0.84, bench.maxKg / kgPerLb, 1e-9)
+        assertEquals(200 / 0.84, previous.recent.lifts.getValue(Lift.BENCH).maxKg / kgPerLb, 1e-9)
+        val current = log.bestAsOf()
+        assertFalse(current.allTime.lifts.getValue(Lift.BENCH).substituted)
+        assertEquals(current.allTime, current.recent)
         val first = log.firstRatings().getValue(StrengthGroup.CHEST)
-        assertEquals(performed, first.day)
-        assertTrue(first.sources.single().usesCurrentProfileForPastSet)
-        assertEquals(1L, first.sources.single().source.key.sessionId)
+        assertEquals(today.minusDays(365), first.day)
+        assertEquals(bench, first.sources.single())
     }
 
     @Test
-    fun onlyAFreshConversionBesideAStaleDirectScoreAppearsAndNeverAffectsRatings() {
-        val direct = session(
-            1, 160, exercise("Paused Bench Press", 200.0), exercise("Squat", 275.0), exercise("Pendlay Row", 145.0),
-        )
-        val prior = history(direct).asOf()
-        val converted = session(2, 90, exercise("Dumbbell Bench Press", 90.0, 5))
-        val result = history(converted, direct).asOf()
-        assertTrue(result.lifts.getValue(Lift.BENCH).stale)
-        assertEquals(prior.lifts, result.lifts)
-        assertTrue(prior.ratings.overall != null)
-        assertEquals(prior.ratings, result.ratings)
-        val alternative = result.freshAlternatives.getValue(Lift.BENCH)
-        assertTrue(alternative.substituted && !alternative.stale && alternative.effortUnknown)
-        assertEquals(Conversion(0.84, 0), alternative.conversion)
-        assertEquals(history(converted).asOf().lifts.getValue(Lift.BENCH), alternative)
-        assertTrue(history(converted).asOf().freshAlternatives.isEmpty())
-        assertTrue(history(direct, session(3, 91, exercise("Dumbbell Bench Press", 90.0))).asOf()
-            .freshAlternatives.isEmpty())
-        assertTrue(history(converted, session(3, 90, exercise("Paused Bench Press", 200.0))).asOf()
-            .freshAlternatives.isEmpty())
-    }
-
-    @Test
-    fun sameDayPairUnlocksAnAlternativeOnDay160AndThePrimaryOnDay181() {
-        val day = today.minusDays(181)
-        val tests = session(1, 181, exercise("Paused Bench Press", 200.0), exercise("Incline Bench Press", 160.0))
-        val review = mapOf(SetKey(1, 0, 0) to tested, SetKey(1, 1, 0) to tested)
-        // Saving this workout today must not place it before its actual performance date.
-        val incline = session(now.toEpochMilli(), 21, exercise("Incline Bench Press", 170.0))
-        val log = history(incline, tests, confirmations = review)
-        assertTrue(log.asOf(day.plusDays(159)).freshAlternatives.isEmpty())
-        val alternative = log.asOf(day.plusDays(160)).freshAlternatives.getValue(Lift.BENCH)
-        assertEquals(day.plusDays(160), alternative.source.day)
-        assertEquals(Conversion(0.81, 1), alternative.conversion)
-        assertEquals(170 / 0.81, alternative.maxKg / kgPerLb, 1e-9)
-        for (age in listOf(160L, 180L)) {
-            val snapshot = log.asOf(day.plusDays(age))
-            val primary = snapshot.lifts.getValue(Lift.BENCH)
-            assertTrue(primary.stale && !primary.substituted)
-            assertEquals(200.0, primary.maxKg / kgPerLb, 1e-9)
-            assertEquals(alternative, snapshot.freshAlternatives[Lift.BENCH])
-        }
-        assertEquals(alternative, log.asOf().lifts.getValue(Lift.BENCH))
-        assertTrue(log.asOf().freshAlternatives.isEmpty())
-        // Retaining calibration must not retain either old performance.
-        assertTrue(history(tests, confirmations = review).asOf().lifts.isEmpty())
-        assertTrue(history(incline, tests).asOf(day.plusDays(160)).freshAlternatives.isEmpty())
-    }
-
-    @Test
-    fun laterTestsCannotChangeTheRatioOfAnEarlierAlternative() {
+    fun laterTestsCannotChangeAnEarlierRecentConversion() {
         val tests = session(1, 180, exercise("Paused Bench Press", 200.0), exercise("Incline Bench Press", 160.0))
         val incline = session(2, 20, exercise("Incline Bench Press", 170.0))
         val later = session(3, 1, exercise("Paused Bench Press", 200.0), exercise("Incline Bench Press", 180.0))
@@ -327,10 +229,10 @@ class FoundationalHistoryTest {
             .associateWith { tested }
         val log = history(later, incline, tests, confirmations = reviews)
         val cutoff = today.minusDays(20)
-        val snapshot = log.asOf(cutoff)
-        assertEquals(Conversion(0.81, 1), snapshot.freshAlternatives.getValue(Lift.BENCH).conversion)
-        assertEquals(history(incline, tests, confirmations = reviews).asOf(cutoff), snapshot)
-        assertTrue(log.asOf().freshAlternatives.isEmpty())
+        val snapshot = log.bestAsOf(cutoff)
+        assertEquals(Conversion(0.81, 1), snapshot.recent.lifts.getValue(Lift.BENCH).conversion)
+        assertEquals(history(incline, tests, confirmations = reviews).bestAsOf(cutoff), snapshot)
+        assertFalse(log.bestAsOf().recent.lifts.getValue(Lift.BENCH).substituted)
     }
 
     @Test
@@ -338,28 +240,24 @@ class FoundationalHistoryTest {
         val day = today.minusDays(394)
         val direct = session(1, 394, exercise("Paused Bench Press", 200.0))
         val inclineTest = session(2, 366, exercise("Incline Bench Press", 160.0))
-        val later = session(3, 219, exercise("Incline Bench Press", 170.0))
-        val latest = session(4, 1, exercise("Incline Bench Press", 175.0))
+        val later = session(3, 34, exercise("Incline Bench Press", 170.0))
         fun log(first: Confirmation, second: Confirmation) = history(
-            later, direct, inclineTest, latest,
+            later, direct, inclineTest,
             confirmations = mapOf(SetKey(1, 0, 0) to first, SetKey(2, 0, 0) to second),
         )
-        val whenExpired = day.plusDays(181)
+        val lastValid = day.plusDays(28L + 365)
         for (incomplete in listOf(Confirmation(true), Confirmation(testedToFailure = true))) {
-            assertTrue(log(incomplete, tested).asOf(whenExpired).lifts.isEmpty())
-            assertTrue(log(tested, incomplete).asOf(whenExpired).lifts.isEmpty())
+            assertTrue(log(incomplete, tested).bestAsOf(lastValid).recent.lifts.isEmpty())
+            assertTrue(log(tested, incomplete).bestAsOf(lastValid).recent.lifts.isEmpty())
         }
         val confirmed = log(tested, tested)
-        assertFalse(confirmed.asOf(day.plusDays(180)).lifts.getValue(Lift.BENCH).substituted)
-        for (elapsed in listOf(181L, 208L)) {
-            val bench = confirmed.asOf(day.plusDays(elapsed)).lifts.getValue(Lift.BENCH)
-            assertEquals(Conversion(0.81, 1), bench.conversion)
-            assertEquals(170 / 0.81, bench.maxKg / kgPerLb, 1e-9)
-        }
-        val last = confirmed.asOf(today.minusDays(1)).lifts.getValue(Lift.BENCH)
-        assertEquals(Conversion(0.81, 1), last.conversion)
-        assertEquals(175 / 0.81, last.maxKg / kgPerLb, 1e-9)
-        assertTrue(confirmed.asOf().lifts.isEmpty())
+        val before = confirmed.bestAsOf(lastValid)
+        val bench = before.recent.lifts.getValue(Lift.BENCH)
+        assertEquals(Conversion(0.81, 1), bench.conversion)
+        assertEquals(170 / 0.81, bench.maxKg / kgPerLb, 1e-9)
+        val after = confirmed.bestAsOf()
+        assertTrue(after.recent.lifts.isEmpty())
+        assertEquals(before.allTime.lifts, after.allTime.lifts)
     }
 
     @Test
@@ -372,7 +270,7 @@ class FoundationalHistoryTest {
                 session(4, 6, exercise("Incline Bench Press", 155.0)),
                 confirmations = (1L..3L).associate { SetKey(it, 0, 0) to tested },
             )
-            return log.asOf().lifts[Lift.BENCH]?.conversion
+            return log.bestAsOf().recent.lifts[Lift.BENCH]?.conversion
         }
         // Selecting either higher ten-rep estimate moves its pair outside the accepted band.
         val longBench = session(3, 181, exercise("Paused Bench Press", 190.0, 10))
@@ -385,14 +283,17 @@ class FoundationalHistoryTest {
     @Test
     fun medianCalibrationUsesTotalLoadsAndOnlyRawTestsForItsOwnVariation() {
         val sessions = arrayOf(
-            session(1, 193, exercise("Paused Bench Press", 200.0)),
+            // Only the first set is a confirmed test. The stronger set still wins the workout.
+            session(1, 193, WorkoutExercise("Paused Bench Press", listOf(WorkoutSet(200.0, 1), WorkoutSet(225.0, 1)))),
             session(2, 190, exercise("Paused Bench Press", 200.0)),
             session(3, 179, exercise("Dumbbell Bench Press", 80.0)),
             session(4, 178, exercise("Dumbbell Bench Press", 90.0)),
             session(5, 1, exercise("Dumbbell Bench Press", 100.0), exercise("Smith Bench Press", 400.0)),
         )
         val log = history(*sessions, confirmations = (1L..4L).associate { SetKey(it, 0, 0) to tested })
-        val result = log.asOf().lifts.getValue(Lift.BENCH)
+        val best = log.bestAsOf()
+        assertEquals(SetKey(1, 0, 1), best.allTime.lifts.getValue(Lift.BENCH).source.key)
+        val result = best.recent.lifts.getValue(Lift.BENCH)
         assertEquals(2, requireNotNull(result.conversion).confirmedPairs)
         assertEquals(0.85, result.conversion.ratio, 1e-9)
         assertEquals(200.0 / 0.85, result.maxKg / kgPerLb, 1e-9)

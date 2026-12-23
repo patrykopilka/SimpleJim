@@ -7,7 +7,6 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.cbrt
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,7 +99,7 @@ class StrengthBestsTest {
         val later = session(3, 200, exercise("Squat", 160.0))
         val future = session(4, 0, exercise("Squat", 300.0)).copy(performedAt = now.toEpochMilli() + 1)
         val log = FoundationalHistory(listOf(future, later, sameDay, early), athlete, now, zone)
-        val first = log.firstBestRatings().getValue(StrengthGroup.QUADS)
+        val first = log.firstRatings().getValue(StrengthGroup.QUADS)
         assertEquals(today.minusDays(300), first.day)
         assertEquals(SetKey(1, 0, 0), first.sources.single().source.key)
         assertTrue(log.bestAsOf(first.day.minusDays(1)).allTime.lifts.isEmpty())
@@ -110,7 +109,7 @@ class StrengthBestsTest {
         assertTrue(log.bestAsOf(first.day.plusDays(91)).recent.lifts.isEmpty())
         val record = log.bestAsOf().allTime.lifts.getValue(Lift.SQUAT)
         assertEquals(SetKey(3, 0, 0), record.source.key)
-        assertFalse(record.stale)
+        assertTrue(record.usesCurrentProfileForPastSet)
     }
 
     @Test
@@ -149,16 +148,25 @@ class StrengthBestsTest {
     }
 
     @Test
-    fun onlyHomeCarriesAStaleDirectAlongsideAFreshAlternative() {
-        val pair = session(1, 160, exercise("Paused Bench Press", 200.0), exercise("Incline Bench Press", 162.0))
-        val incline = session(2, 0, exercise("Incline Bench Press", 180.0))
+    fun day160InclineCanScoreRecentlyWhileTheAllTimeBenchRemainsDirect() {
+        val day = today.minusDays(251)
+        val pair = session(1, 251, exercise("Paused Bench Press", 200.0), exercise("Incline Bench Press", 162.0))
+        val incline = session(2, 91, exercise("Incline Bench Press", 180.0))
         val reviews = listOf(0, 1).associate { SetKey(1, it, 0) to Confirmation(true, true) }
         val log = FoundationalHistory(listOf(pair, incline), athlete, now, zone, reviews)
-        val home = log.asOf()
-        val bests = log.bestAsOf()
-        assertEquals(bests.allTime.lifts.getValue(Lift.BENCH).copy(stale = true), home.lifts[Lift.BENCH])
-        assertEquals(bests.recent.lifts.getValue(Lift.BENCH), home.freshAlternatives[Lift.BENCH])
-        assertTrue(bests.allTime.freshAlternatives.isEmpty())
-        assertTrue(bests.recent.freshAlternatives.isEmpty())
+        val direct = log.asOf(day).lifts.getValue(Lift.BENCH)
+        assertEquals(SetKey(1, 0, 0), direct.source.key)
+        assertTrue(log.bestAsOf(day.plusDays(159)).recent.lifts.isEmpty())
+        for (age in listOf(160L, 180L, 181L, 250L)) {
+            val results = log.bestAsOf(day.plusDays(age))
+            assertEquals(direct, results.allTime.lifts[Lift.BENCH])
+            val recent = results.recent.lifts.getValue(Lift.BENCH)
+            assertEquals(SetKey(2, 0, 0), recent.source.key)
+            assertEquals(Conversion(0.81, 1), recent.conversion)
+            assertEquals(180.0 / 0.81, recent.maxKg / 0.45359237, 1e-9)
+        }
+        // A valid calibration cannot extend the variation's own 90-day window.
+        assertTrue(log.bestAsOf().recent.lifts.isEmpty())
+        assertEquals(direct, log.asOf().lifts[Lift.BENCH])
     }
 }

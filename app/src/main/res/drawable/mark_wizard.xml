@@ -1,0 +1,89 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp"
+    android:height="56dp"
+    android:viewportWidth="112"
+    android:viewportHeight="112">
+
+    <!-- Hat -->
+    <path
+        android:fillColor="#6244BB"
+        android:strokeColor="#B59DFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M23,52 C28,40 21,23 39,12 C52,4 61,13 76,4 Q76,16 56,22 Q66,25 68,36 Q84,36 95,29 C99,43 71,56 64,61 L31,69 C23,73 7,71 4,64 Q18,60 23,52Z" />
+    <path
+        android:fillColor="#211432"
+        android:pathData="M11,64 Q35,56 47,44 Q68,46 90,36 Q87,54 40,67 Q23,70 11,64Z" />
+    <path
+        android:fillColor="#B59DFF"
+        android:pathData="M45,19 Q37,24 34,34 Q32,16 54,14Z M65,10 Q58,18 50,18Z" />
+
+    <!-- Barbell hatband -->
+    <path
+        android:fillColor="#FFD475"
+        android:strokeColor="#211432"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M24,46 L68,33 L70,39 L26,52Z" />
+    <path
+        android:strokeColor="#211432"
+        android:strokeWidth="7.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M30,43 L33,52 M36,39 L40,53 M54,33 L58,47 M61,34 L64,43" />
+    <path
+        android:strokeColor="#FFD475"
+        android:strokeWidth="4.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M30,43 L33,52 M36,39 L40,53 M54,33 L58,47 M61,34 L64,43" />
+    <path
+        android:fillColor="#FFD475"
+        android:pathData="M47,19q1,6 6,8q-5,2 -6,8q-1,-6 -6,-8q5,-2 6,-8Z" />
+
+    <!-- Face, beard and moustache -->
+    <path
+        android:fillColor="#FFF2D5"
+        android:strokeColor="#211432"
+        android:strokeWidth="3.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M25,62 Q24,75 15,79 Q22,84 29,80 Q29,91 22,96 Q32,99 39,93 C48,108 68,112 87,101 Q71,101 65,91 Q86,99 98,82 Q86,85 76,68 L71,46Z" />
+    <path
+        android:fillColor="#B59DFF"
+        android:pathData="M22,75 Q36,72 35,60 L40,61 Q36,77 22,75 M36,91 Q42,85 43,76 Q49,87 36,91 M45,85 Q58,99 69,102 Q51,102 45,85 M62,74 Q80,83 88,83 Q81,90 62,74Z" />
+    <path
+        android:fillColor="#211432"
+        android:pathData="M31,61 Q33,72 43,77 Q55,84 65,79 Q75,77 75,63 L71,46 Q44,53 31,61Z" />
+    <path
+        android:fillColor="#FFD475"
+        android:strokeColor="#FFD475"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M36,59 L46,60 Q47,68 36,59 M59,58 L67,52 Q66,63 59,58Z" />
+    <path
+        android:fillColor="#FFF2D5"
+        android:strokeColor="#211432"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,69 Q47,83 31,77 Q37,76 41,70 Q49,60 54,64 Q62,56 71,65 Q76,69 83,66 Q74,81 54,69Z" />
+    <path
+        android:fillColor="#B59DFF"
+        android:pathData="M53,73 Q57,76 62,74 Q57,81 53,73Z" />
+    <path
+        android:fillColor="#FFD475"
+        android:strokeColor="#211432"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M50,62 Q51,53 58,60 Q62,66 54,68 Q48,69 50,62Z" />
+
+    <!-- Starlight -->
+    <path
+        android:fillColor="#FFD475"
+        android:pathData="M12,21q1,10 8,12q-7,2 -8,12q-1,-10 -8,-12q7,-2 8,-12ZM83,14q1,5 5,7q-4,2 -5,7q-1,-5 -5,-7q4,-2 5,-7ZM96,46q1,11 9,13q-8,2 -9,13q-1,-11 -9,-13q8,-2 9,-13ZM100.5,39a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0ZM12.7,11a2.3,2.3 0 1,0 4.6,0a2.3,2.3 0 1,0 -4.6,0Z" />
+</vector>

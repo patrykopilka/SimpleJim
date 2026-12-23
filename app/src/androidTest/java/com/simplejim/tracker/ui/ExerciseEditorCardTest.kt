@@ -13,6 +13,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftSet
+import com.simplejim.tracker.ui.theme.Design
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import org.junit.Rule
 import org.junit.Test
@@ -24,8 +25,17 @@ class ExerciseEditorCardTest {
 
     @Test
     fun nextFromRepsMovesToTheNextIdenticalSetAndOnlyTheLastHasDone() {
+        checkKeyboardOrder(Design.Classic)
+    }
+
+    @Test
+    fun compactEditorKeepsTheSameNextAndDoneActions() {
+        checkKeyboardOrder(Design.Wizard)
+    }
+
+    private fun checkKeyboardOrder(design: Design) {
         compose.setContent {
-            SimpleJimTheme {
+            SimpleJimTheme(design = design) {
                 ExerciseEditorCard(
                     index = 1,
                     exercise = DraftExercise(2, "Squat", List(2) { DraftSet("95", "8", id = "sample-$it") }),
