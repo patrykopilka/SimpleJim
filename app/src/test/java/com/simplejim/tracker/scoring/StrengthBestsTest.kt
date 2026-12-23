@@ -7,7 +7,6 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.cbrt
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,7 +99,7 @@ class StrengthBestsTest {
         val later = session(3, 200, exercise("Squat", 160.0))
         val future = session(4, 0, exercise("Squat", 300.0)).copy(performedAt = now.toEpochMilli() + 1)
         val log = FoundationalHistory(listOf(future, later, sameDay, early), athlete, now, zone)
-        val first = log.firstBestRatings().getValue(StrengthGroup.QUADS)
+        val first = log.firstRatings().getValue(StrengthGroup.QUADS)
         assertEquals(today.minusDays(300), first.day)
         assertEquals(SetKey(1, 0, 0), first.sources.single().source.key)
         assertTrue(log.bestAsOf(first.day.minusDays(1)).allTime.lifts.isEmpty())
@@ -110,7 +109,7 @@ class StrengthBestsTest {
         assertTrue(log.bestAsOf(first.day.plusDays(91)).recent.lifts.isEmpty())
         val record = log.bestAsOf().allTime.lifts.getValue(Lift.SQUAT)
         assertEquals(SetKey(3, 0, 0), record.source.key)
-        assertFalse(record.stale)
+        assertTrue(record.usesCurrentProfileForPastSet)
     }
 
     @Test

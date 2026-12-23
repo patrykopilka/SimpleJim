@@ -41,8 +41,9 @@ class StrengthTimelineTest {
     private fun StrengthDashboard.chest() = estimates.getValue(Muscle.CHEST).score
 
     @Test
-    fun homeComputesFreshnessAtEveryCutoffAndKeepsEachGroupsFirstDay() {
+    fun homeUsesAllTimeRecordsAtEachCutoffAndKeepsRecentAndFirstScoresSeparate() {
         val log = listOf(
+            session(4, "2026-11-22T11:00:00Z", 120.0, "Paused Bench Press"),
             session(3, "2026-06-22T11:00:00Z", 140.0, "Paused Bench Press"),
             session(2, "2025-12-22T11:00:00Z", 65.0, "Strict Curl"),
             session(1, "2021-12-22T11:00:00Z", 100.0, "Paused Bench Press"),
@@ -50,12 +51,21 @@ class StrengthTimelineTest {
         val lifter = LifterProfile("F", 35, BigDecimal("65"), "kg")
         val home = foundationalTimeline(log, lifter, emptyMap(), now, newYork)
         assertEquals(StrengthRange.entries - StrengthRange.ALL_TIME, home.past.keys.toList())
-        assertTrue(home.current.lifts.isEmpty())
-        assertTrue(home.past.getValue(StrengthRange.ONE_MONTH).lifts.getValue(Lift.BENCH).stale)
-        assertTrue(home.past.getValue(StrengthRange.THREE_MONTHS).lifts.getValue(Lift.BENCH).stale)
-        assertFalse(home.past.getValue(StrengthRange.SIX_MONTHS).lifts.getValue(Lift.BENCH).stale)
-        assertEquals(setOf(Lift.STRICT_CURL), home.past.getValue(StrengthRange.ONE_YEAR).lifts.keys)
-        assertEquals(1L, home.past.getValue(StrengthRange.FIVE_YEARS).lifts.getValue(Lift.BENCH).source.key.sessionId)
+        assertEquals(3L, home.current.lifts.getValue(Lift.BENCH).source.key.sessionId)
+        assertEquals(4L, home.recent.lifts.getValue(Lift.BENCH).source.key.sessionId)
+        assertEquals(setOf(Lift.BENCH), home.recent.lifts.keys)
+        assertEquals(
+            mapOf(
+                StrengthRange.ONE_MONTH to 3L,
+                StrengthRange.THREE_MONTHS to 3L,
+                StrengthRange.SIX_MONTHS to 3L,
+                StrengthRange.ONE_YEAR to 1L,
+                StrengthRange.FIVE_YEARS to 1L,
+            ),
+            home.past.mapValues { it.value.lifts.getValue(Lift.BENCH).source.key.sessionId },
+        )
+        assertEquals(setOf(Lift.BENCH), home.past.getValue(StrengthRange.FIVE_YEARS).lifts.keys)
+        assertEquals(setOf(Lift.BENCH, Lift.STRICT_CURL), home.past.getValue(StrengthRange.ONE_YEAR).lifts.keys)
         val chest = home.first.getValue(StrengthGroup.CHEST)
         assertEquals(LocalDate.of(2021, 12, 22), chest.day)
         assertTrue(chest.sources.single().usesCurrentProfileForPastSet)
@@ -83,6 +93,7 @@ class StrengthTimelineTest {
         assertFalse(reviewed.past.getValue(StrengthRange.ONE_MONTH).lifts.getValue(Lift.BENCH).atLeast)
         assertEquals(1L, home.past.getValue(StrengthRange.ONE_MONTH).lifts.getValue(Lift.BENCH).source.key.sessionId)
         assertEquals(2L, home.current.lifts.getValue(Lift.BENCH).source.key.sessionId)
+        assertEquals(home.current, home.recent)
         assertEquals(at.toEpochMilli() + 1, home.nextSessionAt)
         assertEquals(at.toEpochMilli() + 1, nextRefreshAt(at, newYork, home.nextSessionAt))
     }
@@ -93,7 +104,7 @@ class StrengthTimelineTest {
         for (profile in listOf(null, LifterProfile("M", 17, BigDecimal("160"), "lb"))) {
             val home = foundationalTimeline(log, profile, emptyMap(), now, newYork)
             assertTrue(home.first.isEmpty())
-            for (snapshot in home.past.values + home.current) {
+            for (snapshot in home.past.values + home.current + home.recent) {
                 assertNull(snapshot.ratings.overall)
                 assertTrue(snapshot.ratings.groups.values.all { it == null })
             }
