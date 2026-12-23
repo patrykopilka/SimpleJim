@@ -69,7 +69,12 @@ internal fun BrowseExercisesButton(enabled: Boolean, onAddPresetExercise: (Strin
             onDismiss = { browsing = false },
         )
         comparison?.let { name ->
-            StrengthComparisonDialog(name, catalog.standards[name].orEmpty()) { comparison = null }
+            val exercise = catalog.templates.firstOrNull { it.name == name && it.hasStandards }
+            if (exercise != null) {
+                StrengthComparisonDialog(name, catalog.standards[name].orEmpty(), exercise.load) {
+                    comparison = null
+                }
+            }
         }
     }
 }

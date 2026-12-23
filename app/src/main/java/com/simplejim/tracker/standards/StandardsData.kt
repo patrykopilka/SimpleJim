@@ -8,10 +8,15 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal enum class LoadConvention(val code: String) {
+    NONE(""), TOTAL("weight"), BAR("bar"), DUMBBELL("dumbbell"), CARRY("carry"),
+}
+
 internal data class ExerciseTemplate(
     val name: String,
     val category: String = "",
     val hasStandards: Boolean = false,
+    val load: LoadConvention = LoadConvention.NONE,
 )
 
 internal data class StandardRow(
@@ -53,9 +58,10 @@ private fun String.measurement(): Double {
 internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): ExerciseCatalog {
     val templates = names.map { line ->
         val pair = line.split('\t')
-        require(pair.size == 2 && pair[0].isNotBlank() && pair[0].trim() == pair[0])
+        require(pair.size == 3 && pair[0].isNotBlank() && pair[0].trim() == pair[0])
         require(pair[1] == "0" || pair[1] == "1")
-        ExerciseTemplate(pair[0], hasStandards = pair[1] == "1")
+        val load = requireNotNull(LoadConvention.entries.singleOrNull { it.code == pair[2] })
+        ExerciseTemplate(pair[0], hasStandards = pair[1] == "1", load = load)
     }.toList()
     require(templates.distinctBy { it.name.lowercase() }.size == templates.size)
 
@@ -84,6 +90,10 @@ internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): E
         table.add(row)
     }
     require(rows.keys == templates.filter { it.hasStandards }.map { it.name }.toSet())
+    for (template in templates) {
+        val hasWeight = rows[template.name].orEmpty().any { it.unit == "lb" || it.unit == "kg" }
+        require(hasWeight == (template.load != LoadConvention.NONE))
+    }
     return ExerciseCatalog(templates, rows)
 }
 

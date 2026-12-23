@@ -47,7 +47,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 @Composable
-internal fun StrengthComparisonDialog(name: String, source: List<StandardRow>, onDismiss: () -> Unit) {
+internal fun StrengthComparisonDialog(
+    name: String,
+    source: List<StandardRow>,
+    load: LoadConvention = LoadConvention.TOTAL,
+    onDismiss: () -> Unit,
+) {
     val rows = remember(source) { source.filter { it.isUsable() }.distinct() }
     Dialog(
         onDismissRequest = onDismiss,
@@ -87,7 +92,7 @@ internal fun StrengthComparisonDialog(name: String, source: List<StandardRow>, o
                     if (rows.isEmpty()) {
                         Text("No standards are available for this exercise.")
                     } else {
-                        ComparisonForm(name, rows)
+                        ComparisonForm(name, rows, load)
                     }
                 }
             }
@@ -97,7 +102,7 @@ internal fun StrengthComparisonDialog(name: String, source: List<StandardRow>, o
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ComparisonForm(name: String, rows: List<StandardRow>) {
+private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConvention) {
     val availableSexes = sexes.filter { sex -> rows.any { it.sex == sex } }
     var sexChoice by rememberSaveable(name) { mutableStateOf(availableSexes.first()) }
     val sex = sexChoice.takeIf { it in availableSexes } ?: availableSexes.first()
@@ -172,9 +177,10 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>) {
     val label = when (unit) {
         "reps" -> "Reps"
         "sec" -> "Duration (seconds)"
-        else -> when {
-            name == "Farmers Walk" -> "Per hand over 20 m ($unit)"
-            "Dumbbell" in name || name == "Hammer Curl" -> "1RM per dumbbell ($unit)"
+        else -> when (load) {
+            LoadConvention.CARRY -> "Per hand over 20 m ($unit)"
+            LoadConvention.DUMBBELL -> "1RM per dumbbell ($unit)"
+            LoadConvention.BAR -> "1RM including bar ($unit)"
             else -> "1RM ($unit)"
         }
     }
