@@ -101,6 +101,64 @@ class FoundationalHistoryTest {
     }
 
     @Test
+    fun staleBenchKeepsTheSingleInsteadOfPromotingTheTenRepEstimate() {
+        val sets = listOf(WorkoutSet(200.0, 1), WorkoutSet(170.0, 10))
+        val log = history(session(1, 181, WorkoutExercise("Paused Bench Press", sets)))
+        fun bench(age: Long) = log.asOf(today.minusDays(181 - age)).lifts[Lift.BENCH]
+
+        val fresh = requireNotNull(bench(90))
+        assertEquals(200.0, fresh.maxKg / kgPerLb, 1e-9)
+        assertFalse(fresh.stale)
+        for (age in listOf(91L, 180L)) {
+            val stale = requireNotNull(bench(age))
+            assertTrue(stale.stale)
+            assertEquals(fresh.source, stale.source)
+            assertEquals(fresh.score, stale.score, 0.0)
+        }
+        assertNull(bench(181))
+    }
+
+    @Test
+    fun anOlderRecordCannotReturnWhenTheMostRecentSessionGoesStale() {
+        val log = history(
+            session(1, 161, exercise("Paused Bench Press", 225.0)),
+            session(2, 91, exercise("Paused Bench Press", 200.0)),
+        )
+        fun bench(daysAgo: Long) = log.asOf(today.minusDays(daysAgo)).lifts.getValue(Lift.BENCH)
+
+        assertEquals(225.0, bench(71).maxKg / kgPerLb, 1e-9)
+        assertEquals(200.0, bench(1).maxKg / kgPerLb, 1e-9)
+        assertEquals(bench(1).source, bench(0).source)
+        assertTrue(bench(0).stale)
+    }
+
+    @Test
+    fun latestStaleDayWinsEvenIfItsOnlyResultHasLowerConfidence() {
+        val log = history(
+            session(1, 120, exercise("Paused Bench Press", 225.0)),
+            session(2, 91, exercise("Paused Bench Press", 150.0, 8)),
+        )
+        val lastFresh = log.asOf(today.minusDays(1)).lifts.getValue(Lift.BENCH)
+        val stale = log.asOf().lifts.getValue(Lift.BENCH)
+        assertFalse(lastFresh.stale)
+        assertEquals(2L, lastFresh.source.key.sessionId)
+        assertEquals(lastFresh.copy(stale = true), stale)
+    }
+
+    @Test
+    fun staleSubstitutionKeepsTheShortSetFromTheLatestDay() {
+        val log = history(
+            session(1, 120, exercise("Dumbbell Bench Press", 95.0)),
+            session(2, 91, exercise("Dumbbell Bench Press", 80.0)),
+            session(3, 91, exercise("Dumbbell Bench Press", 75.0, 10)),
+        )
+        val bench = log.asOf().lifts.getValue(Lift.BENCH)
+        assertTrue(bench.substituted && bench.stale)
+        assertEquals(2L, bench.source.key.sessionId)
+        assertEquals(160 / 0.84, bench.maxKg / kgPerLb, 1e-9)
+    }
+
+    @Test
     fun everyCutoffRecomputesFreshnessAndPrefersEvenAStaleDirectSetOverAConversion() {
         val performed = today.minusDays(181)
         val log = history(
@@ -142,6 +200,25 @@ class FoundationalHistoryTest {
             assertEquals(170 / 0.81, bench.maxKg / kgPerLb, 1e-9)
         }
         assertTrue(confirmed.asOf().lifts.isEmpty())
+    }
+
+    @Test
+    fun calibrationPrefersShortTestsOnBothSidesOfThePair() {
+        fun conversion(bench: Double, incline: Double, extraTest: WorkoutSession): Conversion? {
+            val log = history(
+                session(1, 181, exercise("Paused Bench Press", bench)),
+                extraTest,
+                session(2, 153, exercise("Incline Bench Press", incline)),
+                session(4, 6, exercise("Incline Bench Press", 155.0)),
+                confirmations = (1L..3L).associate { SetKey(it, 0, 0) to tested },
+            )
+            return log.asOf().lifts[Lift.BENCH]?.conversion
+        }
+        // Selecting either higher ten-rep estimate would move its pair outside the accepted band.
+        val longBench = session(3, 181, exercise("Paused Bench Press", 190.0, 10))
+        val longIncline = session(3, 153, exercise("Incline Bench Press", 160.0, 10))
+        assertEquals(Conversion(0.81, 1), conversion(245.0, 150.0, longBench))
+        assertEquals(Conversion(0.81, 1), conversion(200.0, 175.0, longIncline))
     }
 
     @Test

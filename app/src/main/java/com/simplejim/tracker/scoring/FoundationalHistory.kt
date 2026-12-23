@@ -35,7 +35,7 @@ internal data class LiftScore(
     val substituted get() = conversion != null
     val estimatedBenchmark get() = lift.hasEstimatedBenchmark
     val atLeast get() = !source.confirmation.testedToFailure
-    val lowConfidence get() = source.reps > 5 || atLeast
+    val lowConfidence get() = source.reps > SHORT_SET_MAX_REPS || atLeast
 }
 
 internal data class ScoresOnDate(
@@ -50,6 +50,7 @@ internal data class FirstRating(
     val sources: List<LiftScore>,
 )
 
+internal const val SHORT_SET_MAX_REPS = 5
 private const val RECENT_DAYS = 90L
 private const val RETAIN_DAYS = 180L
 
@@ -70,7 +71,7 @@ internal class FoundationalHistory(
         .groupBy { it.movement }
     private val tests = performances.mapValues { (_, sets) ->
         sets.filter { it.confirmation.standardMet == true && it.confirmation.testedToFailure }
-            .map { TestedMax(it.day, it.maxKg) }
+            .map { TestedMax(it.day, it.maxKg, it.reps) }
     }
 
     /** Re-evaluate freshness, direct-lift precedence and calibration at the requested cutoff. */
@@ -132,11 +133,13 @@ internal class FoundationalHistory(
     }
 }
 
-// Recent sets win over stale ones. Within the recent window, a 6–10 rep
-// estimate cannot displace a 1–5 rep set. Resolve equal maxima deterministically.
+// On the final day with a fresh result only the latest workout day was still
+// fresh. Keep that day's winner while stale, with the same rep priority.
+// All fresh days compete together regardless of date.
 private val preference = compareBy<LiftScore>(
     { !it.stale },
-    { !it.stale && it.source.reps <= 5 },
+    { if (it.stale) it.source.day else null },
+    { it.source.reps <= SHORT_SET_MAX_REPS },
     { it.maxKg },
     { it.source.confirmation.testedToFailure },
     { it.source.day },

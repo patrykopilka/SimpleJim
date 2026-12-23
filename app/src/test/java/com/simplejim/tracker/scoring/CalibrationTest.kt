@@ -1,5 +1,7 @@
 package com.simplejim.tracker.scoring
 
+import com.simplejim.tracker.strength.EnteredLoad
+import com.simplejim.tracker.strength.LoadUnit
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -9,6 +11,11 @@ class CalibrationTest {
     private val today = LocalDate.of(2026, 3, 3)
     private val listed = 0.80
     private fun test(daysAgo: Long, kg: Double = 100.0) = TestedMax(today.minusDays(daysAgo), kg)
+
+    private fun fromPounds(daysAgo: Long, pounds: Double, reps: Int): TestedMax {
+        val kg = EnteredLoad(pounds, LoadUnit.Pounds).toKilograms()
+        return TestedMax(today.minusDays(daysAgo), requireNotNull(setMaxKg(kg, reps)), reps)
+    }
 
     private fun calibrateDays(vararg variations: Double): Calibration? = calibrate(
         variations.indices.map { test(it.toLong()) },
@@ -66,6 +73,40 @@ class CalibrationTest {
         assertCalibration(2, 0.80, calibrateDays(60.0, 100.0))
         assertCalibration(3, 0.87, calibrateDays(95.0, 60.0, 87.0))
         assertCalibration(4, 0.81125, calibrateDays(94.0, 83.25, 70.0, 79.0))
+    }
+
+    @Test
+    fun frontSquatAtExactly25PercentBelowListedRatioSurvivesMaxCalculation() {
+        fun pair(frontLb: Double) = calibrate(
+            listOf(fromPounds(12, 275.0, 3)), listOf(fromPounds(1, frontLb, 3)), 0.80, today,
+        )
+        assertNull(pair(164.99))
+        assertCalibration(1, 0.80, pair(165.0))
+        assertCalibration(1, 0.80, pair(165.01))
+    }
+
+    @Test
+    fun smithBenchAtExactly25PercentAboveListedRatioSurvivesMaxCalculation() {
+        fun pair(smithLb: Double) = calibrate(
+            listOf(fromPounds(12, 200.0, 2)), listOf(fromPounds(1, smithLb, 2)), 0.97, today,
+        )
+        assertCalibration(1, 0.97, pair(242.49))
+        assertCalibration(1, 0.97, pair(242.5))
+        assertNull(pair(242.51))
+    }
+
+    @Test
+    fun threeOutliersAllowExactly25PercentSpreadAfterMaxCalculation() {
+        val direct = (0L..2L).map { fromPounds(it, 275.0, 5) }
+        fun pairs(largestLb: Double) = calibrate(
+            direct,
+            listOf(fromPounds(2, 100.0, 5), fromPounds(1, 110.0, 5), fromPounds(0, largestLb, 5)),
+            listed,
+            today,
+        )
+        assertCalibration(3, 0.40, pairs(124.99))
+        assertCalibration(3, 0.40, pairs(125.0))
+        assertNull(pairs(125.01))
     }
 
     @Test
