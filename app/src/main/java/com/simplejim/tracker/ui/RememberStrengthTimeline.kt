@@ -36,8 +36,9 @@ internal fun rememberFoundationalTimeline(
     history: List<WorkoutSession>,
     lifter: LifterProfile?,
     confirmations: Map<SetKey, Confirmation>,
-): FoundationalTimeline? = rememberProjection(history, lifter, confirmations) { now, zone ->
-    val timeline = foundationalTimeline(history, lifter, confirmations, now, zone)
+    legacyBenchSessionIds: Set<Long>,
+): FoundationalTimeline? = rememberProjection(history, lifter, confirmations, legacyBenchSessionIds) { now, zone ->
+    val timeline = foundationalTimeline(history, lifter, confirmations, now, zone, legacyBenchSessionIds)
     timeline to timeline.nextSessionAt
 }
 

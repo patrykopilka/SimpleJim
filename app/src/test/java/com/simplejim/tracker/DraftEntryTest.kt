@@ -1,10 +1,62 @@
 package com.simplejim.tracker
 
+import com.simplejim.tracker.data.WorkoutExercise
+import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DraftEntryTest {
+    @Test
+    fun quickAddHasSixFixedLiftsEvenWithoutACatalogOrWithHistory() {
+        val names = listOf("Squat", "Deadlift", "Paused Bench Press", "Overhead Press", "Pull Ups", "Pendlay Row")
+        val old = WorkoutExercise("Military Press", listOf(WorkoutSet(95.0, 8)))
+        val session = WorkoutSession(1, 1, "", listOf(old))
+        assertEquals(names, SimpleJimUiState().quickPresets)
+        assertEquals(names, SimpleJimUiState(history = listOf(session), historyReady = true).quickPresets)
+    }
+
+    @Test
+    fun addingRepeatingAndTypingAnAliasUseTheSameNewNameAndKeepTheOriginalRecord() {
+        val sets = listOf(WorkoutSet(95.0, 8))
+        for ((original, target) in mapOf(
+            "Military Press" to "Overhead Press",
+            "Shoulder Press" to "Overhead Press",
+            "One Arm Pulldown" to "One Arm Lat Pulldown",
+            "Single Leg Squat" to "Pistol Squat",
+            "Bench Press" to "Bench Press",
+            "Hex Bar Deadlift" to "Hex Bar Deadlift",
+        )) {
+            assertEquals(target, listOf(DraftExercise(1)).withPreset(original) { 2 }.single().name)
+            val saved = WorkoutExercise(original, sets)
+            val repeated = saved.repeatAsDraft(3)
+            assertEquals(target, repeated.name)
+            assertEquals(original, saved.name)
+
+            val typed = DraftExercise(4, sets = listOf(DraftSet("95", "8"))).withNameInput(" $original ")
+            val draft = WorkoutDraft("", listOf(repeated, typed))
+            val reopened = WorkoutDraftJson.decode(WorkoutDraftJson.encode(draft))
+            assertEquals(" $original ", reopened.exercises.last().name)
+            assertEquals(DraftValidation.Ready(List(2) { WorkoutExercise(target, sets) }), reopened.validateForSave())
+        }
+    }
+
+    @Test
+    fun oldDraftKeepsItsNameUntilEditedAndNewNamesCanExtendAnAlias() {
+        val legacy = """
+            {"version":1,"notes":"","exercises":[{"id":1,"name":"Military Press","sets":[{"weight":"95","reps":"8"}]}]}
+        """.trimIndent()
+        val old = WorkoutDraftJson.decode(legacy).exercises.single()
+        val edited = old.editSet(old.sets.single().id) { it.withRepsInput("6") }
+        val draft = WorkoutDraft("", listOf(edited).withPreset("Military Press") { 2 })
+        val restored = WorkoutDraftJson.decode(WorkoutDraftJson.encode(draft)).exercises
+        assertEquals(listOf("Military Press", "Overhead Press"), restored.map { it.nameForSave })
+        val typed = restored.first().withNameInput("Shoulder Press")
+        assertEquals("Overhead Press", typed.nameForSave)
+        val custom = typed.withNameInput(typed.name + " Machine")
+        assertEquals("Shoulder Press Machine", custom.nameForSave)
+    }
+
     @Test
     fun quickAddReusesTheBlankStarterOrATrailingEmptyExercise() {
         val blank = DraftExercise(2)

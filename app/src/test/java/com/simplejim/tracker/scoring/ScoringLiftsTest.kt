@@ -10,6 +10,10 @@ class ScoringLiftsTest {
         val explicit = mapOf(
             "Back squat" to Lift.SQUAT, "PAUSED   BENCH press" to Lift.BENCH,
             "Conventional deadlift" to Lift.DEADLIFT, "Sumo deadlift" to Lift.DEADLIFT,
+            "Squat" to Lift.SQUAT, "Deadlift" to Lift.DEADLIFT,
+            "Shoulder Press" to Lift.OVERHEAD_PRESS, "Overhead Press" to Lift.OVERHEAD_PRESS,
+            "Military Press" to Lift.OVERHEAD_PRESS, "Pendlay Row" to Lift.ROW,
+            "Pull Ups" to Lift.PULL_UP, "Strict Curl" to Lift.STRICT_CURL,
             "Strict standing overhead press" to Lift.OVERHEAD_PRESS,
             "Weighted pull-up" to Lift.PULL_UP, "Strict barbell row" to Lift.ROW,
             "Strict barbell curl" to Lift.STRICT_CURL, "Close-grip bench press" to Lift.CLOSE_GRIP_BENCH,
@@ -19,8 +23,8 @@ class ScoringLiftsTest {
             assertNull(scoringMovement(name, false))
         }
         val ambiguous = mapOf(
-            "Bench Press" to Lift.BENCH, "Barbell bench press" to Lift.BENCH,
-            "Barbell Row" to Lift.ROW, "Squat" to Lift.SQUAT, "Overhead Press" to Lift.OVERHEAD_PRESS,
+            "Bench" to Lift.BENCH, "Barbell bench press" to Lift.BENCH,
+            "Standing Overhead Press" to Lift.OVERHEAD_PRESS,
         )
         for ((name, lift) in ambiguous) {
             assertNull(scoringMovement(name, null))
@@ -32,9 +36,23 @@ class ScoringLiftsTest {
             "Lat Pulldown", "Chest Press Machine", "Bent Over Row", "Dumbbell Row",
             "Barbell Curl", "Zottman Curl", "Triceps Extension", "Cable Pushdown",
             "Bench Press Machine", "Dumbbell Incline Bench Press", "Assisted Pull-up",
-            "Trap Bar Deadlift", "Dumbbell Shoulder Press", "Calf Raise", "Plank", "",
+            "Trap Bar Deadlift", "Hex Bar Deadlift", "Barbell Row", "Calf Raise", "Plank", "",
         )) {
+            assertNull(name, scoringMovement(name, null))
             assertNull(name, scoringMovement(name, true))
+        }
+    }
+
+    @Test
+    fun onlyTheOriginalBenchPressNameHasTheLegacyException() {
+        for (name in listOf("Bench Press", "  BENCH   press  ")) {
+            assertNull(scoringMovement(name, null))
+            assertNull(scoringMovement(name, true))
+            assertEquals(Lift.BENCH, scoringMovement(name, null, legacyBench = true))
+            assertNull(scoringMovement(name, false, legacyBench = true))
+        }
+        for (name in listOf("Bench", "Bench-Press", "Barbell Bench Press", "Bench Press Machine")) {
+            assertNull(name, scoringMovement(name, null, legacyBench = true))
         }
     }
 
@@ -52,6 +70,8 @@ class ScoringLiftsTest {
             check("Dumbbell Bench Press", Lift.BENCH, 0.84, false),
             check("Trap Bar Deadlift (low handles)", Lift.DEADLIFT, 1.08, false),
             check("Trap Bar Deadlift (high handles)", Lift.DEADLIFT, 1.15, false),
+            check("Hex Bar Deadlift (Low Handles)", Lift.DEADLIFT, 1.08, false),
+            check("Hex Bar Deadlift (High Handles)", Lift.DEADLIFT, 1.15, false),
             check("Chin-up", Lift.PULL_UP, 1.03, false),
             check("Incline bench", Lift.BENCH, 0.81, true),
             check("Smith machine bench press", Lift.BENCH, 0.97, true),
@@ -61,6 +81,7 @@ class ScoringLiftsTest {
             check("Seated dumbbell press", Lift.OVERHEAD_PRESS, 1.03, true),
         )
         assertEquals(Variation.entries.toSet(), checked)
+        assertEquals(Variation.STANDING_DUMBBELL_PRESS, check("Dumbbell Shoulder Press", Lift.OVERHEAD_PRESS, 0.93, true))
     }
 
     @Test

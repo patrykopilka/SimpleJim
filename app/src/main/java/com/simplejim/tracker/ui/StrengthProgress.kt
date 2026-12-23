@@ -48,10 +48,10 @@ internal val Lift.title: String get() = when (this) {
     Lift.BENCH -> "Paused Bench Press"
     Lift.PULL_UP -> "Pull Ups"
     Lift.ROW -> "Pendlay Row"
-    Lift.OVERHEAD_PRESS -> "Strict Standing Overhead Press"
+    Lift.OVERHEAD_PRESS -> "Overhead Press"
     Lift.STRICT_CURL -> "Strict Curl"
     Lift.CLOSE_GRIP_BENCH -> "Close Grip Bench Press"
-    Lift.SQUAT -> "Back Squat"
+    Lift.SQUAT -> "Squat"
     Lift.DEADLIFT -> "Deadlift"
 }
 

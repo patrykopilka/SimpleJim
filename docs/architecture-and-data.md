@@ -37,6 +37,10 @@ The [strength dashboard](strength-history.md#strength-dashboard) computes rating
 
 `ui/SetReviews.kt` stores explicit technique and effort choices in the private `set_reviews` preferences. The key includes the session ID and timestamp, exercise and set positions, name, weight and reps. A review applies only when the source still matches. **Reset** removes that review. These choices leave the saved workout and Room schema unchanged.
 
+On the first successful history load after exercise cleanup, `LegacyBenchSessions.kt` saves the existing Bench Press session IDs in app-private `bench_rollout` preferences before enabling workout entry. An empty set also counts as a completed snapshot. Using session IDs keeps later entries separate even if their workout dates are earlier. This assumes a pause for scoring only. It never infers a test to failure.
+
+New draft names use an optional `applyNameMerges` flag in the existing draft JSON. Missing flags preserve earlier names through restore and set edits. Only a name edit or new entry enables the current naming rules. Completed workout JSON is unchanged.
+
 If a session contains unreadable exercise data, History keeps its date, notes and any readable sets, and displays a warning. A missing weight is distinct from a logged zero. The app blocks Repeat for an incomplete or empty latest session and never stores the partial display as a replacement.
 
 ## Database migration 1 → 2

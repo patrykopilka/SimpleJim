@@ -206,7 +206,7 @@ class StrengthHomeTest {
 
     @Test
     fun techniqueAndEffortChangeTheScoreWithoutModifyingTheSet() {
-        val original = session(1, 0, lift("Bench Press", 200.0))
+        val original = session(1, 0, lift("Barbell Bench Press", 200.0))
         history.value = listOf(original)
         show()
         scrollTo("0 of 6 scored")
@@ -241,8 +241,8 @@ class StrengthHomeTest {
         find("Draft needs attention", true).assertIsDisplayed()
         scrollTo("Quads")
         find("Quads").performClick()
-        scrollTo("Log Back Squat")
-        find("Log Back Squat").assertIsNotEnabled()
+        scrollTo("Log Squat")
+        find("Log Squat").assertIsNotEnabled()
         scrollTo("View strength history")
     }
 

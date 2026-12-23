@@ -15,6 +15,14 @@ For example, enter `95` lb and `8` reps for a squat. Tap **Copy last set**, then
 
 **Repeat Last Workout** starts an editable draft from the latest completed workout’s exercises and sets. It is available when the latest session has complete, readable exercises. The app asks before replacing your draft if the draft contains a name, notes, or any set input. Past sessions are unchanged, and previous notes are not copied. It is not a save.
 
+## Choosing a lift
+
+**Quick add** offers Squat, Deadlift, Paused Bench Press, Overhead Press, Pull Ups and Pendlay Row. Use **Browse** to reuse exercises from completed workouts. With a curated catalog, the default list includes the selected templates and every lift you’ve logged. Search includes hidden names automatically. **Show all** reveals the full list. **With standards** narrows the results to exercises with comparison tables.
+
+For new entries, including repeats, Military Press and Shoulder Press save as Overhead Press, One Arm Pulldown saves as One Arm Lat Pulldown, and Single Leg Squat saves as Pistol Squat. Typing a full alias shows the name that will be saved. Existing workouts retain their names and personal records. An older draft retains its original exercise name until you edit that name.
+
+Choose **Paused Bench Press** to score Chest. Use **Bench Press** for touch-and-go sets. For a hex bar, choose the low or high handles when known. Use **Hex Bar Deadlift** when unsure.
+
 ## Finish explicitly
 
 Dismiss the keyboard to reveal the **Save Workout** bar and tap it when finished. A workout needs at least one named exercise with a complete set. Save skips fully blank rows. If you entered only part of a set, entered a set without an exercise name, or named a lift without completing a set, the app flags the problem and keeps your draft. Finish or clear the incomplete entry and save again.

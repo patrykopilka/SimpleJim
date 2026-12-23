@@ -70,8 +70,8 @@ class FoundationalHistoryTest {
     @Test
     fun onlyConfirmedGenericSetsCountAndUnknownEffortIsALowerBound() {
         val workout = session(
-            1, 0, WorkoutExercise("Bench Press", listOf(WorkoutSet(315.0, 1), WorkoutSet(190.0, 5))),
-            exercise("Barbell Row", 200.0, 6), exercise("Strict Curl", 80.0),
+            1, 0, WorkoutExercise("Barbell Bench Press", listOf(WorkoutSet(315.0, 1), WorkoutSet(190.0, 5))),
+            exercise("Standing Overhead Press", 125.0, 6), exercise("Strict Curl", 80.0),
         )
         val original = history(workout).asOf()
         assertEquals(setOf(Lift.STRICT_CURL), original.lifts.keys)
@@ -79,13 +79,62 @@ class FoundationalHistoryTest {
         val result = history(workout, confirmations = mapOf(
             SetKey(1, 0, 1) to tested, SetKey(1, 1, 0) to tested, SetKey(1, 2, 0) to Confirmation(false),
         )).asOf()
-        assertEquals(setOf(Lift.BENCH, Lift.ROW), result.lifts.keys)
+        assertEquals(setOf(Lift.BENCH, Lift.OVERHEAD_PRESS), result.lifts.keys)
         val bench = result.lifts.getValue(Lift.BENCH)
         assertEquals(SetKey(1, 0, 1), bench.source.key)
         assertFalse(bench.atLeast || bench.lowConfidence)
-        val row = result.lifts.getValue(Lift.ROW)
-        assertTrue(row.lowConfidence)
-        assertFalse(row.atLeast)
+        val press = result.lifts.getValue(Lift.OVERHEAD_PRESS)
+        assertTrue(press.lowConfidence)
+        assertFalse(press.atLeast)
+    }
+
+    @Test
+    fun legacyBenchUsesSavedSessionIdentityRatherThanWorkoutDateAndPreservesSetReviews() {
+        val existing = session(10, 5, WorkoutExercise("Bench Press", listOf(WorkoutSet(215.0, 1), WorkoutSet(195.0, 1))))
+        val backdated = session(11, 20, exercise("Bench Press", 315.0))
+        val sessions = listOf(existing, backdated)
+        fun log(reviews: Map<SetKey, Confirmation>) =
+            FoundationalHistory(sessions, athlete, now, zone, reviews, legacyBenchSessionIds = setOf(10L))
+
+        val automatic = log(emptyMap())
+        val bench = automatic.asOf().lifts.getValue(Lift.BENCH)
+        assertEquals(SetKey(10, 0, 0), bench.source.key)
+        assertEquals("Bench Press", bench.source.name)
+        assertTrue(bench.atLeast)
+        assertEquals(Confirmation(), bench.source.confirmation)
+        assertNull(automatic.asOf(today.minusDays(6)).lifts[Lift.BENCH])
+        assertEquals(today.minusDays(5), automatic.firstRatings().getValue(StrengthGroup.CHEST).day)
+
+        val reviewed = log(mapOf(
+            SetKey(10, 0, 0) to Confirmation(false), SetKey(10, 0, 1) to tested, SetKey(11, 0, 0) to tested,
+        )).asOf().lifts.getValue(Lift.BENCH)
+        assertEquals(SetKey(10, 0, 1), reviewed.source.key)
+        assertFalse(reviewed.atLeast)
+    }
+
+    @Test
+    fun historicalPressAndStrictRowKeepTheirSourceNamesDespiteCatalogAliases() {
+        val workout = session(
+            1, 0, exercise("Military Press", 135.0), exercise("Pendlay Row", 155.0),
+            exercise("Barbell Row", 225.0), exercise("Bent Over Row", 265.0),
+        )
+        val result = history(workout, confirmations = mapOf(SetKey(1, 2, 0) to tested, SetKey(1, 3, 0) to tested)).asOf()
+        assertEquals("Military Press", result.lifts.getValue(Lift.OVERHEAD_PRESS).source.name)
+        assertEquals("Pendlay Row", result.lifts.getValue(Lift.ROW).source.name)
+    }
+
+    @Test
+    fun knownHexBarHeightConvertsToDeadliftAndUnknownHeightNeverCompetes() {
+        val unknown = session(1, 2, exercise("Hex Bar Deadlift", 500.0))
+        val low = session(2, 1, exercise("Hex Bar Deadlift (Low Handles)", 324.0))
+        val high = session(3, 0, exercise("Hex Bar Deadlift (High Handles)", 345.0))
+        assertTrue(history(unknown).asOf().lifts.isEmpty())
+        for (known in listOf(low, high)) {
+            val result = history(unknown, known).asOf()
+            assertEquals(300.0, result.lifts.getValue(Lift.DEADLIFT).maxKg / kgPerLb, 1e-9)
+            assertTrue(requireNotNull(result.ratings.groups[StrengthGroup.GLUTES_HAMSTRINGS]).estimated)
+            assertNull(result.ratings.groups[StrengthGroup.BACK])
+        }
     }
 
     @Test

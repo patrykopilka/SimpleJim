@@ -39,40 +39,42 @@ internal data class SetKey(val sessionId: Long, val exerciseIndex: Int, val setI
 
 internal data class Confirmation(val standardMet: Boolean? = null, val testedToFailure: Boolean = false)
 
+internal fun isLegacyBenchName(name: String): Boolean = strengthExerciseKey(name) == "bench press"
+
 /**
- * Match whole names only. Explicit names identify the intended scoring standard.
- * A generic bench name says nothing about a pause, and the old "barbell row"
- * catalog alias includes non-strict rows. Both require positive confirmation.
+ * Match the logged name directly. The catalog groups loose rows together for Compare,
+ * but neither Barbell Row nor Bent Over Row qualifies for strict-row scoring.
+ * The paused-bench exception only applies to Bench Press in pre-rollout sessions.
  */
-internal fun scoringMovement(name: String, standardMet: Boolean?): Movement? {
+internal fun scoringMovement(name: String, standardMet: Boolean?, legacyBench: Boolean = false): Movement? {
     if (standardMet == false) return null
     return when (strengthExerciseKey(name.replace('-', ' '))) {
-        "back squat", "barbell back squat" -> Lift.SQUAT
-        "squat" -> Lift.SQUAT.takeIf { standardMet == true }
+        "squat", "back squat", "barbell back squat" -> Lift.SQUAT
         "paused bench", "paused bench press", "paused barbell bench press" -> Lift.BENCH
-        "bench", "bench press", "barbell bench press" -> Lift.BENCH.takeIf { standardMet == true }
+        "bench press" -> Lift.BENCH.takeIf { legacyBench && isLegacyBenchName(name) }
+        "bench", "barbell bench press" -> Lift.BENCH.takeIf { standardMet == true }
         "deadlift", "conventional deadlift", "sumo deadlift" -> Lift.DEADLIFT
+        "shoulder press", "overhead press", "military press",
         "strict standing overhead press", "standing strict overhead press", "strict overhead press" ->
             Lift.OVERHEAD_PRESS
-        "overhead press", "standing overhead press" -> Lift.OVERHEAD_PRESS.takeIf { standardMet == true }
+        "standing overhead press" -> Lift.OVERHEAD_PRESS.takeIf { standardMet == true }
         "pull up", "pull ups", "pullup", "pullups", "weighted pull up", "weighted pull ups",
         "overhand pull up", "weighted overhand pull up" -> Lift.PULL_UP
         "strict barbell row", "strict barbell row from floor", "pendlay row" -> Lift.ROW
-        "barbell row" -> Lift.ROW.takeIf { standardMet == true }
         "strict curl", "strict barbell curl", "strict wall curl", "strict barbell wall curl" -> Lift.STRICT_CURL
         "close grip bench", "close grip bench press", "close grip barbell bench press" -> Lift.CLOSE_GRIP_BENCH
         "dumbbell bench", "dumbbell bench press", "flat dumbbell bench press" -> Variation.DUMBBELL_BENCH
-        "low handle trap bar deadlift", "trap bar deadlift (low handles)", "trap bar deadlift low handles" ->
-            Variation.TRAP_BAR_LOW
-        "high handle trap bar deadlift", "trap bar deadlift (high handles)", "trap bar deadlift high handles" ->
-            Variation.TRAP_BAR_HIGH
+        "hex bar deadlift (low handles)", "trap bar deadlift (low handles)",
+        "low handle trap bar deadlift", "trap bar deadlift low handles" -> Variation.TRAP_BAR_LOW
+        "hex bar deadlift (high handles)", "trap bar deadlift (high handles)",
+        "high handle trap bar deadlift", "trap bar deadlift high handles" -> Variation.TRAP_BAR_HIGH
         "chin up", "chin ups", "chinup", "chinups", "weighted chin up", "weighted chin ups" -> Variation.CHIN_UP
         "incline bench", "incline bench press", "incline barbell bench press" -> Variation.INCLINE_BENCH
         "smith bench", "smith bench press", "smith machine bench press" -> Variation.SMITH_BENCH
         "dip", "dips", "weighted dip", "weighted dips" -> Variation.DIP
         "front squat", "barbell front squat" -> Variation.FRONT_SQUAT
-        "standing dumbbell press", "standing dumbbell shoulder press", "standing dumbbell overhead press" ->
-            Variation.STANDING_DUMBBELL_PRESS
+        "dumbbell shoulder press", "standing dumbbell press",
+        "standing dumbbell shoulder press", "standing dumbbell overhead press" -> Variation.STANDING_DUMBBELL_PRESS
         "seated dumbbell press", "seated dumbbell shoulder press", "seated dumbbell overhead press" ->
             Variation.SEATED_DUMBBELL_PRESS
         else -> null
