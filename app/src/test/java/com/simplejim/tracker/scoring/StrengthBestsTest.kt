@@ -135,8 +135,8 @@ class StrengthBestsTest {
 
     @Test
     fun recentStandInUsesValidTestPairsEvenWhenTheTestsAreOutsideTheRecentWindow() {
-        val direct = session(1, 181, exercise("Paused Bench Press", 200.0))
-        val test = session(2, 181, exercise("Incline Bench Press", 160.0))
+        val direct = session(1, 366, exercise("Paused Bench Press", 200.0))
+        val test = session(2, 366, exercise("Incline Bench Press", 160.0))
         val variation = session(3, 2, exercise("Incline Bench Press", 170.0))
         val reviews = listOf(1L, 2L).associate { SetKey(it, 0, 0) to Confirmation(true, true) }
         val log = FoundationalHistory(listOf(direct, test, variation), athlete, now, zone, reviews)
@@ -146,5 +146,19 @@ class StrengthBestsTest {
         assertTrue(after.recent.lifts.isEmpty())
         assertEquals(SetKey(1, 0, 0), after.allTime.lifts.getValue(Lift.BENCH).source.key)
         assertEquals(before.allTime.lifts, after.allTime.lifts)
+    }
+
+    @Test
+    fun onlyHomeCarriesAStaleDirectAlongsideAFreshAlternative() {
+        val pair = session(1, 160, exercise("Paused Bench Press", 200.0), exercise("Incline Bench Press", 162.0))
+        val incline = session(2, 0, exercise("Incline Bench Press", 180.0))
+        val reviews = listOf(0, 1).associate { SetKey(1, it, 0) to Confirmation(true, true) }
+        val log = FoundationalHistory(listOf(pair, incline), athlete, now, zone, reviews)
+        val home = log.asOf()
+        val bests = log.bestAsOf()
+        assertEquals(bests.allTime.lifts.getValue(Lift.BENCH).copy(stale = true), home.lifts[Lift.BENCH])
+        assertEquals(bests.recent.lifts.getValue(Lift.BENCH), home.freshAlternatives[Lift.BENCH])
+        assertTrue(bests.allTime.freshAlternatives.isEmpty())
+        assertTrue(bests.recent.freshAlternatives.isEmpty())
     }
 }

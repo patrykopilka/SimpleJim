@@ -39,13 +39,31 @@ class CalibrationTest {
     }
 
     @Test
-    fun expiresAfterDay180FromTheLaterTestWithoutRecyclingEitherPartner() {
-        val base = listOf(test(208))
-        val variation = listOf(test(180, 70.0))
+    fun expiresAfterDay365FromTheLaterTestWithoutRecyclingEitherPartner() {
+        val base = listOf(test(393))
+        val variation = listOf(test(365, 70.0))
         assertCalibration(1, listed, calibrate(base, variation, listed, today))
         assertNull(calibrate(base, variation, listed, today.plusDays(1)))
-        val oldPairAndNewerVariation = listOf(test(205, 80.0), test(180, 85.0))
+        val oldPairAndNewerVariation = listOf(test(390, 80.0), test(365, 85.0))
         assertNull(calibrate(base, oldPairAndNewerVariation, listed, today))
+        val reversed = listOf(test(393, 70.0))
+        assertCalibration(1, listed, calibrate(listOf(test(365)), reversed, listed, today))
+        assertNull(calibrate(listOf(test(365)), reversed, listed, today.plusDays(1)))
+    }
+
+    @Test
+    fun dailyTestsShareTheInclusiveShortSetCutoffOnBothSidesOfTheRatio() {
+        // A second 0.8 pair makes the selected first ratio visible in the median.
+        val long = fromPounds(1, 120.0, 7) // Estimate 146 lb.
+        fun withSingle(single: Double) = listOf(long, fromPounds(1, single, 1))
+        val direct = listOf(fromPounds(1, 180.0, 1), test(0))
+        val variation = listOf(fromPounds(1, 110.0, 1), test(0, 80.0))
+        for ((single, expected) in listOf(138.70 to 138.70, 138.69 to 146.0)) {
+            val bases = withSingle(single) + test(0)
+            val alternatives = withSingle(single) + test(0, 80.0)
+            assertCalibration(2, (110.0 / expected + listed) / 2, calibrate(bases, variation, listed, today))
+            assertCalibration(2, (expected / 180.0 + listed) / 2, calibrate(direct, alternatives, listed, today))
+        }
     }
 
     @Test
@@ -121,7 +139,7 @@ class CalibrationTest {
 
     @Test
     fun expiredPairCannotConfirmAnOutlier() {
-        val base = listOf(test(180), test(60), test(0))
+        val base = listOf(test(365), test(60), test(0))
         val variation = base.map { it.copy(kg = 50.0) }
         assertCalibration(3, 0.5, calibrate(base, variation, listed, today))
         assertNull(calibrate(base, variation, listed, today.plusDays(1)))

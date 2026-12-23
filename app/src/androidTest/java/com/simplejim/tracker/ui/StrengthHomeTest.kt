@@ -1,6 +1,8 @@
 package com.simplejim.tracker.ui
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -73,24 +75,26 @@ class StrengthHomeTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides if (compact) Density(density.density, 1.5f) else density) {
                 SimpleJimTheme(darkTheme = compact) {
-                    StrengthHome(
-                        modifier = if (compact) Modifier.width(320.dp) else Modifier,
-                        timeline = foundationalTimeline(history.value, person.value, confirmations.value, now, ZoneOffset.UTC),
-                        selectedRange = range.value,
-                        onRangeChange = { range.value = it },
-                        lifter = person.value,
-                        referenceSex = "M",
-                        onProfileChange = { person.value = it },
-                        hasHistory = history.value.isNotEmpty(),
-                        onReview = { reviewed = true },
-                        onHistory = { openedHistory = true },
-                        onTrack = { openedTrack = true },
-                        onAdd = { added = it },
-                        canAdd = !error,
-                        loadFailed = false,
-                        draftError = error,
-                        hasDraft = draft,
-                    )
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        StrengthHome(
+                            modifier = if (compact) Modifier.width(320.dp) else Modifier,
+                            timeline = foundationalTimeline(history.value, person.value, confirmations.value, now, ZoneOffset.UTC),
+                            selectedRange = range.value,
+                            onRangeChange = { range.value = it },
+                            lifter = person.value,
+                            referenceSex = "M",
+                            onProfileChange = { person.value = it },
+                            hasHistory = history.value.isNotEmpty(),
+                            onReview = { reviewed = true },
+                            onHistory = { openedHistory = true },
+                            onTrack = { openedTrack = true },
+                            onAdd = { added = it },
+                            canAdd = !error,
+                            loadFailed = false,
+                            draftError = error,
+                            hasDraft = draft,
+                        )
+                    }
                 }
             }
         }
@@ -172,8 +176,35 @@ class StrengthHomeTest {
         scrollTo("0 of 6 scored")
         scrollTo("Chest")
         find("Chest").performClick()
-        scrollTo("Earlier · At least", true)
+        scrollTo("Earlier · 75.4")
         scrollTo("Paused Bench Press · 75.4", true)
+    }
+
+    @Test
+    fun expiredPullUpExplainsBothTheReferenceAndReconstructedLoad() {
+        history.value = listOf(session(1, 387, lift("Pull Ups", 25.0)))
+        range.value = StrengthRange.ONE_YEAR
+        show()
+        scrollTo("Back")
+        find("Back").performClick()
+        scrollTo("Provisional · Effort unknown · Bench-based target")
+        scrollTo("25 lb added × 1 · Direct · Effort unknown")
+        scrollTo("Total reconstructed with current bodyweight")
+    }
+
+    @Test
+    fun aDifferentExerciseKeepsTheEarlierScoreButHasNoDirectionalChange() {
+        history.value = listOf(
+            session(1, 40, lift("Dumbbell Bench Press", 80.0, 5)),
+            session(2, 0, lift("Paused Bench Press", 205.0, 5)),
+        )
+        range.value = StrengthRange.ONE_MONTH
+        show()
+        scrollTo("1 not compared")
+        scrollTo("Earlier · 82.3 · Different exercise")
+        find("Chest").performClick()
+        scrollTo("Dumbbell Bench Press · 82.3", true)
+        find("Matched work", true).assertDoesNotExist()
     }
 
     @Test
@@ -197,15 +228,15 @@ class StrengthHomeTest {
         show()
         compose.onNodeWithContentDescription("All time").performClick()
         find("First day per group").assertIsDisplayed()
-        scrollTo("Earlier · At least 37.7  (+37.7)", true)
-        find("At least 75.4").assertIsDisplayed()
+        scrollTo("Earlier · 37.7  (+37.7)", true)
+        find("75.4").assertIsDisplayed()
         compose.runOnIdle { person.value = athlete.copy(sex = "F") }
-        find("Earlier · At least 37.7", true).assertDoesNotExist()
+        find("Earlier · 37.7", true).assertDoesNotExist()
         scrollTo("1 higher")
     }
 
     @Test
-    fun techniqueAndEffortChangeTheScoreWithoutModifyingTheSet() {
+    fun techniqueQualifiesTheSetAndEffortChangesTheLabelOnly() {
         val original = session(1, 0, lift("Barbell Bench Press", 200.0))
         history.value = listOf(original)
         show()
@@ -215,9 +246,15 @@ class StrengthHomeTest {
             assertEquals(true, reviewed)
             confirmations.value = mapOf(SetKey(1, 0, 0) to Confirmation(true))
         }
-        scrollTo("At least 75.4")
+        scrollTo("75.4")
+        find("Effort unknown").assertIsDisplayed()
+        find("At least", true).assertDoesNotExist()
         compose.runOnIdle { confirmations.value = mapOf(SetKey(1, 0, 0) to Confirmation(true, true)) }
         scrollTo("75.4")
+        find("Effort unknown").assertDoesNotExist()
+        find("Chest").performClick()
+        scrollTo("Tested to failure · Technique confirmed")
+        scrollTo("Logged single · 200 lb")
         compose.runOnIdle { assertEquals(original, history.value.single()) }
     }
 
@@ -229,9 +266,54 @@ class StrengthHomeTest {
         compose.runOnIdle { assertEquals(true, openedTrack) }
         scrollTo("Chest")
         find("Chest").performClick()
-        scrollTo("At least 82.3 · Intermediate")
-        scrollTo("Estimated 1RM · 218.3 lb")
-        scrollTo("Dumbbell Bench Press · 80 lb × 5", true)
+        scrollTo("82.3 · Intermediate")
+        scrollTo("Converted · Recent", true)
+        scrollTo("Dumbbell Bench Press · 80 lb each × 5")
+        scrollTo("Estimated 1RM · 183.3 lb combined")
+        scrollTo("Listed ratio · Divide by 0.84")
+        scrollTo("Estimated equivalent · 218.3 lb")
+    }
+
+    @Test
+    fun eightRepBenchShowsBothTheSelectedEstimateAndMatchedWork() {
+        history.value = listOf(
+            session(1, 40, lift("Paused Bench Press", 215.0, 8)),
+            session(2, 0, lift("Paused Bench Press", 135.0, 5), lift("Paused Bench Press", 185.0, 3),
+                lift("Paused Bench Press", 225.0, 8)),
+        )
+        confirmations.value = mapOf(SetKey(1, 0, 0) to Confirmation(true, true), SetKey(2, 2, 0) to Confirmation(true, true))
+        show()
+        compose.onNodeWithContentDescription("1 month ago").performClick()
+        scrollTo("1 higher")
+        scrollTo("Chest")
+        find("Chest").performClick()
+        scrollTo("106.4 · Competitor")
+        scrollTo("Reference · 265.2 lb")
+        scrollTo("Direct · Recent", true)
+        scrollTo("Paused Bench Press · 225 lb × 8")
+        scrollTo("Estimated 1RM · 282.2 lb")
+        scrollTo("Matched work · +10 lb (+4.65%)")
+    }
+
+    @Test
+    fun staleBenchHasASeparateInclineEstimateAndNoChangeClaim() {
+        history.value = listOf(
+            session(1, 160, lift("Paused Bench Press", 200.0), lift("Incline Bench Press", 162.0)),
+            session(2, 0, lift("Incline Bench Press", 180.0)),
+        )
+        confirmations.value = mapOf(SetKey(1, 0, 0) to Confirmation(true, true), SetKey(1, 1, 0) to Confirmation(true, true))
+        show()
+        compose.onNodeWithContentDescription("All time").performClick()
+        scrollTo("1 not compared")
+        scrollTo("Earlier · 75.4 · Stale result")
+        find("Recent variation available").assertIsDisplayed()
+        find("Chest").performClick()
+        scrollTo("75.4 · Intermediate")
+        scrollTo("Direct · Stale", true)
+        scrollTo("Recent variation · Excluded from score")
+        scrollTo("Incline Bench Press · 180 lb × 1")
+        scrollTo("Listed ratio · Divide by 0.81 · 1 pair")
+        scrollTo("Estimated equivalent · 222.2 lb")
     }
 
     @Test
@@ -254,10 +336,12 @@ class StrengthHomeTest {
             lift("Pendlay Row", 217.5), lift("Strict Curl", 133.0), lift("Close Grip Bench Press", 249.0),
         ))
         show()
-        find("At least 99.97 · Advanced").assertIsDisplayed()
+        find("99.97 · Advanced").assertIsDisplayed()
+        find("6 of 6 lifts · Effort unknown · Includes bench-based targets").assertIsDisplayed()
         find("How it works").performClick()
-        find("The scale changed").assertIsDisplayed()
-        find("0–5 scale", true).assertIsDisplayed()
+        find("What 100 means").assertIsDisplayed()
+        find("100 means the lift matches its reference.", true).assertIsDisplayed()
+        find("Pairs count through day 365", true).performScrollTo().assertIsDisplayed()
         find("Done").performClick()
         scrollTo("6 of 6 scored")
     }

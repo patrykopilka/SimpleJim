@@ -20,8 +20,7 @@ internal data class Performance(
 
 internal data class Conversion(val ratio: Double, val confirmedPairs: Int)
 
-/** One source set per lift. A score of 100 is the modeled median for a comparable
- * drug-tested raw competitor. Neither a score nor a level represents a percentile. */
+/** One source set per estimate. 100 means the estimated max equals the reference load. */
 internal data class LiftScore(
     val lift: Lift,
     val source: Performance,
@@ -35,14 +34,15 @@ internal data class LiftScore(
     val level get() = strengthLevel(score)
     val substituted get() = conversion != null
     val estimatedBenchmark get() = lift.hasEstimatedBenchmark
-    val atLeast get() = !source.confirmation.testedToFailure
-    val lowConfidence get() = source.reps > SHORT_SET_MAX_REPS || atLeast
+    val effortUnknown get() = !source.confirmation.testedToFailure
 }
 
 internal data class ScoresOnDate(
     val day: LocalDate,
     val lifts: Map<Lift, LiftScore>,
     val ratings: GroupScores,
+    // Context for stale direct scores only. Never contributes to group or overall ratings.
+    val freshAlternatives: Map<Lift, LiftScore> = emptyMap(),
 )
 
 /** Independent per-lift records through the same local date. Neither carries stale sets. */
@@ -57,10 +57,10 @@ internal data class FirstRating(
     val sources: List<LiftScore>,
 )
 
-internal const val SHORT_SET_MAX_REPS = 5
-private const val SHORT_SET_TOLERANCE = 0.05
-private const val RECENT_DAYS = 90L
+internal const val RECENT_DAYS = 90L
 private const val RETAIN_DAYS = 180L
+
+private data class LiftSelection(val primary: LiftScore, val freshAlternative: LiftScore? = null)
 
 /**
  * Pure projection of completed sessions. Use the current profile consistently for every
@@ -76,7 +76,7 @@ internal class FoundationalHistory(
     legacyBenchSessionIds: Set<Long> = emptySet(),
 ) {
     val today: LocalDate = now.atZone(zone).toLocalDate()
-    private val performances = readPerformances(history, now, zone, athlete, confirmations, legacyBenchSessionIds)
+    internal val performances = readPerformances(history, now, zone, athlete, confirmations, legacyBenchSessionIds)
         .groupBy { it.movement }
     private val tests = performances.mapValues { (_, sets) ->
         sets.filter { it.confirmation.standardMet == true && it.confirmation.testedToFailure }
@@ -93,14 +93,18 @@ internal class FoundationalHistory(
 
     private fun snapshot(day: LocalDate, window: Window): ScoresOnDate {
         require(day <= today)
-        val lifts = Lift.entries.mapNotNull { lift ->
-            bestScore(lift, day, window)?.let { lift to it }
-        }.toMap()
+        val lifts = mutableMapOf<Lift, LiftScore>()
+        val freshAlternatives = mutableMapOf<Lift, LiftScore>()
+        for (lift in Lift.entries) {
+            val selected = selectLift(lift, day, window) ?: continue
+            lifts[lift] = selected.primary
+            selected.freshAlternative?.let { freshAlternatives[lift] = it }
+        }
         val ratings = groupScores(
             lifts.mapValues { it.value.score },
             lifts.filterValues { it.substituted }.keys,
         )
-        return ScoresOnDate(day, lifts, ratings)
+        return ScoresOnDate(day, lifts, ratings, freshAlternatives)
     }
 
     fun firstRatings() = firstRatings(Window.CURRENT_HOME)
@@ -126,7 +130,7 @@ internal class FoundationalHistory(
         }.toMap()
     }
 
-    private fun bestScore(lift: Lift, day: LocalDate, window: Window): LiftScore? {
+    private fun selectLift(lift: Lift, day: LocalDate, window: Window): LiftSelection? {
         val expected = expectedMaxKg(lift, athlete) ?: return null
         val recent = day.minusDays(RECENT_DAYS)
         val earliest = when (window) {
@@ -145,8 +149,9 @@ internal class FoundationalHistory(
                         .takeIf { it.score.isFinite() && it.score > 0.0 }
                 }
 
-        candidates(lift).winner(window)?.let { return it }
-        return Variation.entries.asSequence()
+        val direct = candidates(lift).winner(window)
+        if (direct != null && !direct.stale) return LiftSelection(direct)
+        val converted = Variation.entries.asSequence()
             .filter { it.target == lift && it in performances }
             .flatMap { variation ->
                 val listed = variation.listedRatio(athlete.sex)
@@ -154,6 +159,9 @@ internal class FoundationalHistory(
                 if (personal == null && variation.requiresCalibration) return@flatMap emptySequence()
                 candidates(variation, Conversion(personal?.ratio ?: listed, personal?.pairs ?: 0))
             }.winner(window)
+        // A stale direct performance still wins, even if we can show a fresh conversion alongside it.
+        if (direct != null) return LiftSelection(direct, converted?.takeUnless { it.stale })
+        return converted?.let { LiftSelection(it) }
     }
 }
 
@@ -180,23 +188,9 @@ private fun Sequence<LiftScore>.winner(window: Window): LiftScore? {
         .maxWithOrNull(preference)
 }
 
-private fun Sequence<LiftScore>.bestSet(): LiftScore? {
-    var best: LiftScore? = null
-    var bestShort: LiftScore? = null
-    for (candidate in this) {
-        if (best == null || preference.compare(candidate, best) > 0) best = candidate
-        if (candidate.source.reps <= SHORT_SET_MAX_REPS &&
-            (bestShort == null || preference.compare(candidate, bestShort) > 0)
-        ) bestShort = candidate
-    }
-    val highest = best ?: return null
-    val cutoff = highest.maxKg * (1.0 - SHORT_SET_TOLERANCE)
-    // Allow for rounding in unit conversion, max estimation and stand-in ratios at the inclusive cutoff.
-    val roundingMargin = 8 * Math.ulp(cutoff)
-    return bestShort?.takeIf {
-        byFreshness.compare(it, highest) == 0 && it.maxKg >= cutoff - roundingMargin
-    } ?: highest
-}
+private fun Sequence<LiftScore>.bestSet() = bestSetBy(
+    preference, { it.source.reps }, LiftScore::maxKg,
+) { a, b -> byFreshness.compare(a, b) == 0 }
 
 private fun readPerformances(
     history: List<WorkoutSession>,

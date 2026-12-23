@@ -35,12 +35,15 @@ import androidx.compose.ui.unit.dp
 import com.simplejim.tracker.scoring.FoundationalTimeline
 import com.simplejim.tracker.scoring.Lift
 import com.simplejim.tracker.scoring.LiftScore
+import com.simplejim.tracker.scoring.LoggedLoad
+import com.simplejim.tracker.scoring.MatchedProgress
 import com.simplejim.tracker.scoring.ScoresOnDate
 import com.simplejim.tracker.scoring.StrengthGroup
 import com.simplejim.tracker.scoring.StrengthLevel
+import com.simplejim.tracker.scoring.loggedLoad
+import com.simplejim.tracker.scoring.matched
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.StrengthRange
-import com.simplejim.tracker.standards.standardNumber
 import com.simplejim.tracker.strength.LoadUnit
 
 private val panel = Modifier.widthIn(max = 570.dp).fillMaxWidth()
@@ -106,9 +109,13 @@ internal fun StrengthHome(
         val adult = lifter != null && lifter.age >= 18
         val range = selectedRange.takeIf { timeline.first.isNotEmpty() }
         val current = timeline.current
+        val readings = groups.associateWith(current::reading)
         val previous = groups.associateWith { timeline.previous(it, range) }
+        val changes = groups.associateWith { group ->
+            range?.let { scoreChange(previous[group], readings[group]) }
+        }
         val axes = groups.map {
-            RadarAxis(it.label, current.ratings.groups[it]?.score, previous[it]?.rating?.score)
+            RadarAxis(it.label, readings[it]?.rating?.score, previous[it]?.rating?.score)
         }
         val count = axes.count { it.level != null }
         item {
@@ -137,10 +144,10 @@ internal fun StrengthHome(
                         }
                         StrengthRadar(axes, Modifier.padding(vertical = 6.dp))
                         if (range != null) {
-                            ProgressSummary(axes)
-                            Caption("Earlier scores use your current profile.")
+                            ProgressSummary(changes.values)
+                            Caption("Both dates use your current profile and reviews.")
                         } else {
-                            Caption("New scale · 100 is the competitor median")
+                            Caption("100 matches the reference for each lift.")
                         }
                     }
                 }
@@ -174,18 +181,18 @@ internal fun StrengthHome(
             }
         }
         for (group in groups) {
-            val reading = current.reading(group)
+            val reading = readings[group]
             val prior = previous[group]
             val open = expanded == group
             item(key = group.name) {
-                GroupRow(group, reading, prior, open, range != null) {
+                GroupRow(group, reading, changes[group], open, group.lifts.any { it in current.freshAlternatives }) {
                     expanded = if (open) null else group
                 }
             }
             if (open) {
                 for (lift in group.lifts) {
                     item(key = "lift-$lift") {
-                        LiftDetails(lift, current.lifts[lift], requireNotNull(lifter), canAdd, onAdd)
+                        LiftDetails(lift, timeline, range, requireNotNull(lifter), canAdd, onAdd)
                     }
                 }
                 if (prior != null) {
@@ -246,9 +253,10 @@ private fun OverallScore(current: ScoresOnDate, previous: ScoresOnDate?) {
                 "${reading.value} · ${reading.rating.level.title}",
                 style = type.headlineMedium, color = colors.secondary,
             )
-            if (reading.flags.isNotEmpty()) Caption(reading.flags)
+            val coverage = "${reading.sources.size} of 6 lifts"
+            Caption(if (reading.flags.isEmpty()) coverage else "$coverage · ${reading.flags}")
         }
-        if (previous != null) ScoreChange(previous.overallReading(), reading)
+        if (previous != null) scoreChange(previous.overallReading(), reading)?.let { ChangeLabel(it) }
     }
 }
 
@@ -256,9 +264,9 @@ private fun OverallScore(current: ScoresOnDate, previous: ScoresOnDate?) {
 private fun GroupRow(
     group: StrengthGroup,
     reading: GroupReading?,
-    previous: GroupReading?,
+    change: ScoreChange?,
     expanded: Boolean,
-    comparing: Boolean,
+    hasAlternative: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -272,9 +280,12 @@ private fun GroupRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(group.label, style = type.titleSmall)
-            if (reading != null && reading.flags.isNotEmpty()) Caption(reading.flags)
-            else if (group == StrengthGroup.ARMS) Caption("Estimated")
-            if (comparing) ScoreChange(previous, reading)
+            if (reading != null) {
+                if (group.lifts.size > 1) Caption("${reading.sources.size} of ${group.lifts.size} lifts")
+                if (reading.flags.isNotEmpty()) Caption(reading.flags)
+                if (hasAlternative) Caption("Recent variation available")
+            }
+            if (change != null) ChangeLabel(change)
         }
         Column(Modifier.weight(0.75f), horizontalAlignment = Alignment.End) {
             if (reading == null) Caption("Not yet scored")
@@ -298,46 +309,84 @@ private fun LifterProfile.mass(kg: Double): String {
 }
 
 @Composable
-private fun LiftDetails(lift: Lift, result: LiftScore?, lifter: LifterProfile, canAdd: Boolean, onAdd: (String) -> Unit) {
+private fun LiftDetails(
+    lift: Lift,
+    timeline: FoundationalTimeline,
+    range: StrengthRange?,
+    lifter: LifterProfile,
+    canAdd: Boolean,
+    onAdd: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val result = timeline.current.lifts[lift]
     Surface(panel, color = colors.surface) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(lift.detailTitle, style = type.titleSmall)
             if (result == null) {
                 Caption("Not yet scored")
             } else {
-                val source = result.source
-                val prefix = if (result.atLeast) "At least " else ""
                 val total = if (lift == Lift.PULL_UP) " total" else ""
-                val benchmark = if (result.estimatedBenchmark) "Estimated benchmark" else "Benchmark"
+                val benchmark = if (result.estimatedBenchmark) "Bench-based reference" else "Reference"
                 Text(
-                    "$prefix${result.score.scoreText()} · ${result.level.title}",
+                    "${result.score.scoreText()} · ${result.level.title}",
                     style = type.titleMedium, color = radarPrimaryColor(),
                 )
-                Text(
-                    "${source.name} · ${standardNumber(source.loggedLb)} lb × ${source.reps} · ${source.day.display()}",
-                    style = type.bodyMedium,
-                )
-                val max = if (source.reps == 1 && !result.substituted) "Single" else "Estimated 1RM"
-                Caption("$max · ${lifter.mass(result.maxKg)}$total")
                 Caption("$benchmark · ${lifter.mass(result.expectedKg)}$total")
-                result.conversion?.let {
-                    val ratio = if (it.confirmedPairs >= 2) "Personal ratio" else "Listed ratio"
-                    Caption("Estimated from ${lifter.mass(source.maxKg)} · $ratio ${it.ratio.display(3)}")
+                LiftEvidence(result, lifter, timeline.matched(result.source, range))
+                timeline.current.freshAlternatives[lift]?.let { alternative ->
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    Text("Recent variation · Excluded from score", style = type.labelLarge)
+                    LiftEvidence(alternative, lifter, timeline.matched(alternative.source, range))
                 }
-                Caption(
-                    listOfNotNull(
-                        if (result.lowConfidence) "Low confidence" else "Good confidence",
-                        "Stale".takeIf { result.stale },
-                        "Estimated with current profile".takeIf { result.usesCurrentProfileForPastSet },
-                    ).joinToString(" · "),
-                )
             }
             TextButton(onClick = { onAdd(lift.title) }, enabled = canAdd) {
                 Text("Log ${lift.title}", color = if (canAdd) colors.secondary else colors.onSurfaceVariant)
             }
         }
+    }
+}
+
+@Composable
+private fun LiftEvidence(result: LiftScore, lifter: LifterProfile, matched: MatchedProgress?) {
+    val source = result.source
+    val kind = if (result.substituted) "Converted" else "Direct"
+    val recency = if (result.stale) "Stale" else "Recent"
+    val effort = if (result.effortUnknown) "Effort unknown" else "Tested to failure"
+    val technique = if (source.confirmation.standardMet == true) "Technique confirmed" else "Technique unreviewed"
+    Text("$kind · $recency · ${source.day.display()}", style = MaterialTheme.typography.labelLarge)
+    Text("${source.name} · ${source.loggedSet}", style = MaterialTheme.typography.bodyMedium)
+    Caption("$effort · $technique")
+    val basis = when (source.movement.loggedLoad) {
+        LoggedLoad.ADDED -> " total"
+        LoggedLoad.EACH -> " combined"
+        LoggedLoad.TOTAL -> ""
+    }
+    val estimate = if (source.reps == 1) "Logged single" else "Estimated 1RM"
+    Caption("$estimate · ${lifter.mass(source.maxKg)}$basis")
+    BodyweightNote(result)
+    result.conversion?.let {
+        val ratio = if (it.confirmedPairs >= 2) "Personal ratio" else "Listed ratio"
+        val pairs = when (it.confirmedPairs) {
+            0 -> ""
+            1 -> " · 1 pair"
+            else -> " · ${it.confirmedPairs} pairs"
+        }
+        Caption("$ratio · Divide by ${it.ratio.display(3)}$pairs")
+        val total = if (result.lift == Lift.PULL_UP) " total" else ""
+        Caption("Estimated equivalent · ${lifter.mass(result.maxKg)}$total")
+    }
+    if (matched != null) {
+        Text("Matched work · ${matched.loadChange()}", style = MaterialTheme.typography.labelLarge)
+        Caption("${matched.earlier.day.display()} · ${matched.earlier.loggedSet}")
+        Caption("${matched.current.day.display()} · ${matched.current.loggedSet}")
+    }
+}
+
+@Composable
+private fun BodyweightNote(result: LiftScore) {
+    if (result.usesCurrentProfileForPastSet && result.source.movement.loggedLoad == LoggedLoad.ADDED) {
+        Caption("Total reconstructed with current bodyweight")
     }
 }
 
@@ -353,6 +402,10 @@ private fun EarlierReading(prior: GroupReading) {
             if (prior.flags.isNotEmpty()) Caption(prior.flags)
             for (lift in prior.sources) {
                 Caption("${lift.source.name} · ${lift.score.scoreText()} · ${lift.source.day.display()}")
+                val kind = if (lift.substituted) "Converted" else "Direct"
+                val effort = if (lift.effortUnknown) "Effort unknown" else "Tested to failure"
+                Caption("${lift.source.loggedSet} · $kind · $effort")
+                BodyweightNote(lift)
             }
         }
     }
@@ -366,8 +419,9 @@ private fun MethodDialog(onDismiss: () -> Unit) {
         title = { Text("How strength scores work") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("The scale changed", style = type.titleMedium)
-                Text("Home replaces the 0–5 scale with an index. A score of 100 represents the estimated median for a drug-tested raw competitor of your sex, age and bodyweight. Levels have new cutoffs. Compare still uses the original exercise tables.")
+                Text("What 100 means", style = type.titleMedium)
+                Text("100 means the lift matches its reference. A score of 80 means 80% of that load. Squat, bench and deadlift use historical raw powerlifting results from tested categories, adjusted for your age, sex and bodyweight.")
+                Text("Back, Shoulders and Arms use approximate targets based on the bench reference. SimpleJim sets the level cutoffs. Scores do not give percentile ranks. Compare uses separate exercise tables.")
                 for (level in StrengthLevel.entries) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(level.title)
@@ -376,15 +430,17 @@ private fun MethodDialog(onDismiss: () -> Unit) {
                 }
                 Text("What counts", style = type.titleMedium)
                 Text("Use a below-parallel back squat, deadlift from the floor, strict standing overhead press, overhand pull-up and Pendlay Row from the floor. For Arms, use a strict wall curl and close-grip bench.")
-                Text("Log Paused Bench Press for Chest. Bench Press sets saved before this update count as paused unless excluded in Review sets. New Bench Press sets keep their records but do not score Chest.")
-                Text("Singles use the logged load. For 2–10 reps we average Epley and Brzycki. Unknown effort gives a lower bound. We add both dumbbells and include bodyweight for pull-ups, chin-ups and dips.")
-                Text("For each lift, we find the highest estimated max from sets of 1–10 reps. If your best 1–5 rep set is within 5% of that max, we use it instead. Sets of 6–10 reps have low confidence.")
+                Text("Log Paused Bench Press for Chest. Bench Press sets saved before the two names were separated count as paused unless excluded in Review sets. New Bench Press records stay in History.")
+                Text("Singles use the logged load. For 2–10 reps we average Epley and Brzycki. An estimate can be high or low. Effort stays unknown unless you mark Tested to failure. We count both dumbbells and add current bodyweight for pull-ups, chin-ups and dips.")
+                Text("We use the highest estimate from 1–10 reps, preferring a 1–5 rep set if it reaches 95% of that estimate.")
+                Text("Direct and converted lifts", style = type.titleMedium)
+                Text("A direct lift scores through day 180. Days 0–90 are recent. On days 91–180 we show the latest eligible day as stale. A recent variation can appear beside it for context. After day 180 the set stays in History and an eligible variation can score.")
+                Text("Some variations require calibration. Confirm technique and failure on both lifts within 28 days. The 95% rule also selects each day’s tests. One accepted pair unlocks the listed ratio. Two or more use your median. Pairs count through day 365 from the later test.")
                 Text("Scores over time", style = type.titleMedium)
-                Text("Each date uses the best eligible set in the previous 90 days. Days 91–180 show a stale result. After 180 days that set drops out. Your records stay in History. Earlier estimates use your current profile. All compares each group to its first scored day.")
+                Text("Both dates use your current profile and reviews. All starts at each group’s first score. We show score changes only with recent, comparable sources and new results. Changing exercises, reps, reviews, contributing lifts or conversion ratios can change the score on its own.")
+                Text("Expand a lift to see matched work when available. We compare the heaviest load on the latest matching day within 90 days of each date. Exercise, reps and reviews must match the displayed set. All starts at the first matching day. Matching reviews can still hide differences in effort.")
                 Text("Overall strength", style = type.titleMedium)
                 Text("Legs, push and pull contribute equally using geometric means. A missing lift makes its region provisional. A missing region or more than two substitutions leaves overall unscored. Arms is estimated separately and excluded from overall.")
-                Text("Benchmarks for Back, Shoulders and Arms use ratios of expected bench strength. These estimates are approximate. The scores are not percentiles.")
-                Text("A direct lift takes priority until it expires. Some variations can fill a missing lift. Confirm both tests within 28 days to calibrate. One pair unlocks the listed ratio, two or more use your median. Pairs expire after 180 days.")
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },

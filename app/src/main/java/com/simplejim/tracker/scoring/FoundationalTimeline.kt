@@ -14,6 +14,7 @@ internal data class FoundationalTimeline(
     val past: Map<StrengthRange, ScoresOnDate>,
     val first: Map<StrengthGroup, FirstRating>,
     val nextSessionAt: Long?,
+    val matchedWork: Map<SetKey, Map<StrengthRange, MatchedProgress>> = emptyMap(),
 )
 
 internal fun foundationalTimeline(
@@ -34,8 +35,14 @@ internal fun foundationalTimeline(
     val past = StrengthRange.entries.mapNotNull { range ->
         range.cutoff(today)?.let { range to snapshot(it) }
     }.toMap()
+    val current = snapshot(today)
+    val displayed = current.lifts.values + current.freshAlternatives.values
+    val matchedWork = displayed.filterNot { it.stale }.associate { score ->
+        val source = score.source
+        source.key to matchedWorkByRange(source, log?.performances?.get(source.movement).orEmpty(), today)
+    }
     return FoundationalTimeline(
-        today, snapshot(today), past, log?.firstRatings().orEmpty(), history.nextSessionAfter(now),
+        today, current, past, log?.firstRatings().orEmpty(), history.nextSessionAfter(now), matchedWork,
     )
 }
 

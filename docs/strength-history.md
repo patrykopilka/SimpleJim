@@ -23,7 +23,7 @@ Expand a group to see its lifts, source sets and benchmarks. Use the **Log** but
 
 ### Reading a score
 
-Home replaces the 0–5 scale with an index. A lift scores `100 × max / expected max`. **100** represents the estimated median for a drug-tested raw competitor of your age, sex and bodyweight. Back, Shoulders and Arms use estimated benchmarks derived from the expected bench press. The index has no percentile interpretation. **Compare** in the optional catalog keeps its original exercise tables.
+Home scores each lift as `100 × max / reference load`. **100** means your max matches the reference. Squat, bench and deadlift use historical raw powerlifting results from drug-tested categories, adjusted for age, sex and bodyweight. Back, Shoulders and Arms use estimates derived from the bench reference. The index gives no percentile rank. The levels below are app-defined bands. **Compare** keeps its original exercise tables.
 
 | Level | Score |
 | --- | --- |
@@ -36,25 +36,33 @@ Home replaces the 0–5 scale with an index. A lift scores `100 × max / expecte
 
 Back and Arms each use the geometric mean of their two lift scores. Overall strength gives equal weight to legs (squat and deadlift), push (bench and overhead press) and pull (pull-up and row), using geometric means within and across regions. Arms stays separate. One available lift can carry a pair provisionally. A missing region or more than two substitutions leaves overall strength unscored.
 
+Check coverage alongside the score to see how many lifts contributed. A score can change when a lift enters or leaves the calculation, even if your other lifts stayed the same.
+
 ### Which sets count
 
 Enter the total barbell load, the weight of **one** dumbbell or the added load for pull-ups, chin-ups and dips. Home counts both dumbbells and adds current bodyweight to the last three movements. A single uses the total load directly. For 2–10 reps Home averages Epley and Brzycki, `(load × (1 + reps / 30) + load × 36 / (37 − reps)) / 2`. Sets above 10 reps stay in History. Calculations use kilograms and round only for display.
 
-Home matches the saved exercise name independently of the catalog muscle. Bench Press sets already saved when you first open this update count as paused unless excluded in **Review sets**. New Bench Press sets remain in History and Compare. Choose Paused Bench Press for new Chest scores. Shoulder Press, Overhead Press and old Military Press sets count for Shoulders. Bent Over Row and Barbell Row never qualify as Pendlay Row.
+Home matches the saved exercise name independently of the catalog muscle. Bench Press sets saved before the app first separated Bench Press from Paused Bench Press count as paused unless excluded in **Review sets**. New Bench Press sets remain in History and Compare, even when backdated. Choose Paused Bench Press for new Chest scores. Shoulder Press, Overhead Press and old Military Press sets count for Shoulders. Bent Over Row and Barbell Row never qualify as Pendlay Row.
 
-Use **Review sets** to confirm technique and effort. **No** excludes that set from scoring while preserving its record. **Reset** clears the review. Mark **Tested to failure** only for a confirmed test. Without that confirmation the score is a lower bound. Sets of 6–10 reps have low confidence.
+Use **Review sets** to confirm technique and effort. **No** excludes that set from scoring while preserving its record. **Reset** clears the review. Mark **Tested to failure** only for a confirmed test. Otherwise Home treats effort as unknown. A single records the load you lifted. A multiple-rep estimate can be above or below your actual one-rep max, even for a confirmed test.
 
 An eligible direct lift always takes priority. Dumbbell bench, trap or hex bar deadlifts with known handle height and chin-ups can stand in immediately. Low handles use 1.08 and high handles use 1.15. Unknown handle heights never convert. Incline bench, Smith bench, dips, front squats and standing or seated dumbbell presses require calibration. Dumbbell Shoulder Press means standing. Choose Seated Dumbbell Shoulder Press for the seated variation. Home divides the variation max by the conversion ratio.
 
-For calibration, confirm technique and effort for both lifts tested within 28 days of each other. Each daily test selection prefers 1–5 reps. One accepted pair unlocks the listed ratio. Two or more use the median of your variation-to-direct ratios. Deviations above 25% need three consistent pairs on the same side. Each pair expires after 180 days from the later test.
+For calibration, confirm technique and **Tested to failure** on both movements. Home selects one test per movement per day using the same 5% rule described below. It pairs tests up to 28 days apart, oldest first, using each daily test once per variation. One accepted pair unlocks the listed ratio. Two or more use the median of your variation-to-direct ratios. Deviations above 25% need three consistent pairs on the same side.
+
+A pair counts through day 365 after the later test. This lets a new variation set use the calibration after the direct result expires. It never extends a set’s 180-day scoring window.
 
 ### Comparing dates
 
-Select **1M**, **3M**, **6M**, **1Y** or **5Y** to compare the current score with the selected local date. **All** uses each group's first scored day. **Now** hides the comparison. Solid green marks current results and dashed blue marks earlier results. Earlier scores are estimates using your current profile.
+Select **1M**, **3M**, **6M**, **1Y** or **5Y** to compare today with an earlier local date. **All** uses each group’s first scored day, so it has no single earlier overall score. **Now** hides the comparison. Solid green marks current results and dashed blue marks earlier results. Home recalculates both dates using your current profile and set reviews. Only workouts and tests performed by each date count.
 
-Each date has its own 90-day window. For each lift, Home finds the highest estimated max among eligible sets of 1–10 reps in that window. If the best 1–5 rep set is within 5% of that max, Home uses the shorter set’s estimate. Otherwise it uses the highest estimate. For example, a 45 lb × 5 warm-up estimates about 52 lb, so 275 lb × 6 wins with an estimate of about 325 lb.
+Sets from day 0 through day 90 are recent at each date. For each lift, Home finds the highest estimated max among eligible sets of 1–10 reps in that window. If the best 1–5 rep set reaches at least 95% of that max, Home uses the shorter set’s estimate. Otherwise it uses the highest estimate. For example, a 45 lb × 5 warm-up estimates about 52 lb, so 275 lb × 6 wins with an estimate of about 325 lb.
 
-The same rule applies to stand-ins after conversion. If no fresh set remains, Home carries the winning set from the most recent eligible day as **Stale** through day 180. A stale direct lift still takes priority over a fresh stand-in. After day 180 the set expires from scoring. Lifetime records remain available in Strength history.
+If no recent set remains, Home applies the same rule to the latest eligible day from 91 through 180 days ago and marks the result **Stale**. Stand-ins follow the same rules after conversion. A stale direct lift still determines the score. Home can show a recent converted variation alongside it for context only. After day 180 a set leaves scoring and stays in Strength history.
+
+**Score changes** require the same contributing lifts and recent results on both dates. Each lift must match on movement, exercise name, reps, technique and effort reviews, and conversion ratio. Home treats hyphens as spaces and ignores case and extra spaces. Conventional and sumo deadlifts stay separate for comparisons. Each replacement set must come from a day after the earlier comparison date.
+
+**Matched work** compares logged loads for the same movement, exercise name, reps and reviews as the displayed recent source set. For each comparison date, Home finds the latest matching day 0–90 days back and takes the heaviest matching load that day. The newer day must fall after the earlier comparison date. **All** starts on the first matching day. This comparison uses added weight for pull-ups, chin-ups and dips and weight per dumbbell. The latest matching work can differ from the set behind the highest estimate.
 
 ## Three separate measures in Strength history
 
