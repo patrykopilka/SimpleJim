@@ -136,7 +136,8 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
         }
         if (availableUnits.size > 1) {
             for (option in availableUnits) {
-                FilterChip(selected = unit == option, onClick = { unitChoice = option }, label = { Text(option) })
+                val title = if (option.isSignedLoad()) "1RM ${option.substringAfter('-')}" else option
+                FilterChip(selected = unit == option, onClick = { unitChoice = option }, label = { Text(title) })
             }
         }
     }
@@ -177,12 +178,19 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
     val label = when (unit) {
         "reps" -> "Reps"
         "sec" -> "Duration (seconds)"
+        "load-lb", "load-kg" -> "1RM load adjustment (${unit.substringAfter('-')})"
         else -> when (load) {
             LoadConvention.CARRY -> "Per hand over 20 m ($unit)"
             LoadConvention.DUMBBELL -> "1RM per dumbbell ($unit)"
             LoadConvention.BAR -> "1RM including bar ($unit)"
             else -> "1RM ($unit)"
         }
+    }
+    if (unit.isSignedLoad()) {
+        Text(
+            "Enter a negative number for assistance, 0 for bodyweight or a positive number for extra weight.",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
     OutlinedTextField(
         value = input,
@@ -192,17 +200,30 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>, load: LoadConv
         singleLine = true,
         isError = invalid,
         supportingText = if (invalid) {
-            { Text(if (unit == "reps") "Enter a positive whole number." else "Enter a number above zero.") }
+            {
+                Text(
+                    when {
+                        unit == "reps" -> "Enter a positive whole number."
+                        unit.isSignedLoad() -> "Enter a number, such as −5, 0 or +10."
+                        else -> "Enter a number above zero."
+                    },
+                )
+            }
         } else null,
         shape = MaterialTheme.shapes.medium,
         keyboardOptions = KeyboardOptions(
-            keyboardType = if (unit == "reps") KeyboardType.Number else KeyboardType.Decimal,
+            keyboardType = when {
+                unit == "reps" -> KeyboardType.Number
+                // Some decimal keyboards omit the minus key.
+                unit.isSignedLoad() -> KeyboardType.Text
+                else -> KeyboardType.Decimal
+            },
             imeAction = ImeAction.Done,
         ),
     )
     val row = groupRows.singleOrNull { it.axis == axis }
     if (row != null) {
-        val band = highestBand(measurement, row.levels)
+        val band = highestBand(measurement, row.levels, signedLoad = unit.isSignedLoad())
         if (measurement != null) {
             Text(
                 text = when {
@@ -282,7 +303,10 @@ private fun ThresholdTable(row: StandardRow, band: String?) {
             ) {
                 Text(label, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    row.levels[index]?.let { "${standardNumber(it)} ${row.unit}" } ?: "< 1 rep",
+                    row.levels[index]?.let {
+                        val sign = if (row.unit.isSignedLoad() && it > 0) "+" else ""
+                        "$sign${standardNumber(it)} ${row.unit.removePrefix("load-")}"
+                    } ?: "< 1 rep",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                 )

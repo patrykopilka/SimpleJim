@@ -71,4 +71,22 @@ class StandardsDataTest {
             parseCatalog(unweighted, sequenceOf(kg.replace("bodyweight", "age")))
         }
     }
+
+    @Test fun assistedAndAddedLoadsHaveIndependentSignedThresholds() {
+        val signed = "Sample\tF\tload-kg\tbodyweight\t60\t-10\t-0\t5\t12\t20"
+        val row = parseCatalog(unweighted, sequenceOf(signed)).standards.getValue("Sample").single()
+        assertEquals("kg", row.bodyweightUnit)
+        fun result(input: String) = highestBand(comparisonValue(input, row.unit), row.levels, row.unit.isSignedLoad())
+        assertEquals(null, result("-11"))
+        assertEquals("Beginner", result("−9,5"))
+        assertEquals("Novice", result("0"))
+        assertEquals("Intermediate", result("+5"))
+        assertEquals(null, result("--2"))
+        assertEquals(null, result("+"))
+        assertEquals(null, comparisonValue("-10", "kg"))
+        assertEquals(null, comparisonValue("0", "lb"))
+        assertThrows(IllegalArgumentException::class.java) {
+            parseCatalog(templates, sequenceOf(signed.replace("load-kg", "kg")))
+        }
+    }
 }

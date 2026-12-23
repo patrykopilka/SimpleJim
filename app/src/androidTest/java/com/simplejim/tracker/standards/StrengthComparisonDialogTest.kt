@@ -110,6 +110,27 @@ class StrengthComparisonDialogTest {
         visible("Below the Beginner threshold")
     }
 
+    @Test
+    fun signedWeightAndRepsNeverShareAnInputOrAThreshold() {
+        show(
+            StandardRow("M", "reps", "overall", null, listOf(null, 5.0, 10.0, 15.0, 20.0)),
+            StandardRow("M", "load-kg", "overall", null, listOf(-10.0, -2.0, 0.0, 5.0, 12.0)),
+        )
+        enter("Reps", "5")
+        visible("Meets the Novice threshold")
+        click("1RM kg")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+        enter("1RM load adjustment (kg)", "-10")
+        visible("Meets the Beginner threshold")
+        enter("1RM load adjustment (kg)", "0")
+        visible("Meets the Intermediate threshold")
+        enter("1RM load adjustment (kg)", "+5")
+        visible("Meets the Advanced threshold")
+        visible("+5 kg")
+        click("reps")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+    }
+
     private fun show(vararg rows: StandardRow) {
         compose.setContent {
             SimpleJimTheme {

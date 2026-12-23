@@ -26,11 +26,11 @@ internal data class StandardRow(
     val axis: Double?,
     // A null threshold is the literal "<1" used for reps, never missing data.
     val levels: List<Double?>,
-    val bodyweightUnit: String = if (unit == "kg") "kg" else "lb",
+    val bodyweightUnit: String = if (unit == "kg" || unit == "load-kg") "kg" else "lb",
 )
 
 internal val sexes = listOf("M", "F")
-internal val units = listOf("lb", "kg", "reps", "sec")
+internal val units = listOf("lb", "kg", "reps", "sec", "load-lb", "load-kg")
 internal val dimensions = listOf("overall", "bodyweight", "age")
 
 internal fun StandardRow.isUsable(): Boolean {
@@ -88,11 +88,15 @@ internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): E
         require(!metricAxis || cells[3] == "bodyweight")
         val unit = if (metricAxis) cells[2].removeSuffix("-kg") else cells[2]
         val levels = cells.drop(5).map {
-            if (unit == "reps" && it == "<1") null else number(it)
+            when {
+                unit == "reps" && it == "<1" -> null
+                unit.isSignedLoad() && it.startsWith('-') -> -number(it.drop(1))
+                else -> number(it)
+            }
         }
         val row = StandardRow(
             cells[1], unit, cells[3], axis, levels,
-            bodyweightUnit = if (metricAxis || unit == "kg") "kg" else "lb",
+            bodyweightUnit = if (metricAxis || unit == "kg" || unit == "load-kg") "kg" else "lb",
         )
         require(row.isUsable())
         require(seen.add(RowKey(cells[0], row.sex, row.unit, row.dimension, row.bodyweightUnit, row.axis)))
