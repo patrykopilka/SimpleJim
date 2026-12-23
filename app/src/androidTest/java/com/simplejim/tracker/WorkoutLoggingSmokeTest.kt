@@ -5,6 +5,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
@@ -44,6 +46,15 @@ class WorkoutLoggingSmokeTest {
                 }
             }
             compose.onNodeWithText("Strength profile").assertIsDisplayed()
+            compose.onNodeWithText("Athlete rating").assertDoesNotExist()
+            compose.onNodeWithText("Running times").assertDoesNotExist()
+            compose.onNodeWithText("Athlete").performClick().assertIsSelected()
+            compose.waitUntil(timeoutMillis = 10_000) {
+                compose.onAllNodesWithText("Log a run").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Strength profile").assertDoesNotExist()
+            compose.onNodeWithText("Log a run").performScrollTo().performClick()
+            compose.onNodeWithText("Cardio").assertIsSelected()
             compose.onNodeWithText("Track").performClick()
             compose.onNodeWithText("Home").performClick()
             compose.onNodeWithText("Strength profile").assertIsDisplayed()

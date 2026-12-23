@@ -74,7 +74,6 @@ internal fun StrengthHome(
     loadFailed: Boolean,
     draftError: Boolean,
     hasDraft: Boolean,
-    athleteCard: @Composable (Modifier, StrengthRange?) -> Unit = { _, _ -> },
 ) {
     var help by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -89,9 +88,6 @@ internal fun StrengthHome(
         horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 20.dp),
     ) {
-        if (adult && timeline != null) {
-            item(key = "athlete") { athleteCard(panel.padding(top = 10.dp), range) }
-        }
         item {
             Row(panel, verticalAlignment = Alignment.CenterVertically) {
                 Text("Strength profile", Modifier.weight(1f).semantics { heading() }, style = type.titleLarge)
@@ -151,7 +147,7 @@ internal fun StrengthHome(
                     if (adult) {
                         OverallScore(current, timeline.recent, range?.let { timeline.past[it] })
                         if (timeline.first.isNotEmpty()) {
-                            StrengthRangeSelector(range, onRangeChange)
+                            StrengthRangeSelector(range, onSelect = onRangeChange)
                             if (range != null) {
                                 ProgressLegend(range, timeline.today, axes.any { it.previous != null })
                             }
@@ -176,7 +172,6 @@ internal fun StrengthHome(
                 if (!hasDraft && !draftError) TextButton(onClick = onTrack) { Text("Log a workout") }
                 TextButton(onClick = onHistory) { Text("View strength history") }
             }
-            item(key = "running-times") { athleteCard(panel.padding(top = 10.dp), null) }
             return@LazyColumn
         }
         item {

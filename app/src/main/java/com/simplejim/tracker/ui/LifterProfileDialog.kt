@@ -92,7 +92,7 @@ internal fun LifterProfileDialog(
             ) {
                 Text("Lifter profile", Modifier.semantics { heading() }, style = type.titleLarge)
                 Text(
-                    "Home uses your current age, sex and weight to score lifts and runs, including earlier workouts. Your profile stays on this device.",
+                    "Home and Athlete use your current age, sex and weight to score lifts and runs, including earlier workouts. Your profile stays on this device.",
                     style = type.bodyMedium, color = colors.onSurfaceVariant,
                 )
                 ProfileChoices("Sex", listOf("M" to "Male", "F" to "Female"), sex) { sex = it }
@@ -156,7 +156,7 @@ internal fun LifterProfileDialog(
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Remove profile?") },
-            text = { Text("Home scores will be hidden. Your saved workouts and personal records will stay available.") },
+            text = { Text("Scores on Home and Athlete will be hidden. Your saved workouts and personal records will stay available.") },
             confirmButton = {
                 TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },

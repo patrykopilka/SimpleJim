@@ -25,6 +25,8 @@ Strength history charts show 12 sessions at a time. Use **Older** and **Newer** 
 
 **Home** works offline in a fresh checkout. Choose **Set up profile** and enter age, sex and bodyweight. Adults can open any of the [six strength groups](docs/strength-history.md#strength-dashboard) to log a lift, inspect a score or compare earlier dates. Under 18, use **View strength history** to follow personal progress.
 
+**Athlete** shows overall strength and running level side by side, with a combined rating for all time and the last 90 days. Choose **Review run** to confirm, exclude or mark an all-out effort. Dated comparisons carry between Home and Athlete. Without an adult profile, Athlete shows running times only.
+
 An optional local catalog adds exercise templates and the original table comparisons under **Track → Quick add → Browse**. Keep the private catalog, reference tables and any APK containing them out of Git.
 
 ## Get started

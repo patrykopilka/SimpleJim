@@ -3,6 +3,7 @@ package com.simplejim.tracker.ui.theme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,12 +15,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -34,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simplejim.tracker.R
@@ -107,12 +111,34 @@ internal fun Masthead(
         }
     }
 
+    AppTabs(selected, select, Modifier.padding(top = if (keyboardVisible || kilo) 0.dp else 6.dp))
+}
+
+@Composable
+internal fun AppTabs(selected: SimpleJimTab, select: (SimpleJimTab) -> Unit, modifier: Modifier = Modifier) {
+    val design = LocalDesign.current
+    val c = MaterialTheme.colorScheme
+    val underline = design == Design.Kilo || design == Design.Classic
     val solid = design == Design.Bro || design == Design.Rat
-    Column(Modifier.padding(top = if (keyboardVisible || kilo) 0.dp else 6.dp)) {
+    val tabs = SimpleJimTab.entries
+    val style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    val measurer = rememberTextMeasurer()
+    val widest = tabs.maxOf { measurer.measure(it.name, style).size.width }
+    val tabWidth = with(LocalDensity.current) { maxOf(48.dp, widest.toDp() + 14.dp) }
+    val scroll = rememberScrollState()
+    val overflow = scroll.maxValue
+    val viewport = scroll.viewportSize
+    LaunchedEffect(selected, overflow, viewport) {
+        if (overflow in 1 until Int.MAX_VALUE) {
+            val center = (viewport + overflow) * (tabs.indexOf(selected) + 0.5f) / tabs.size
+            scroll.scrollTo((center - viewport / 2f).toInt().coerceIn(0, overflow))
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().selectableGroup(),
+            Modifier.horizontalScroll(scroll).width(maxOf(maxWidth, tabWidth * tabs.size)).selectableGroup(),
         ) {
-            for (tab in SimpleJimTab.entries) {
+            for (tab in tabs) {
                 val active = tab == selected
                 val fill = if (active && solid) c.primary else Color.Transparent
                 val label = when {
@@ -123,15 +149,15 @@ internal fun Masthead(
                 Box(
                     Modifier.weight(1f).heightIn(min = 48.dp)
                         .selectable(active, role = Role.Tab, onClick = { select(tab) })
-                        .padding(if (kilo) 0.dp else 4.dp)
+                        .padding(if (underline) 0.dp else 4.dp)
                         .background(fill, design.shapes.medium),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         tab.name, color = label, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 14.sp,
+                        style = style, maxLines = 1, softWrap = false,
                     )
-                    if (active && kilo) {
+                    if (active && underline) {
                         Box(Modifier.align(Alignment.BottomCenter).width(42.dp).height(3.dp).background(c.primary))
                     }
                     if (active && design == Design.Wizard) {
@@ -150,6 +176,7 @@ internal fun Masthead(
             }
         }
         HorizontalDivider(
+            modifier = Modifier.align(Alignment.BottomCenter),
             color = if (design == Design.Bro) c.onBackground else c.outlineVariant,
             thickness = if (design == Design.Bro) 2.dp else 1.dp,
         )

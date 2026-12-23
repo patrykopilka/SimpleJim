@@ -49,8 +49,8 @@ internal fun rememberHomeTimeline(
     lifter: LifterProfile?,
     confirmations: Map<SetKey, Confirmation>,
     legacyBenchSessionIds: Set<Long>,
-    cardio: List<CardioEntryEntity>?,
-    runReviews: Map<String, RunReview>,
+    cardio: List<CardioEntryEntity>? = null,
+    runReviews: Map<String, RunReview> = emptyMap(),
 ): HomeTimeline? = rememberProjection(
     history, lifter, confirmations, legacyBenchSessionIds, cardio, refresh = runReviews,
 ) { now, zone ->

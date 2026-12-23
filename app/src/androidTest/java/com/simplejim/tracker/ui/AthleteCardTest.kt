@@ -6,8 +6,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -54,6 +56,7 @@ class AthleteCardTest {
             lift("Squat", 386.0), lift("Paused Bench Press", 265.0), lift("Pendlay Row", 217.5),
         ))
         val history = if (withStrength) listOf(session) else emptyList()
+        val range = mutableStateOf(comparison)
         compose.setContent {
             val lifter = person.value
             val strength = foundationalTimeline(history, lifter, emptyMap(), now, ZoneOffset.UTC)
@@ -61,7 +64,7 @@ class AthleteCardTest {
             SimpleJimTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     AthleteCard(
-                        Modifier, HomeTimeline(strength, running, emptyMap()), comparison,
+                        Modifier, HomeTimeline(strength, running, runReviews), range.value, { range.value = it },
                         adult = lifter != null && lifter.age >= 18, loadFailed = running == null,
                         onRetry = { retry = true }, onReview = { reviewed = true }, onLogRun = { log = true },
                     )
@@ -90,6 +93,12 @@ class AthleteCardTest {
         find("Through ${today.minusYears(1).display()}").performScrollTo().assertIsDisplayed()
         find("No earlier score").assertExists()
         find("Outdoor run · 5 km in 40:00").assertExists()
+        compose.onNodeWithContentDescription("All time").assertDoesNotExist()
+        compose.onNodeWithContentDescription("1 year ago").assertIsSelected()
+        compose.onNodeWithContentDescription("Current only").performScrollTo().performClick().assertIsSelected()
+        find("Through ").assertDoesNotExist()
+        compose.onNodeWithContentDescription("1 month ago").performScrollTo().performClick().assertIsSelected()
+        find("Through ${today.minusMonths(1).display()}").assertExists()
         find("Check the time").assertExists()
         find("Review run").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(reviewed) }
