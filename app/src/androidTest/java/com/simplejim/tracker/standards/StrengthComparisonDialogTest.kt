@@ -76,6 +76,40 @@ class StrengthComparisonDialogTest {
         compose.onNodeWithText("Beginner").assertDoesNotExist()
     }
 
+    @Test
+    fun switchingBodyweightUnitsRequiresASeparateSelectionButKeepsRepInput() {
+        show(
+            StandardRow("M", "reps", "bodyweight", 110.0, listOf(null, null, 4.0, 7.0, 10.0)),
+            StandardRow("M", "reps", "bodyweight", 110.0, List(5) { null }, bodyweightUnit = "kg"),
+        )
+        click("Select bodyweight (lb)")
+        compose.onNodeWithText("110 lb").performClick()
+        enter("Reps", "4")
+        visible("Meets the Intermediate threshold")
+        click("Bodyweight in kg")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+        click("Select bodyweight (kg)")
+        compose.onNodeWithText("110 kg").performClick()
+        visible("All thresholds are below one rep. No distinct level is available.")
+        compose.onNodeWithText("Meets the", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun enteringAnAgeUsesItsOwnThresholdsEvenWhenCloseToOverall() {
+        show(
+            StandardRow("M", "kg", "overall", null, listOf(16.0, 23.0, 40.0, 43.0, 50.0)),
+            StandardRow("M", "kg", "age", 30.0, listOf(15.0, 23.0, 40.0, 43.0, 50.0)),
+        )
+        enter("1RM (kg)", "15")
+        visible("Below the Beginner threshold")
+        click("Age")
+        click("Select age (years)")
+        compose.onNodeWithText("30 years").performClick()
+        visible("Meets the Beginner threshold")
+        click("Overall")
+        visible("Below the Beginner threshold")
+    }
+
     private fun show(vararg rows: StandardRow) {
         compose.setContent {
             SimpleJimTheme {
@@ -85,8 +119,9 @@ class StrengthComparisonDialogTest {
     }
 
     private fun enter(label: String, value: String) {
-        compose.onNode(hasSetTextAction() and hasText(label))
-            .performScrollTo().performTextReplacement(value).performImeAction()
+        val field = compose.onNode(hasSetTextAction() and hasText(label))
+        field.performScrollTo().performTextReplacement(value)
+        field.performImeAction()
     }
 
     private fun click(label: String) {

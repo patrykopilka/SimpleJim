@@ -315,6 +315,7 @@ private fun TrackScreen(
             item {
                 QuickAddRow(
                     presets = state.quickPresets,
+                    enabled = !state.draftBusy && state.pendingDraftReplacement == null,
                     onAddPresetExercise = onAddPresetExercise,
                 )
             }
@@ -372,6 +373,7 @@ private fun TrackScreen(
 
 @Composable
 private fun QuickAddRow(
+    enabled: Boolean,
     presets: List<String>,
     onAddPresetExercise: (String) -> Unit,
 ) {
@@ -383,11 +385,11 @@ private fun QuickAddRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            BrowseExercisesButton(onAddPresetExercise)
+            BrowseExercisesButton(enabled, onAddPresetExercise)
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(presets) { preset ->
-                OutlinedButton(onClick = { onAddPresetExercise(preset) }) {
+                OutlinedButton(enabled = enabled, onClick = { onAddPresetExercise(preset) }) {
                     Text(preset)
                 }
             }

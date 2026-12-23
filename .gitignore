@@ -7,3 +7,6 @@ local.properties
 .idea/workspace.xml
 *.iml
 .DS_Store
+
+# Locally licensed screenshot extracts. Keep out of version control.
+/app/src/debug/assets/private-standards/

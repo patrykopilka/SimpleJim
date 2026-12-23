@@ -25,6 +25,7 @@ class StrengthBandsTest {
         for (bad in listOf("", "  ", "0", "-1", "NaN", "Infinity", "1e2", "1:30", "3.1.4", "5 lb")) {
             assertNull(comparisonValue(bad, "lb"))
         }
+        assertNull(comparisonValue("1".repeat(100_000), "kg"))
         assertNull(comparisonValue("2.5", "reps"))
         assertNull(comparisonValue("1", "unknown"))
         assertNull(highestBand(null, tied))

@@ -46,24 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-private val sexes = listOf("M", "F")
-private val units = listOf("lb", "kg", "reps", "sec")
-private val dimensions = listOf("overall", "bodyweight", "age")
-
-private fun StandardRow.isUsable(): Boolean {
-    if (sex !in sexes || unit !in units || !usableThresholds(levels)) return false
-    return when (dimension) {
-        "overall" -> axis == null
-        "bodyweight", "age" -> axis != null && axis.isFinite() && axis > 0
-        else -> false
-    }
-}
-
-@Composable
-internal fun StrengthComparisonDialog(name: String, onDismiss: () -> Unit) {
-    StrengthComparisonDialog(name, rememberStandards(name), onDismiss)
-}
-
 @Composable
 internal fun StrengthComparisonDialog(name: String, source: List<StandardRow>, onDismiss: () -> Unit) {
     val rows = remember(source) { source.filter { it.isUsable() }.distinct() }
@@ -126,7 +108,11 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>) {
     val groups = dimensions.filter { group -> choices.any { it.dimension == group } }
     var groupChoice by rememberSaveable(name) { mutableStateOf(groups.first()) }
     val dimension = groupChoice.takeIf { it in groups } ?: groups.first()
-    var axis by rememberSaveable(name, sex, unit, dimension) { mutableStateOf<Double?>(null) }
+    val references = choices.filter { it.dimension == dimension }
+    val weightUnits = references.map { it.bodyweightUnit }.distinct()
+    var bodyweightChoice by rememberSaveable(name) { mutableStateOf("lb") }
+    val bodyweightUnit = bodyweightChoice.takeIf { it in weightUnits } ?: weightUnits.first()
+    var axis by rememberSaveable(name, sex, unit, dimension, bodyweightUnit) { mutableStateOf<Double?>(null) }
     // Never reinterpret the previous measurement in a different unit.
     var input by rememberSaveable(name, unit) { mutableStateOf("") }
 
@@ -160,11 +146,22 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>) {
             }
         }
     }
-    val groupRows = choices.filter { it.dimension == dimension }
+    if (dimension == "bodyweight" && weightUnits.size > 1) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (option in weightUnits) {
+                FilterChip(
+                    selected = bodyweightUnit == option,
+                    onClick = { bodyweightChoice = option },
+                    label = { Text("Bodyweight in $option") },
+                )
+            }
+        }
+    }
+    val groupRows = references.filter { it.bodyweightUnit == bodyweightUnit }
     if (dimension != "overall") {
         AxisSelector(
             dimension = dimension,
-            unit = unit,
+            unit = bodyweightUnit,
             values = groupRows.mapNotNull { it.axis }.distinct().sorted(),
             selected = axis,
             onSelect = { axis = it },
@@ -175,11 +172,15 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>) {
     val label = when (unit) {
         "reps" -> "Reps"
         "sec" -> "Duration (seconds)"
-        else -> "1RM ($unit)"
+        else -> when {
+            name == "Farmers Walk" -> "Per hand over 20 m ($unit)"
+            "Dumbbell" in name || name == "Hammer Curl" -> "1RM per dumbbell ($unit)"
+            else -> "1RM ($unit)"
+        }
     }
     OutlinedTextField(
         value = input,
-        onValueChange = { input = it },
+        onValueChange = { if (it.length <= MAX_COMPARISON_LENGTH) input = it },
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
@@ -198,7 +199,11 @@ private fun ComparisonForm(name: String, rows: List<StandardRow>) {
         val band = highestBand(measurement, row.levels)
         if (measurement != null) {
             Text(
-                text = if (band == null) "Below the Beginner threshold" else "Meets the $band threshold",
+                text = when {
+                    row.levels.last() == null -> "All thresholds are below one rep. No distinct level is available."
+                    band == null -> "Below the Beginner threshold"
+                    else -> "Meets the $band threshold"
+                },
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.secondary,
@@ -271,7 +276,7 @@ private fun ThresholdTable(row: StandardRow, band: String?) {
             ) {
                 Text(label, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "${standardNumber(row.levels[index])} ${row.unit}",
+                    row.levels[index]?.let { "${standardNumber(it)} ${row.unit}" } ?: "< 1 rep",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                 )

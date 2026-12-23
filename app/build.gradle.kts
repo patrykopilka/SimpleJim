@@ -19,8 +19,8 @@ android {
 
     buildTypes {
         debug {
-            // Keep the schema 3 preview away from the strength-only installation.
-            applicationIdSuffix = ".cardioqa"
+            // Keep local standards and synthetic workouts isolated from the cardio preview.
+            applicationIdSuffix = ".standardsqa"
         }
 
         release {

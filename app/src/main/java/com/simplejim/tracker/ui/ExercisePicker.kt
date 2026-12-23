@@ -44,12 +44,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.simplejim.tracker.standards.ExerciseTemplate
 import com.simplejim.tracker.standards.StrengthComparisonDialog
-import com.simplejim.tracker.standards.rememberExerciseTemplates
+import com.simplejim.tracker.standards.rememberExerciseCatalog
 
 @Composable
-internal fun BrowseExercisesButton(onAddPresetExercise: (String) -> Unit) {
+internal fun BrowseExercisesButton(enabled: Boolean, onAddPresetExercise: (String) -> Unit) {
+    val catalog = rememberExerciseCatalog()
+    if (catalog.templates.isEmpty()) return
     var browsing by rememberSaveable { mutableStateOf(false) }
     TextButton(
+        enabled = enabled,
         onClick = { browsing = true },
         modifier = Modifier.semantics { contentDescription = "Browse exercises" },
     ) {
@@ -58,13 +61,14 @@ internal fun BrowseExercisesButton(onAddPresetExercise: (String) -> Unit) {
     if (browsing) {
         var comparison by rememberSaveable { mutableStateOf<String?>(null) }
         ExercisePicker(
-            templates = rememberExerciseTemplates(),
+            templates = catalog.templates,
+            canAdd = enabled,
             onAdd = onAddPresetExercise,
             onCompare = { comparison = it },
             onDismiss = { browsing = false },
         )
         comparison?.let { name ->
-            StrengthComparisonDialog(name = name, onDismiss = { comparison = null })
+            StrengthComparisonDialog(name, catalog.standards[name].orEmpty()) { comparison = null }
         }
     }
 }
@@ -74,6 +78,7 @@ private val wordBreak = Regex("[^\\p{L}\\p{N}]+")
 @Composable
 internal fun ExercisePicker(
     templates: List<ExerciseTemplate>,
+    canAdd: Boolean = true,
     onAdd: (String) -> Unit,
     onCompare: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -111,7 +116,7 @@ internal fun ExercisePicker(
                 }
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = { if (it.length <= 256) query = it },
                     label = { Text("Search exercises") },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     singleLine = true,
@@ -144,6 +149,7 @@ internal fun ExercisePicker(
                     items(matches) { exercise ->
                         ExerciseChoice(
                             exercise = exercise,
+                            canAdd = canAdd,
                             onAdd = {
                                 onAdd(exercise.name)
                                 onDismiss()
@@ -162,11 +168,11 @@ internal fun ExercisePicker(
 }
 
 @Composable
-private fun ExerciseChoice(exercise: ExerciseTemplate, onAdd: () -> Unit, onCompare: () -> Unit) {
+private fun ExerciseChoice(exercise: ExerciseTemplate, canAdd: Boolean, onAdd: () -> Unit, onCompare: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             modifier = Modifier.weight(1f)
-                .clickable(role = Role.Button, onClickLabel = "Add to workout", onClick = onAdd)
+                .clickable(enabled = canAdd, role = Role.Button, onClickLabel = "Add to workout", onClick = onAdd)
                 .heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.Center,
         ) {

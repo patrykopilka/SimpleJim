@@ -1,0 +1,109 @@
+package com.simplejim.tracker.standards
+
+import android.content.res.AssetManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal data class ExerciseTemplate(
+    val name: String,
+    val category: String = "",
+    val hasStandards: Boolean = false,
+)
+
+internal data class StandardRow(
+    val sex: String,
+    val unit: String,
+    val dimension: String,
+    val axis: Double?,
+    // A null threshold is the literal "<1" used for reps, never missing data.
+    val levels: List<Double?>,
+    val bodyweightUnit: String = if (unit == "kg") "kg" else "lb",
+)
+
+internal val sexes = listOf("M", "F")
+internal val units = listOf("lb", "kg", "reps", "sec")
+internal val dimensions = listOf("overall", "bodyweight", "age")
+
+internal fun StandardRow.isUsable(): Boolean {
+    if (sex !in sexes || unit !in units || !usableThresholds(levels)) return false
+    if (unit != "reps" && levels.any { it == null }) return false
+    if (unit == "reps" && levels.filterNotNull().any { it < 1 || it % 1 != 0.0 }) return false
+    return when (dimension) {
+        "overall" -> axis == null
+        "bodyweight", "age" -> axis != null && axis.isFinite() && axis > 0
+        else -> false
+    }
+}
+
+internal data class ExerciseCatalog(
+    val templates: List<ExerciseTemplate> = emptyList(),
+    val standards: Map<String, List<StandardRow>> = emptyMap(),
+)
+
+private val unsignedDecimal = Regex("[0-9]+(?:\\.[0-9]+)?")
+private fun String.measurement(): Double {
+    require(unsignedDecimal.matches(this))
+    return toDouble().also { require(it.isFinite()) }
+}
+
+internal fun parseCatalog(names: Sequence<String>, records: Sequence<String>): ExerciseCatalog {
+    val templates = names.map { line ->
+        val pair = line.split('\t')
+        require(pair.size == 2 && pair[0].isNotBlank() && pair[0].trim() == pair[0])
+        require(pair[1] == "0" || pair[1] == "1")
+        ExerciseTemplate(pair[0], hasStandards = pair[1] == "1")
+    }.toList()
+    require(templates.distinctBy { it.name.lowercase() }.size == templates.size)
+
+    // Never substitute another lift, cohort, unit or nearby age for an absent row.
+    val rows = mutableMapOf<String, MutableList<StandardRow>>()
+    for (line in records) {
+        val cells = line.split('\t')
+        require(cells.size == 10)
+        val axis = cells[4].takeIf { it.isNotEmpty() }?.measurement()
+        val metricAxis = cells[2] == "reps-kg" || cells[2] == "sec-kg"
+        require(!metricAxis || cells[3] == "bodyweight")
+        val unit = if (metricAxis) cells[2].removeSuffix("-kg") else cells[2]
+        val levels = cells.drop(5).map {
+            if (unit == "reps" && it == "<1") null else it.measurement()
+        }
+        val row = StandardRow(
+            cells[1], unit, cells[3], axis, levels,
+            bodyweightUnit = if (metricAxis || unit == "kg") "kg" else "lb",
+        )
+        require(row.isUsable())
+        val table = rows.getOrPut(cells[0]) { mutableListOf() }
+        require(table.none {
+            it.sex == row.sex && it.unit == row.unit && it.dimension == row.dimension &&
+                it.bodyweightUnit == row.bodyweightUnit && it.axis == axis
+        })
+        table.add(row)
+    }
+    require(rows.keys == templates.filter { it.hasStandards }.map { it.name }.toSet())
+    return ExerciseCatalog(templates, rows)
+}
+
+private fun AssetManager.readCatalog(): ExerciseCatalog = try {
+    open("private-standards/templates.tsv").bufferedReader().useLines { names ->
+        open("private-standards/standards.tsv").bufferedReader().useLines { rows ->
+            parseCatalog(names, rows)
+        }
+    }
+} catch (_: IOException) {
+    // Local reference files are optional. Normal workout entry always remains available.
+    ExerciseCatalog()
+} catch (_: IllegalArgumentException) {
+    ExerciseCatalog()
+}
+
+@Composable
+internal fun rememberExerciseCatalog(): ExerciseCatalog {
+    val assets = LocalContext.current.applicationContext.assets
+    return produceState(ExerciseCatalog(), assets) {
+        value = withContext(Dispatchers.IO) { assets.readCatalog() }
+    }.value
+}

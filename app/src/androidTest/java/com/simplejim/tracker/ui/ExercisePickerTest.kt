@@ -2,6 +2,7 @@ package com.simplejim.tracker.ui
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,7 +62,17 @@ class ExercisePickerTest {
         }
     }
 
-    private fun showPicker() {
+    @Test
+    fun editingBlockedDuringSaveAndOversizedPasteDoesNotReplaceTheSearch() {
+        showPicker(canAdd = false)
+        search("Row")
+        search("x".repeat(257))
+        compose.onNodeWithText("Sample Row").assertIsNotEnabled()
+        compose.onNodeWithText("1 of 3 exercises").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(added.isEmpty()) }
+    }
+
+    private fun showPicker(canAdd: Boolean = true) {
         val visible = mutableStateOf(true)
         val templates = listOf(
             ExerciseTemplate("Sample Press", "Barbell", hasStandards = true),
@@ -73,6 +84,7 @@ class ExercisePickerTest {
                 if (visible.value) {
                     ExercisePicker(
                         templates = templates,
+                        canAdd = canAdd,
                         onAdd = { added.add(it) },
                         onCompare = { compared.add(it) },
                         onDismiss = { visible.value = false },
@@ -83,8 +95,8 @@ class ExercisePickerTest {
     }
 
     private fun search(query: String) {
-        compose.onNode(hasSetTextAction() and hasText("Search exercises"))
-            .performTextReplacement(query)
-            .performImeAction()
+        val field = compose.onNode(hasSetTextAction() and hasText("Search exercises"))
+        field.performTextReplacement(query)
+        field.performImeAction()
     }
 }
