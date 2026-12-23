@@ -87,6 +87,7 @@ class StrengthTimelineTest {
             session(3, "2026-12-23T00:00:00Z", 80.0, "Row"),
         ))
         assertEquals(setOf(Muscle.CHEST), result.current.estimates.keys)
+        assertEquals(now.toEpochMilli() + 1, result.nextSessionAt)
         assertEquals(3.0, result.current.chest(), 0.0)
         assertEquals(result.current.estimates, result.past.getValue(StrengthRange.ALL_TIME).estimates)
         for ((range, snapshot) in result.past) {
@@ -129,6 +130,29 @@ class StrengthTimelineTest {
             assertEquals(setOf(Muscle.CHEST), result.past.getValue(StrengthRange.FIVE_YEARS).estimates.keys)
             assertEquals(5.0, result.past.getValue(StrengthRange.FIVE_YEARS).chest(), 0.0)
             assertEquals(4.0, result.current.estimates.getValue(Muscle.BACK).score, 0.0)
+        }
+    }
+
+    @Test
+    fun firstDayStartsWithEitherReferenceAndNeverBorrowsALaterRating() {
+        val incline = press.copy(name = "Incline")
+        val references = ExerciseCatalog(
+            listOf(press, incline),
+            mapOf(
+                press.name to listOf(StandardRow("M", "lb", "age", 30.0, levels)),
+                incline.name to listOf(StandardRow("M", "lb", "bodyweight", 160.0, levels)),
+            ),
+        )
+        val history = listOf(
+            session(1, "2020-04-01T10:00:00Z", 80.0),
+            session(2, "2026-12-21T11:00:00Z", 40.0, "Incline"),
+        )
+        val lifter = LifterProfile("M", 30, BigDecimal("160"), "lb")
+        val result = strengthTimeline(history, references, "M", lifter, now, ZoneOffset.UTC)
+        assertEquals(3.0, result.current.chest(), 0.0)
+        for (past in result.past.values) {
+            assertEquals(4.0, past.chest(), 0.0)
+            assertNull(past.estimates.getValue(Muscle.CHEST).weight)
         }
     }
 

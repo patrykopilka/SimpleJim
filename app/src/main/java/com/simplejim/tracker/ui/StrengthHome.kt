@@ -48,8 +48,9 @@ import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.Muscle
 import com.simplejim.tracker.standards.MuscleEstimate
 import com.simplejim.tracker.standards.StrengthComparisonDialog
-import com.simplejim.tracker.standards.StrengthDashboard
 import com.simplejim.tracker.standards.StrengthProfile
+import com.simplejim.tracker.standards.StrengthRange
+import com.simplejim.tracker.standards.StrengthTimeline
 import com.simplejim.tracker.standards.radarMuscles
 import com.simplejim.tracker.standards.sexes
 import com.simplejim.tracker.standards.standardNumber
@@ -61,7 +62,9 @@ import java.util.Date
 @Composable
 internal fun StrengthHome(
     modifier: Modifier,
-    dashboard: StrengthDashboard?,
+    timeline: StrengthTimeline?,
+    selectedRange: StrengthRange?,
+    onRangeChange: (StrengthRange?) -> Unit,
     catalog: ExerciseCatalog,
     referenceSex: String,
     onReferenceChange: (String) -> Unit,
@@ -73,6 +76,8 @@ internal fun StrengthHome(
     hasDraft: Boolean,
     onProfileChange: (LifterProfile?) -> Unit,
 ) {
+    val dashboard = timeline?.current
+    val prior = selectedRange?.let { timeline?.past?.get(it) }
     val ageProfile = dashboard?.age
     var help by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -98,7 +103,7 @@ internal fun StrengthHome(
                 TextButton(onClick = { help = true }) { Text("How it works", color = colors.tertiary) }
             }
         }
-        if (dashboard == null) {
+        if (timeline == null || dashboard == null) {
             item {
                 if (loadFailed) {
                     Text("Could not load saved sets. Open Track to retry.")
@@ -111,7 +116,9 @@ internal fun StrengthHome(
             return@LazyColumn
         }
         val profile = dashboard.primary
-        val axes = radarMuscles.map { RadarAxis(it.label, dashboard.estimates[it]?.score) }
+        val axes = radarMuscles.map {
+            RadarAxis(it.label, dashboard.estimates[it]?.score, prior?.estimates?.get(it)?.score)
+        }
         val measured = dashboard.estimates.size
         if (draftError || hasDraft) {
             item {
@@ -132,7 +139,13 @@ internal fun StrengthHome(
                     } else {
                         ProfileHeader(profile) { editing = true }
                     }
-                    StrengthRadar(axes)
+                    if (measured > 0) {
+                        StrengthRangeSelector(selectedRange, onRangeChange)
+                        if (selectedRange != null && prior != null) {
+                            ProgressLegend(selectedRange, timeline.today, prior.estimates.isNotEmpty())
+                        }
+                    }
+                    StrengthRadar(axes, Modifier.padding(top = if (measured > 0) 8.dp else 0.dp))
                     if (measured == 0) {
                         Text(
                             if (profile.ratings.isEmpty() && ageProfile?.ratings.isNullOrEmpty()) "Your first strength level"
@@ -148,6 +161,8 @@ internal fun StrengthHome(
                                 Text("Log a workout")
                             }
                         }
+                    } else if (prior != null) {
+                        ProgressSummary(axes, prior.estimates.isNotEmpty())
                     } else {
                         Text(
                             if (ageProfile != null) "Estimated levels  ·  Age and bodyweight"
@@ -171,13 +186,14 @@ internal fun StrengthHome(
         val groups = radarMuscles.sortedByDescending { it in dashboard.estimates } + Muscle.OTHER
         for (group in groups) {
             val estimate = dashboard.estimates[group]
+            val previous = prior?.estimates?.get(group)
             val lifts = profile.byMuscle[group].orEmpty()
             val ageLifts = ageProfile?.byMuscle?.get(group).orEmpty()
             val exercises = (lifts + ageLifts).map { it.exercise }.distinct()
             val empty = exercises.isEmpty()
             val open = group == expanded
             item(key = group.name) {
-                GroupSummary(group, estimate, exercises.size, open, ageProfile != null) {
+                GroupSummary(group, estimate, exercises.size, open, ageProfile != null, prior != null, previous) {
                     when {
                         empty -> browseGroup = group
                         open -> expanded = null
@@ -186,6 +202,9 @@ internal fun StrengthHome(
                 }
             }
             if (open && !empty) {
+                if (previous != null) {
+                    item(key = "previous-${group.name}") { PreviousLifts(selectedRange, previous) }
+                }
                 if (estimate?.weight != null && estimate.age != null) {
                     item(key = "estimate-${group.name}") { EstimateBreakdown(estimate) }
                 }
@@ -370,7 +389,7 @@ private fun LiftDetails(
     }
 }
 
-private fun LiftRating.performance(): String {
+internal fun LiftRating.performance(): String {
     val amount = if (estimated) value.setScale(1, RoundingMode.HALF_UP).takeIf { it.signum() > 0 } ?: value else value
     val number = amount.stripTrailingZeros().toPlainString()
     return when {
@@ -388,6 +407,8 @@ private fun GroupSummary(
     exerciseCount: Int,
     expanded: Boolean,
     personalized: Boolean,
+    comparing: Boolean,
+    previous: MuscleEstimate?,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -420,6 +441,7 @@ private fun GroupSummary(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(group.label, style = type.titleSmall, fontWeight = FontWeight.Bold)
+                if (comparing && estimate != null) ScoreChange(previous, estimate)
                 Text(hint, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
             when {
@@ -471,6 +493,8 @@ private fun MethodDialog(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Each spoke shows one estimate for a muscle group. SimpleJim averages your best age rating and your best bodyweight rating across all saved workouts. Each counts for half. The two best ratings can come from different lifts.")
+                Text("Choose a month or year to see your best levels through that date in your local time zone. All compares each group with its first day of rated sets. Now hides the comparison.")
+                Text("Both lines use your current profile. A break from training won’t lower a personal best. A score can change when a second comparison becomes available. Tap a muscle group to see the sets behind each score.")
                 Text("Beginner is 1, Novice 2, Intermediate 3, Advanced 4 and Elite 5. Below Beginner counts as 0. A plus marks a half step, so Intermediate+ means 3.5 out of 5. A gap means no eligible set.")
                 Text("Strength Level publishes separate tables by age and by bodyweight for each sex. We use the nearest listed values, choosing the lower one in a tie. The combined level is a SimpleJim estimate. Tap a muscle group to see the original comparisons.")
                 Text("If only one comparison is available, we use it on its own. Outside both ranges we use overall standards. Each exercise counts toward one primary group. Other lifts have individual comparisons only.")

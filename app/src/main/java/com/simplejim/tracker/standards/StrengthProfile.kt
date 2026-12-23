@@ -86,12 +86,33 @@ internal fun strengthDashboard(
     referenceSex: String,
     lifter: LifterProfile?,
 ): StrengthDashboard {
-    fun calculate(dimension: String) =
-        strengthProfile(history, catalog, lifter?.sex ?: referenceSex, lifter, dimension)
-    val weight = if (lifter?.weightInRange == true) calculate("bodyweight") else null
-    val age = if (lifter?.ageInRange == true) calculate("age") else null
-    return if (weight != null) StrengthDashboard(weight, age)
-    else StrengthDashboard(age ?: calculate("overall"), null)
+    val accumulator = DashboardAccumulator(catalog, referenceSex, lifter)
+    history.forEach { accumulator.add(it) }
+    return accumulator.snapshot()
+}
+
+internal class DashboardAccumulator(
+    private val catalog: ExerciseCatalog,
+    private val referenceSex: String,
+    private val lifter: LifterProfile?,
+) {
+    private fun profile(dimension: String) =
+        ProfileAccumulator(catalog, lifter?.sex ?: referenceSex, lifter, dimension)
+
+    private val primary = profile(when {
+        lifter?.weightInRange == true -> "bodyweight"
+        lifter?.ageInRange == true -> "age"
+        else -> "overall"
+    })
+    private val age = if (lifter?.weightInRange == true && lifter.ageInRange) profile("age") else null
+
+    fun add(session: WorkoutSession, firstDay: (Muscle) -> Boolean = { false }) {
+        primary.add(session, firstDay)
+        age?.add(session, firstDay)
+    }
+
+    fun snapshot() = StrengthDashboard(primary.snapshot(), age?.snapshot())
+    fun firstRatings() = StrengthDashboard(primary.firstRatings(), age?.firstRatings())
 }
 
 // Exact catalog names win. Only known spelling variants and the app's two older
@@ -189,17 +210,33 @@ internal fun strengthProfile(
     lifter: LifterProfile? = null,
     dimension: String = "overall",
 ): StrengthProfile {
-    require(referenceSex in sexes)
-    require(dimension in dimensions)
-    require(lifter == null || lifter.sex == referenceSex)
-    val results = mutableMapOf<String, LiftRating>()
-    val skipped = mutableMapOf<String, String>()
-    val references = mutableMapOf<String, Map<String, StandardRow>>()
-    var ignored = 0
-    for (session in history) {
+    val accumulator = ProfileAccumulator(catalog, referenceSex, lifter, dimension)
+    history.forEach { accumulator.add(it) }
+    return accumulator.snapshot()
+}
+
+private class ProfileAccumulator(
+    private val catalog: ExerciseCatalog,
+    private val referenceSex: String,
+    private val lifter: LifterProfile?,
+    private val dimension: String,
+) {
+    init {
+        require(referenceSex in sexes)
+        require(dimension in dimensions)
+        require(lifter == null || lifter.sex == referenceSex)
+    }
+
+    private val results = mutableMapOf<String, LiftRating>()
+    private val first = mutableMapOf<String, LiftRating>()
+    private val skipped = mutableMapOf<String, String>()
+    private val references = mutableMapOf<String, Map<String, StandardRow>>()
+    private var ignored = 0
+
+    fun add(session: WorkoutSession, firstDay: (Muscle) -> Boolean = { false }) {
         if (session.hasUnreadableDetails || session.id <= 0 || session.performedAt <= 0) {
             ignored++
-            continue
+            return
         }
         for (exercise in session.exercises) {
             val name = exercise.name.trim()
@@ -216,7 +253,10 @@ internal fun strengthProfile(
             for (set in exercise.sets) {
                 val result = rate(template, rows, name, session.performedAt, set) ?: continue
                 val old = results[key]
-                if (old == null || result.betterThan(old)) results[key] = result
+                if (old == null || result.betterThan(old)) {
+                    results[key] = result
+                    if (firstDay(template.muscle)) first[key] = result
+                }
             }
             if (key !in results) {
                 skipped[key] = when {
@@ -232,11 +272,22 @@ internal fun strengthProfile(
             }
         }
     }
-    val ranked = results.values.sortedWith(
-        compareByDescending<LiftRating> { it.level }.thenByDescending { it.performedAt }.thenBy { it.exercise },
-    )
-    return StrengthProfile(
-        referenceSex, results, ranked.groupBy { catalog.byKey.getValue(catalogKey(it.exercise)).muscle },
-        skipped, ignored, lifter, dimension,
-    )
+
+    // Later personal records must never change a snapshot we've already handed to the chart.
+    fun snapshot() = profile(results.toMap(), skipped.toMap(), ignored)
+    fun firstRatings() = profile(first.toMap(), emptyMap(), 0)
+
+    private fun profile(
+        ratings: Map<String, LiftRating>,
+        unrated: Map<String, String>,
+        skippedSessions: Int,
+    ): StrengthProfile {
+        val ranked = ratings.values.sortedWith(
+            compareByDescending<LiftRating> { it.level }.thenByDescending { it.performedAt }.thenBy { it.exercise },
+        )
+        return StrengthProfile(
+            referenceSex, ratings, ranked.groupBy { catalog.byKey.getValue(catalogKey(it.exercise)).muscle },
+            unrated, skippedSessions, lifter, dimension,
+        )
+    }
 }

@@ -39,11 +39,10 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,13 +74,11 @@ import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.LoadConvention
 import com.simplejim.tracker.standards.StrengthDashboard
+import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.standards.match
 import com.simplejim.tracker.standards.rememberExerciseCatalog
-import com.simplejim.tracker.standards.strengthDashboard
 import com.simplejim.tracker.ui.theme.Appearance
 import com.simplejim.tracker.ui.theme.AppearanceButton
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -100,13 +97,10 @@ internal fun SimpleJimApp(
     val hasStandards = catalog.loading || catalog.standards.isNotEmpty()
     val tabs = SimpleJimTab.entries.filter { it != SimpleJimTab.Home || hasStandards }
     val selected = state.selectedTab.takeIf { it in tabs } ?: SimpleJimTab.Track
-    // Compute once per committed history snapshot, never on a draft keystroke.
-    var dashboard by remember(state.history, catalog, referenceSex, lifter) { mutableStateOf<StrengthDashboard?>(null) }
-    LaunchedEffect(state.history, state.historyReady, catalog, referenceSex, lifter) {
-        if (catalog.standards.isNotEmpty() && state.historyReady) {
-            dashboard = withContext(Dispatchers.Default) { strengthDashboard(state.history, catalog, referenceSex, lifter) }
-        }
-    }
+    val timeline = if (state.historyReady && catalog.standards.isNotEmpty()) {
+        rememberStrengthTimeline(state.history, catalog, referenceSex, lifter)
+    } else null
+    var range by rememberSaveable { mutableStateOf<StrengthRange?>(null) }
     val strength = viewModel.strengthHistory
     BackHandler(enabled = state.selectedTab == SimpleJimTab.History && strength.isOpen) {
         viewModel.goBackFromStrengthHistory()
@@ -163,7 +157,9 @@ internal fun SimpleJimApp(
             when (selected) {
                 SimpleJimTab.Home -> StrengthHome(
                     modifier = Modifier.weight(1f),
-                    dashboard = dashboard,
+                    timeline = timeline,
+                    selectedRange = range,
+                    onRangeChange = { range = it },
                     catalog = catalog,
                     referenceSex = referenceSex,
                     onReferenceChange = viewModel::selectReferenceSex,
@@ -181,7 +177,7 @@ internal fun SimpleJimApp(
                 )
                 SimpleJimTab.Track -> TrackScreen(
                     catalog = catalog,
-                    dashboard = dashboard,
+                    dashboard = timeline?.current,
                     keyboardVisible = keyboardVisible,
                     modifier = Modifier.weight(1f),
                     state = state,

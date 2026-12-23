@@ -30,9 +30,13 @@ import com.simplejim.tracker.standards.LoadConvention
 import com.simplejim.tracker.standards.Muscle
 import com.simplejim.tracker.standards.StandardRow
 import com.simplejim.tracker.standards.StrengthDashboard
+import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.standards.strengthDashboard
+import com.simplejim.tracker.standards.strengthTimeline
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import java.math.BigDecimal
+import java.time.Instant
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -60,6 +64,8 @@ class StrengthHomeTest {
     )
 
     private val person = mutableStateOf<LifterProfile?>(null)
+    private val range = mutableStateOf<StrengthRange?>(null)
+    private val now = Instant.parse("2026-12-22T12:00:00Z")
 
     private fun show(
         compact: Boolean = false,
@@ -73,7 +79,9 @@ class StrengthHomeTest {
                 SimpleJimTheme(darkTheme = compact) {
                     StrengthHome(
                         modifier = if (compact) Modifier.width(320.dp) else Modifier,
-                        dashboard = strengthDashboard(history.value, exercises, reference.value, person.value),
+                        timeline = strengthTimeline(history.value, exercises, reference.value, person.value, now, ZoneOffset.UTC),
+                        selectedRange = range.value,
+                        onRangeChange = { range.value = it },
                         catalog = exercises,
                         referenceSex = reference.value,
                         onReferenceChange = { reference.value = it },
@@ -94,6 +102,76 @@ class StrengthHomeTest {
         val list = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         compose.onNode(list).performScrollToNode(hasText(label))
         compose.onNodeWithText(label).assertIsDisplayed()
+    }
+
+    @Test
+    fun comparingSnapshotsKeepsZeroAndMissingDistinctAndShowsTheSetsBehindTheChange() {
+        val first = workout(press, 15.0, 1).single().copy(performedAt = Instant.parse("2026-11-01T12:00:00Z").toEpochMilli())
+        val later = workout(press, 60.0, 6).single().copy(id = 2, performedAt = now.toEpochMilli())
+        val newGroup = workout(row, 40.0, 1).single().copy(id = 3, performedAt = now.toEpochMilli())
+        history.value = listOf(later, first, newGroup)
+        show()
+        compose.onNodeWithContentDescription("1 month ago").performClick().assertIsSelected()
+        scrollTo("1 higher   ·   1 new")
+        scrollTo("No earlier rating")
+        scrollTo("0 → 3  (+3)")
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Previously 0, now 3, up 3"))
+            .assertIsDisplayed()
+        compose.onNodeWithText("Chest").performClick()
+        scrollTo("1 month ago  ·  Below Beginner  ·  0/5")
+        compose.onNodeWithText("Sample press  ·  15 lb single", substring = true).assertIsDisplayed()
+        scrollTo("3M")
+        compose.onNodeWithContentDescription("3 months ago").performClick()
+        scrollTo("Only your current levels are shown")
+        compose.onNodeWithText("0 → 3  (+3)").assertDoesNotExist()
+        scrollTo("All")
+        compose.onNodeWithContentDescription("All time").performClick()
+        scrollTo("First day per group")
+        scrollTo("1 higher   ·   1 unchanged")
+        scrollTo("First rated day  ·  Below Beginner  ·  0/5")
+        scrollTo("Now")
+        compose.onNodeWithContentDescription("Current only").performClick()
+        scrollTo("All-time bests  ·  Beginner to Elite")
+        compose.onNodeWithText("0 → 3  (+3)").assertDoesNotExist()
+    }
+
+    @Test
+    fun addingASecondReferenceCanLowerTheCombinedScoreWithoutChangingTheOriginalLift() {
+        val incline = press.copy(name = "Incline")
+        val levels = listOf(20.0, 40.0, 60.0, 80.0, 100.0)
+        val references = ExerciseCatalog(
+            listOf(press, incline),
+            mapOf(
+                press.name to listOf(StandardRow("M", "lb", "age", 30.0, levels)),
+                incline.name to listOf(StandardRow("M", "lb", "bodyweight", 160.0, levels)),
+            ),
+        )
+        person.value = LifterProfile("M", 30, BigDecimal("160"), "lb")
+        history.value = workout(press, 80.0, 1) + workout(incline, 40.0, 1).single().copy(id = 2, performedAt = now.toEpochMilli())
+        show(exercises = references)
+        compose.onNodeWithContentDescription("All time").performClick()
+        scrollTo("1 group rated lower")
+        scrollTo("4 → 3  (-1)")
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Previously 4, now 3, down 1"))
+            .assertIsDisplayed()
+        compose.onNodeWithText("Chest").performClick()
+        scrollTo("First rated day  ·  Advanced  ·  4/5")
+        scrollTo("Weight 2/5  ·  Age 4/5")
+    }
+
+    @Test
+    fun selectedHistoryReflectsNewSetsAndReferenceChangesInDarkMode() {
+        history.value = workout(press, 40.0, 1)
+        show(compact = true)
+        compose.onNodeWithContentDescription("1 year ago").performScrollTo().performClick()
+        scrollTo("2 → 2  (unchanged)")
+        compose.runOnIdle {
+            history.value += workout(press, 70.0, 1).single().copy(id = 2, performedAt = now.toEpochMilli())
+        }
+        scrollTo("2 → 3  (+1)")
+        scrollTo("Female")
+        compose.onNodeWithText("Female").performClick()
+        scrollTo("4 → 5  (+1)")
     }
 
     @Test
