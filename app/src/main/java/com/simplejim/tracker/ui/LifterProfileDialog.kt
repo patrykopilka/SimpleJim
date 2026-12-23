@@ -92,7 +92,7 @@ internal fun LifterProfileDialog(
             ) {
                 Text("Lifter profile", Modifier.semantics { heading() }, style = type.titleLarge)
                 Text(
-                    "Home estimates each muscle group’s level by averaging your age and bodyweight ratings for the selected sex.",
+                    "Home uses your current age, sex and weight to estimate strength, including for earlier workouts. Your profile stays on this device.",
                     style = type.bodyMedium, color = colors.onSurfaceVariant,
                 )
                 ProfileChoices("Sex", listOf("M" to "Male", "F" to "Female"), sex) { sex = it }
@@ -128,14 +128,9 @@ internal fun LifterProfileDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 )
-                if (draft != null && (!draft.ageInRange || !draft.weightInRange)) {
+                draft?.scoringNote()?.let { note ->
                     Text(
-                        when {
-                            !draft.ageInRange && !draft.weightInRange ->
-                                "Both values fall outside the published ranges. Home will show overall levels."
-                            !draft.ageInRange -> "Age is outside the published range. Home will compare by bodyweight only."
-                            else -> "Bodyweight is outside the published range. Home will compare by age only."
-                        },
+                        note,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = type.bodyMedium, color = colors.onSurfaceVariant,
                     )
@@ -161,13 +156,23 @@ internal fun LifterProfileDialog(
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Remove profile?") },
-            text = { Text("Home will return to overall comparisons. Your saved workouts will stay unchanged.") },
+            text = { Text("Home scores will be hidden. Your saved workouts and personal records will stay available.") },
             confirmButton = {
                 TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Keep profile") } },
         )
     }
+}
+
+internal fun LifterProfile.scoringNote(): String? {
+    if (age < 18) return "Under 18, only personal progress is available."
+    val limits = if (sex == "M") 55.0..160.0 else 43.0..135.0
+    val kg = weightIn("kg").toDouble()
+    return listOfNotNull(
+        if (age > 77) "Benchmarks use the age 77 factor." else null,
+        if (kg !in limits) "Benchmarks use ${kg.coerceIn(limits).toInt()} kg. Total loads still use your entered weight." else null,
+    ).joinToString(" ").ifEmpty { null }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

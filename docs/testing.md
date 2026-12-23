@@ -1,10 +1,14 @@
 # Test coverage and evidence
 
-## Current debug build
+## Strength dashboard checks
+
+Use synthetic workouts on an isolated emulator. Check that Home opens without catalog assets and that adding the optional catalog enables Browse and its original comparisons. Verify profile setup and removal, personal progress under 18, six chart axes, missing groups, set review persistence and the date ranges in both themes.
+
+The scoring tests cover direct and substituted lifts, calibration, unscored groups, local calendar cutoffs, future sessions, first rated days and the transition from fresh to stale to expired.
+
+## Earlier ten-group dashboard checks
 
 The strength dashboard build passed 112 JVM tests and 54 instrumentation tests on a dedicated API 34 emulator with synthetic workouts and a local catalog. A separate clean checkout without private assets passed the 112 JVM tests and built both debug APKs. Debug lint reported zero errors and three warnings. The tests use synthetic standards to exercise the comparison UI independently of the private catalog.
-
-The dashboard tests cover profile changes, half levels, gaps, local calendar boundaries, future sessions and first rated days. The UI tests also cover narrow displays, large text, light and dark themes, the six comparison ranges and spoken score changes.
 
 ## Earlier cardio migration checks
 

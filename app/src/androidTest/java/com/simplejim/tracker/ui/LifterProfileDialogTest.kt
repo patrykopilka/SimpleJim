@@ -82,12 +82,15 @@ class LifterProfileDialogTest {
     @Test
     fun unavailableComparisonsAreExplainedAndCancellingDiscardsTheDraft() {
         show(existing.copy(age = 92, weight = BigDecimal("100")), large = true)
-        compose.onNodeWithText("Both values fall outside", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("use 55 kg", substring = true).performScrollTo().assertIsDisplayed()
         click("Female")
-        compose.onNodeWithText("Age is outside", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("age 77 factor", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("use 55 kg", substring = true).assertDoesNotExist()
+        enter("Age (years)", "17")
+        compose.onNodeWithText("Under 18", substring = true).performScrollTo().assertIsDisplayed()
         enter("Age (years)", "32")
         enter("Bodyweight (lb)", "400")
-        compose.onNodeWithText("Bodyweight is outside", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("use 135 kg", substring = true).performScrollTo().assertIsDisplayed()
         click("Cancel")
         compose.onNodeWithText("Lifter profile").assertDoesNotExist()
         compose.runOnIdle {

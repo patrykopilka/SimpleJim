@@ -3,7 +3,11 @@ package com.simplejim.tracker.standards
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.scoring.StrengthGroup
+import com.simplejim.tracker.scoring.foundationalTimeline
 import java.math.BigDecimal
+import java.time.Instant
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -209,7 +213,7 @@ class StrengthProfileTest {
     }
 
     @Test
-    fun explicitMusclesGroupDistinctLiftsByLevelThenRecencyAndKeepOtherOffTheRadar() {
+    fun catalogMusclesStillGroupDistinctLiftsByLevelThenRecency() {
         val names = listOf("Alpha", "Bravo", "Charlie", "Delta", "Unassigned")
         val catalog = parseCatalog(
             names.asSequence().map { if (it == "Unassigned") "$it\t1\tbar" else "$it\t1\tbar\tBACK" },
@@ -223,10 +227,25 @@ class StrengthProfileTest {
         val groups = strengthProfile(history, catalog, "M").byMuscle
         assertEquals(listOf("Charlie", "Bravo", "Delta", "Alpha"), groups.getValue(Muscle.BACK).map { it.exercise })
         assertEquals("Unassigned", groups.getValue(Muscle.OTHER).single().exercise)
-        assertEquals(10, radarMuscles.distinct().size)
+        assertEquals(Muscle.entries - Muscle.OTHER, radarMuscles)
         assertFalse(Muscle.OTHER in radarMuscles)
         assertThrows(IllegalArgumentException::class.java) {
             parseCatalog(sequenceOf("Invalid\t0\t\tUNKNOWN"), emptySequence())
         }
+    }
+
+    @Test
+    fun sixHomeGroupsAreIndependentOfTheCatalogMuscleColumn() {
+        val deadlift = press.copy(name = "Deadlift", muscle = Muscle.BACK)
+        val catalog = ExerciseCatalog(listOf(deadlift), mapOf(deadlift.name to listOf(pounds)))
+        val log = listOf(session(1, lift(deadlift.name, WorkoutSet(180.0, 1))))
+        assertEquals(setOf(Muscle.BACK), strengthProfile(log, catalog, "M").byMuscle.keys)
+
+        val lifter = LifterProfile("M", 28, BigDecimal("85"), "kg")
+        val home = foundationalTimeline(log, lifter, emptyMap(), Instant.ofEpochMilli(1), ZoneOffset.UTC)
+        val groups = home.current.ratings.groups
+        assertEquals(6, groups.size)
+        assertEquals(setOf(StrengthGroup.GLUTES_HAMSTRINGS), groups.filterValues { it != null }.keys)
+        assertNull(groups.getValue(StrengthGroup.BACK))
     }
 }

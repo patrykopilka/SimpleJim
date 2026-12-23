@@ -34,6 +34,21 @@ class WorkoutLoggingSmokeTest {
     val compose = createEmptyComposeRule()
 
     @Test
+    fun homeRemainsAvailableAfterStartupWithOrWithoutLocalTables() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.waitUntil(timeoutMillis = 10_000) {
+                listOf("Set up profile", "Edit profile").any { label ->
+                    compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            compose.onNodeWithText("Strength profile").assertIsDisplayed()
+            compose.onNodeWithText("Track").performClick()
+            compose.onNodeWithText("Home").performClick()
+            compose.onNodeWithText("Strength profile").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun copyEditAndSaveExactlyOneWorkoutThenRelaunchActivity() {
         val name = "Smoke Squat " + UUID.randomUUID().toString().take(8)
         val context = InstrumentationRegistry.getInstrumentation().targetContext

@@ -2,16 +2,13 @@ package com.simplejim.tracker.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,18 +18,91 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.simplejim.tracker.standards.LiftRating
-import com.simplejim.tracker.standards.MuscleEstimate
+import com.simplejim.tracker.scoring.FoundationalTimeline
+import com.simplejim.tracker.scoring.GroupScore
+import com.simplejim.tracker.scoring.Lift
+import com.simplejim.tracker.scoring.LiftScore
+import com.simplejim.tracker.scoring.ScoresOnDate
+import com.simplejim.tracker.scoring.StrengthGroup
+import com.simplejim.tracker.scoring.StrengthLevel
+import com.simplejim.tracker.scoring.strengthLevel
 import com.simplejim.tracker.standards.StrengthRange
-import com.simplejim.tracker.standards.standardNumber
-import java.text.DateFormat
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Date
+import java.util.Locale
+
+internal val StrengthGroup.label: String get() = when (this) {
+    StrengthGroup.CHEST -> "Chest"
+    StrengthGroup.BACK -> "Back"
+    StrengthGroup.SHOULDERS -> "Shoulders"
+    StrengthGroup.ARMS -> "Arms"
+    StrengthGroup.QUADS -> "Quads"
+    StrengthGroup.GLUTES_HAMSTRINGS -> "Glutes and hamstrings"
+}
+
+internal val Lift.title: String get() = when (this) {
+    Lift.BENCH -> "Paused Bench Press"
+    Lift.PULL_UP -> "Pull Ups"
+    Lift.ROW -> "Pendlay Row"
+    Lift.OVERHEAD_PRESS -> "Strict Standing Overhead Press"
+    Lift.STRICT_CURL -> "Strict Curl"
+    Lift.CLOSE_GRIP_BENCH -> "Close Grip Bench Press"
+    Lift.SQUAT -> "Back Squat"
+    Lift.DEADLIFT -> "Deadlift"
+}
+
+internal val Lift.detailTitle: String get() = when (this) {
+    Lift.STRICT_CURL -> "Biceps · $title"
+    Lift.CLOSE_GRIP_BENCH -> "Triceps · $title"
+    else -> title
+}
+
+internal val StrengthLevel.title: String get() =
+    name.lowercase(Locale.ROOT).replaceFirstChar { it.uppercaseChar() }
+
+internal fun Double.display(places: Int = 1): String =
+    BigDecimal.valueOf(this).setScale(places, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+// An index just below a level cutoff must still read below it after formatting.
+internal fun Double.scoreText(): String {
+    val rounded = display()
+    if (rounded == "0" && this > 0) return "<0.1"
+    if (strengthLevel(rounded.toDouble()) == strengthLevel(this)) return rounded
+    return BigDecimal.valueOf(this).setScale(2, RoundingMode.DOWN).toPlainString()
+}
+
+internal fun LocalDate.display(): String = format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+internal data class GroupReading(
+    val day: LocalDate,
+    val rating: GroupScore,
+    val sources: List<LiftScore>,
+) {
+    val value = (if (sources.any { it.atLeast }) "At least " else "") + rating.score.scoreText()
+    val flags = listOfNotNull(
+        "Estimated".takeIf { rating.estimated || sources.any { it.usesCurrentProfileForPastSet } },
+        "Provisional".takeIf { rating.provisional },
+        "Stale".takeIf { sources.any { it.stale } },
+    ).joinToString(" · ")
+}
+
+internal fun ScoresOnDate.reading(group: StrengthGroup): GroupReading? =
+    ratings.groups[group]?.let { GroupReading(day, it, group.lifts.mapNotNull(lifts::get)) }
+
+internal fun ScoresOnDate.overallReading(): GroupReading? = ratings.overall?.let { rating ->
+    GroupReading(day, rating, lifts.values.filter { it.lift !in StrengthGroup.ARMS.lifts })
+}
+
+internal fun FoundationalTimeline.previous(group: StrengthGroup, range: StrengthRange?): GroupReading? =
+    when (range) {
+        null -> null
+        StrengthRange.ALL_TIME -> first[group]?.let { GroupReading(it.day, it.rating, it.sources) }
+        else -> past[range]?.reading(group)
+    }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -46,7 +116,7 @@ internal fun ProgressLegend(range: StrengthRange, today: LocalDate, hasPrior: Bo
         if (hasPrior) {
             SeriesKey(date ?: "First day per group", previous = true)
         } else {
-            Text("No ratings by $date", style = MaterialTheme.typography.labelMedium)
+            Text(if (date == null) "No earlier scores" else "No scores on $date", style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -73,85 +143,39 @@ private fun SeriesKey(label: String, previous: Boolean) {
 }
 
 @Composable
-internal fun ProgressSummary(axes: List<RadarAxis>, hasPrior: Boolean) {
-    val summary = if (hasPrior) {
-        val changes = axes.mapNotNull { axis -> axis.previous?.let { axis.level?.compareTo(it) } }
-        val counts = listOf(
-            changes.count { it > 0 } to "higher",
-            changes.count { it == 0 } to "unchanged",
-            changes.count { it < 0 } to "lower",
-            axes.count { it.level != null && it.previous == null } to "new",
-        ).filter { it.first > 0 }
-        if (counts.size == 1) {
-            val (count, change) = counts.single()
-            val groups = if (count == 1) "1 group" else "$count groups"
-            if (change == "unchanged") "$groups unchanged" else "$groups rated $change"
-        } else {
-            counts.joinToString("   ·   ") { (count, label) -> "$count $label" }
-        }
-    } else {
-        "Only your current levels are shown"
+internal fun ProgressSummary(axes: List<RadarAxis>) {
+    val changes = axes.mapNotNull { axis -> axis.previous?.let { axis.level?.compareTo(it) } }
+    val summary = listOf(
+        changes.count { it > 0 } to "higher",
+        changes.count { it == 0 } to "unchanged",
+        changes.count { it < 0 } to "lower",
+        axes.count { it.level != null && it.previous == null } to "new",
+        axes.count { it.level == null && it.previous != null } to "earlier only",
+    ).filter { it.first > 0 }.joinToString("  ·  ") { (count, text) -> "$count $text" }
+    if (summary.isNotEmpty()) {
+        Text(
+            summary,
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-    Text(
-        summary,
-        Modifier.padding(top = 5.dp, bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable
-internal fun ScoreChange(previous: MuscleEstimate?, estimate: MuscleEstimate) {
-    val style = MaterialTheme.typography.labelMedium
-    val color = radarPreviousColor()
-    if (previous == null) {
-        Text("No earlier rating", style = style, color = color)
-        return
-    }
-    val before = standardNumber(previous.score)
-    val current = standardNumber(estimate.score)
-    val delta = estimate.score - previous.score
-    val amount = standardNumber(kotlin.math.abs(delta))
-    val (change, spoken) = when {
-        delta > 0 -> "+$amount" to "up $amount"
-        delta < 0 -> "-$amount" to "down $amount"
-        else -> "unchanged" to "unchanged"
-    }
-    Text(
-        "$before → $current  ($change)",
-        Modifier.semantics { stateDescription = "Previously $before, now $current, $spoken" },
-        style = style, color = color,
-    )
-}
-
-@Composable
-internal fun PreviousLifts(range: StrengthRange, estimate: MuscleEstimate) {
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    val blue = radarPreviousColor()
-    Surface(Modifier.widthIn(max = 570.dp).fillMaxWidth(), color = blue.copy(alpha = 0.08f)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val label = if (range == StrengthRange.ALL_TIME) "First rated day" else range.label
-            Text("$label  ·  ${estimate.band}  ·  ${standardNumber(estimate.score)}/5", style = type.titleSmall, color = blue)
-            val ratings = listOfNotNull(
-                estimate.weight?.let { "Weight" to it },
-                estimate.age?.let { "Age" to it },
-                estimate.overall?.let { "Overall" to it },
-            )
-            // Both tables often point to exactly the same set. Show its date and load once.
-            val bySet = ratings.groupBy { (_, lift) -> lift.setDescription() }
-            for ((description, sources) in bySet) {
-                Text(description, style = type.bodyMedium)
-                Text(
-                    sources.joinToString("  ·  ") { (name, lift) -> "$name ${lift.level}/5" },
-                    style = type.bodySmall, color = colors.onSurfaceVariant,
-                )
+internal fun ScoreChange(previous: GroupReading?, current: GroupReading?) {
+    val label = when {
+        previous == null -> "No earlier score"
+        current == null -> "Earlier · ${previous.value}"
+        else -> {
+            val delta = current.rating.score - previous.rating.score
+            val change = when {
+                delta == 0.0 -> "steady"
+                kotlin.math.abs(delta) < 0.05 -> if (delta > 0) "up <0.1" else "down <0.1"
+                delta > 0 -> "+${delta.display()}"
+                else -> delta.display()
             }
+            "Earlier · ${previous.value}  ($change)"
         }
     }
-}
-
-private fun LiftRating.setDescription(): String {
-    val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(performedAt))
-    return "$exercise  ·  ${performance()}  ·  $date"
+    Text(label, color = radarPreviousColor(), style = MaterialTheme.typography.labelMedium)
 }

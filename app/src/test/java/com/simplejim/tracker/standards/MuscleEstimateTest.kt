@@ -3,7 +3,13 @@ package com.simplejim.tracker.standards
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.scoring.Lift
+import com.simplejim.tracker.scoring.StrengthGroup
+import com.simplejim.tracker.scoring.StrengthLevel
+import com.simplejim.tracker.scoring.foundationalTimeline
 import java.math.BigDecimal
+import java.time.Instant
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,6 +30,23 @@ class MuscleEstimateTest {
         StandardRow("M", "lb", "age", 30.0, thresholds(age)),
         StandardRow("M", "lb", "overall", null, thresholds(3)),
     )
+
+    @Test
+    fun homeUsesTheUnroundedProfileMassAndAnIndexIndependentOfTableBands() {
+        val log = listOf(session(1, "Dumbbell Bench Press", WorkoutSet(80.0, 5)))
+        val lb = LifterProfile("M", 58, BigDecimal("217.5"), "lb")
+        val kg = lb.copy(weight = lb.weightIn("kg"), weightUnit = "kg")
+        fun result(profile: LifterProfile) =
+            foundationalTimeline(log, profile, emptyMap(), Instant.ofEpochMilli(1000), ZoneOffset.UTC).current
+
+        val scored = result(lb)
+        assertEquals(scored, result(kg))
+        val chest = requireNotNull(scored.ratings.groups[StrengthGroup.CHEST])
+        assertEquals(82.29, chest.score, 0.01)
+        assertEquals(StrengthLevel.INTERMEDIATE, chest.level)
+        assertTrue(chest.estimated && chest.provisional)
+        assertTrue(result(lb.copy(sex = "F")).lifts.getValue(Lift.BENCH).score > chest.score)
+    }
 
     @Test
     fun allPairsIncludingZeroUseEqualWeightsAndRetainHalfSteps() {
