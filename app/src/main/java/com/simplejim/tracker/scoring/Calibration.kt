@@ -8,7 +8,7 @@ internal data class TestedMax(val day: LocalDate, val kg: Double, val reps: Int 
 internal data class Calibration(val ratio: Double, val pairs: Int)
 
 private const val PAIR_DAYS = 28L
-private const val EXPIRY_DAYS = 180L
+private const val EXPIRY_DAYS = 365L
 private const val TOLERANCE = 0.25
 
 // Unit conversion, max estimation and division can each introduce rounding
@@ -65,14 +65,15 @@ internal fun calibrate(
     return Calibration(left + (right - left) / 2, sorted.size)
 }
 
-// Each side contributes one confirmed test per day. Apply the same rep
-// priority used to select a performance before comparing estimated maxima.
-private val testPreference = compareBy<TestedMax>({ it.reps <= SHORT_SET_MAX_REPS }, { it.kg })
+// Each side contributes one confirmed test per day. All tests that day share a freshness tier.
+private val testPreference = compareBy(TestedMax::kg)
 
 private fun List<TestedMax>.dailyBests(asOf: LocalDate) =
     filter { it.day <= asOf && it.kg.isFinite() && it.kg > 0.0 && it.reps in 1..10 }
         .groupBy { it.day }
-        .values.map { tests -> tests.maxWith(testPreference) }
+        .values.mapNotNull { tests ->
+            tests.asSequence().bestSetBy(testPreference, TestedMax::reps, TestedMax::kg)
+        }
         .sortedBy { it.day }
 
 // Three independent pairs on the same side must agree within 25% of the

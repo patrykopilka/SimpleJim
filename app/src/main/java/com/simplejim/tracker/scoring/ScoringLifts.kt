@@ -81,13 +81,22 @@ internal fun scoringMovement(name: String, standardMet: Boolean?, legacyBench: B
     }
 }
 
+/** Keep the source labels, matched work and estimated total on the same input convention. */
+internal enum class LoggedLoad { TOTAL, EACH, ADDED }
+
+internal val Movement.loggedLoad: LoggedLoad get() = when (this) {
+    Lift.PULL_UP, Variation.CHIN_UP, Variation.DIP -> LoggedLoad.ADDED
+    Variation.DUMBBELL_BENCH, Variation.STANDING_DUMBBELL_PRESS, Variation.SEATED_DUMBBELL_PRESS ->
+        LoggedLoad.EACH
+    else -> LoggedLoad.TOTAL
+}
+
 internal fun Movement.totalLoadKg(enteredKg: Double, bodyweightKg: Double): Double? {
     if (enteredKg < 0 || !enteredKg.isFinite()) return null
-    val total = when (this) {
-        Lift.PULL_UP, Variation.CHIN_UP, Variation.DIP -> bodyweightKg + enteredKg
-        Variation.DUMBBELL_BENCH, Variation.STANDING_DUMBBELL_PRESS, Variation.SEATED_DUMBBELL_PRESS ->
-            2 * enteredKg
-        else -> enteredKg
+    val total = when (loggedLoad) {
+        LoggedLoad.ADDED -> bodyweightKg + enteredKg
+        LoggedLoad.EACH -> 2 * enteredKg
+        LoggedLoad.TOTAL -> enteredKg
     }
     return total.takeIf { it.isFinite() && it > 0 }
 }

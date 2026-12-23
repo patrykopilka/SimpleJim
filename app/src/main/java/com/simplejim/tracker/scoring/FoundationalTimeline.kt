@@ -16,6 +16,7 @@ internal data class FoundationalTimeline(
     val past: Map<StrengthRange, ScoresOnDate>,
     val first: Map<StrengthGroup, FirstRating>,
     val nextSessionAt: Long?,
+    val matchedWork: Map<SetKey, Map<StrengthRange, MatchedProgress>>,
 )
 
 internal fun foundationalTimeline(
@@ -36,8 +37,13 @@ internal fun foundationalTimeline(
     val past = StrengthRange.entries.mapNotNull { range ->
         range.cutoff(today)?.let { date -> range to (log?.asOf(date) ?: empty(date)) }
     }.toMap()
+    // Compare recent work even when an older, different set wins the all-time record.
+    val matchedWork = bests.recent.lifts.values.associate { score ->
+        score.source.key to log?.matchedWork(score.source).orEmpty()
+    }
     return FoundationalTimeline(
-        today, bests.allTime, bests.recent, past, log?.firstRatings().orEmpty(), history.nextSessionAfter(now),
+        today, bests.allTime, bests.recent, past, log?.firstRatings().orEmpty(),
+        history.nextSessionAfter(now), matchedWork,
     )
 }
 

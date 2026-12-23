@@ -134,8 +134,8 @@ class StrengthBestsTest {
 
     @Test
     fun recentStandInUsesValidTestPairsEvenWhenTheTestsAreOutsideTheRecentWindow() {
-        val direct = session(1, 181, exercise("Paused Bench Press", 200.0))
-        val test = session(2, 181, exercise("Incline Bench Press", 160.0))
+        val direct = session(1, 366, exercise("Paused Bench Press", 200.0))
+        val test = session(2, 366, exercise("Incline Bench Press", 160.0))
         val variation = session(3, 2, exercise("Incline Bench Press", 170.0))
         val reviews = listOf(1L, 2L).associate { SetKey(it, 0, 0) to Confirmation(true, true) }
         val log = FoundationalHistory(listOf(direct, test, variation), athlete, now, zone, reviews)
@@ -145,5 +145,28 @@ class StrengthBestsTest {
         assertTrue(after.recent.lifts.isEmpty())
         assertEquals(SetKey(1, 0, 0), after.allTime.lifts.getValue(Lift.BENCH).source.key)
         assertEquals(before.allTime.lifts, after.allTime.lifts)
+    }
+
+    @Test
+    fun day160InclineCanScoreRecentlyWhileTheAllTimeBenchRemainsDirect() {
+        val day = today.minusDays(251)
+        val pair = session(1, 251, exercise("Paused Bench Press", 200.0), exercise("Incline Bench Press", 162.0))
+        val incline = session(2, 91, exercise("Incline Bench Press", 180.0))
+        val reviews = listOf(0, 1).associate { SetKey(1, it, 0) to Confirmation(true, true) }
+        val log = FoundationalHistory(listOf(pair, incline), athlete, now, zone, reviews)
+        val direct = log.asOf(day).lifts.getValue(Lift.BENCH)
+        assertEquals(SetKey(1, 0, 0), direct.source.key)
+        assertTrue(log.bestAsOf(day.plusDays(159)).recent.lifts.isEmpty())
+        for (age in listOf(160L, 180L, 181L, 250L)) {
+            val results = log.bestAsOf(day.plusDays(age))
+            assertEquals(direct, results.allTime.lifts[Lift.BENCH])
+            val recent = results.recent.lifts.getValue(Lift.BENCH)
+            assertEquals(SetKey(2, 0, 0), recent.source.key)
+            assertEquals(Conversion(0.81, 1), recent.conversion)
+            assertEquals(180.0 / 0.81, recent.maxKg / 0.45359237, 1e-9)
+        }
+        // A valid calibration cannot extend the variation's own 90-day window.
+        assertTrue(log.bestAsOf().recent.lifts.isEmpty())
+        assertEquals(direct, log.asOf().lifts[Lift.BENCH])
     }
 }

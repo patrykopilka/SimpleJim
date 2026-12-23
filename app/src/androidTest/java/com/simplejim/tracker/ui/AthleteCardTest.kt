@@ -16,6 +16,7 @@ import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.scoring.RunningHistory
 import com.simplejim.tracker.scoring.foundationalTimeline
 import com.simplejim.tracker.standards.LifterProfile
@@ -43,7 +44,11 @@ class AthleteCardTest {
     private var retry = false
     private var log = false
 
-    private fun show(comparison: StrengthRange? = null, withStrength: Boolean = true) {
+    private fun show(
+        comparison: StrengthRange? = null,
+        withStrength: Boolean = true,
+        runReviews: Map<String, RunReview> = emptyMap(),
+    ) {
         fun lift(name: String, lb: Double) = WorkoutExercise(name, listOf(WorkoutSet(lb, 1)))
         val session = WorkoutSession(1, at(10), "", listOf(
             lift("Squat", 386.0), lift("Paused Bench Press", 265.0), lift("Pendlay Row", 217.5),
@@ -52,7 +57,7 @@ class AthleteCardTest {
         compose.setContent {
             val lifter = person.value
             val strength = foundationalTimeline(history, lifter, emptyMap(), now, ZoneOffset.UTC)
-            val running = entries.value?.let { RunningHistory(it, lifter, now, ZoneOffset.UTC) }
+            val running = entries.value?.let { RunningHistory(it, lifter, now, ZoneOffset.UTC, runReviews) }
             SimpleJimTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     AthleteCard(
@@ -88,6 +93,15 @@ class AthleteCardTest {
         find("Check the time").assertExists()
         find("Review run").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(reviewed) }
+    }
+
+    @Test
+    fun unknownLiftingEffortDoesNotTurnAnAllOutRunIntoALowerBound() {
+        show(runReviews = mapOf("best" to RunReview(allOut = true), "recent" to RunReview(allOut = true)))
+        compose.onNodeWithText("93.9 · Advanced").assertExists()
+        compose.onNodeWithText("92.7 · Advanced").assertExists()
+        compose.onNode(hasText("Strength") and hasText("Effort unknown") and hasText("Advanced")).assertExists()
+        find("At least").assertDoesNotExist()
     }
 
     @Test

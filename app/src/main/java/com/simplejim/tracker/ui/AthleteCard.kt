@@ -133,7 +133,7 @@ private fun RatingPeriod(
     val period = if (rating?.provisional == true) "$label · Provisional" else label
     Text(period, style = type.labelLarge, color = colors.onSurfaceVariant)
     if (rating != null) {
-        val prefix = if (run?.atLeast == true || lift?.sources?.any { it.atLeast } == true) "At least " else ""
+        val prefix = if (run?.atLeast == true) "At least " else ""
         Text(
             "$prefix${rating.score.scoreText()} · ${rating.level.title}",
             style = if (main) type.headlineMedium else type.titleMedium,
@@ -151,7 +151,10 @@ private fun RatingPeriod(
             Modifier.fillMaxWidth().padding(vertical = 6.dp).then(background),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Component(Modifier.weight(1f), "Strength", lift?.value, lift?.rating?.level?.title?.takeIf { main })
+            Component(
+                Modifier.weight(1f), "Strength", lift?.value, lift?.rating?.level?.title?.takeIf { main },
+                effortUnknown = lift?.sources?.any { it.effortUnknown } == true,
+            )
             Component(Modifier.weight(1f), "Running", run?.scoreLabel(), running?.level?.title?.takeIf { main })
         }
     }
@@ -173,12 +176,13 @@ private fun ScoresOnDate.nextLift(): String {
 }
 
 @Composable
-private fun Component(modifier: Modifier, name: String, value: String?, level: String?) {
+private fun Component(modifier: Modifier, name: String, value: String?, level: String?, effortUnknown: Boolean = false) {
     val type = MaterialTheme.typography
     Column(modifier.semantics(mergeDescendants = true) {}) {
         Text(name, style = type.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value ?: "Unscored", style = type.titleMedium)
         if (level != null) Note(level)
+        if (effortUnknown) Note("Effort unknown")
     }
 }
 
@@ -211,6 +215,7 @@ private fun ScoringDialog(onDismiss: () -> Unit) {
                 Text("Your fastest 5K equivalent sets your level. A slower run can’t lower it. Choose All-out effort in Review run if you gave it everything. Otherwise the score is a lower bound.")
                 Text("Combining the scores", style = type.titleMedium)
                 Text("We multiply overall strength by running level and take the square root. Both scores are required. Arms stays separate. Provisional strength or a run under ${LOW_CONFIDENCE_BELOW_KM.display()} km makes the rating provisional.")
+                Text("Only running effort controls the At least label. Strength estimates can be high or low, even when you confirm a test.")
                 Text("All-time best uses your full history. Last 90 days uses only lifts and runs up to 90 days old. Choose a date under Strength profile to compare both scores through that day using your current profile.")
             }
         },

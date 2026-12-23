@@ -20,8 +20,7 @@ internal data class Performance(
 
 internal data class Conversion(val ratio: Double, val confirmedPairs: Int)
 
-/** One source set per lift. A score of 100 is the modeled median for a comparable
- * drug-tested raw competitor. Neither a score nor a level represents a percentile. */
+/** One source set per estimate. 100 means the estimated max equals the reference load. */
 internal data class LiftScore(
     val lift: Lift,
     val source: Performance,
@@ -34,8 +33,7 @@ internal data class LiftScore(
     val level get() = strengthLevel(score)
     val substituted get() = conversion != null
     val estimatedBenchmark get() = lift.hasEstimatedBenchmark
-    val atLeast get() = !source.confirmation.testedToFailure
-    val lowConfidence get() = source.reps > SHORT_SET_MAX_REPS || atLeast
+    val effortUnknown get() = !source.confirmation.testedToFailure
 }
 
 internal data class ScoresOnDate(
@@ -53,8 +51,6 @@ internal data class FirstRating(
     val sources: List<LiftScore>,
 )
 
-internal const val SHORT_SET_MAX_REPS = 5
-private const val SHORT_SET_TOLERANCE = 0.05
 internal const val RECENT_DAYS = 90L
 
 /**
@@ -92,6 +88,9 @@ internal class FoundationalHistory(
         allTime = asOf(day),
         recent = snapshot(day.minusDays(RECENT_DAYS)..day),
     )
+
+    fun matchedWork(source: Performance) =
+        matchedWorkByRange(source, performances[source.movement].orEmpty(), today)
 
     private fun snapshot(days: ClosedRange<LocalDate>): ScoresOnDate {
         val day = days.endInclusive
@@ -167,23 +166,9 @@ private val preference = compareBy<LiftScore> { it.maxKg }
 // Apply the 5% preference once per workout, after converting to the target lift.
 // Separate sessions on the same day still compete on their winning max alone.
 private fun Sequence<LiftScore>.workoutWinners() =
-    groupBy { it.source.key.sessionId }.values.mapNotNull { it.bestSet() }
-
-private fun List<LiftScore>.bestSet(): LiftScore? {
-    var best: LiftScore? = null
-    var bestShort: LiftScore? = null
-    for (candidate in this) {
-        if (best == null || preference.compare(candidate, best) > 0) best = candidate
-        if (candidate.source.reps <= SHORT_SET_MAX_REPS &&
-            (bestShort == null || preference.compare(candidate, bestShort) > 0)
-        ) bestShort = candidate
+    groupBy { it.source.key.sessionId }.values.mapNotNull { sets ->
+        sets.asSequence().bestSetBy(preference, { it.source.reps }, LiftScore::maxKg)
     }
-    val highest = best ?: return null
-    val cutoff = highest.maxKg * (1.0 - SHORT_SET_TOLERANCE)
-    // Allow for rounding in unit conversion, max estimation and stand-in ratios at the inclusive cutoff.
-    val roundingMargin = 8 * Math.ulp(cutoff)
-    return bestShort?.takeIf { it.maxKg >= cutoff - roundingMargin } ?: highest
-}
 
 private fun readPerformances(
     history: List<WorkoutSession>,
