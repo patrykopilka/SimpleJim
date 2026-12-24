@@ -96,8 +96,11 @@ internal class MotionScene {
         var y = motion.view.y - motion.rollHeight * eye.up.y
         var across = motion.view.z
         if (shot.zoom > 0) {
-            // Move in on the main muscle on the side nearest the viewer.
-            val target = mainMuscle(motion).maxBy { it dot toViewer }
+            // Ease between sides within 30° of equal depth. Outside that range, follow the nearer muscle.
+            val (a, b) = mainMuscle(motion)
+            val alignment = (b - a).unit() dot toViewer
+            val t = (alignment + .5).coerceIn(0.0, 1.0)
+            val target = a.mix(b, t * t * (3 - 2 * t))
             x += ((target dot right) - x) * shot.zoom
             y += ((target dot up) - y) * shot.zoom
             across += (min(across, motion.closeUp.size) - across) * shot.zoom
