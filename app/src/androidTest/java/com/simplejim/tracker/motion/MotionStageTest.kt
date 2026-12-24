@@ -29,8 +29,8 @@ class MotionStageTest {
             for (motion in catalog.motions) {
                 val player = MotionPlayer(motion)
                 for (zoom in listOf(0.0, 1.0)) {
-                    val turn = if (zoom > 0) player.closeUp.turn else motion.turn
-                    val height = if (zoom > 0) player.closeUp.height else motion.height
+                    val turn = if (zoom > 0) motion.closeUp.turn else motion.turn
+                    val height = if (zoom > 0) motion.closeUp.height else motion.height
                     val start = System.nanoTime()
                     stage.draw(MotionShot(player, motion.duration / 3, turn, height, zoom, palette), SIZE)
                     pixels.clear()
@@ -42,7 +42,8 @@ class MotionStageTest {
                     for (i in 0 until SIZE * SIZE) {
                         val color = List(3) { pixels.get(i * 4 + it).toInt() and 255 }
                         if (color.indices.sumOf { abs(color[it] - (palette.panel[it] * 255).toInt()) } > 60) figure++
-                        if (color[2] - color[0] > 60) blue++
+                        // Bluer than the grey body, and not the green of a supporting muscle.
+                        if (color[2] - color[0] > 40 && color[2] > color[1]) blue++
                     }
                     assertTrue("${motion.name} is missing", figure > SIZE * SIZE / 50)
                     assertTrue("${motion.name} has no main muscle, zoom $zoom: $blue", blue > if (zoom > 0) SIZE * SIZE / 100 else 20)

@@ -45,7 +45,7 @@ class MotionFibresTest {
         // At 30 pictures a second no part of a muscle moves more than 12 cm between two pictures, even in a jerk.
         for (motion in catalog.motions) {
             val player = MotionPlayer(motion)
-            fun nets(seconds: Double) = player.lifter(seconds).sides.flatMap { side -> STRIPS.map { Net(it, side) } }
+            fun nets(seconds: Double) = player.lifter(seconds).sides.flatMap { side -> STRIPS.indices.map(side::net) }
             val pictures = (motion.duration * 30).toInt()
             var before = nets(0.0)
             for (i in 1..pictures) {

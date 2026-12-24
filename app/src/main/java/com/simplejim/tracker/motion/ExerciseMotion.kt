@@ -255,7 +255,7 @@ internal class MotionCamera(private val motion: Motion) {
     }
 
     /** Moves the picture on by [seconds]. False once it has arrived. */
-    fun move(seconds: Double, closeUp: CloseUp): Boolean {
+    fun move(seconds: Double): Boolean {
         val goal = if (close) 1.0 else 0.0
         if (zoom == goal && !gliding) return false
         val part = min(1.0, seconds * 7)
@@ -264,8 +264,8 @@ internal class MotionCamera(private val motion: Motion) {
         if (there) zoom = goal
         if (gliding) {
             // The short way round.
-            turn += (((closeUp.turn - turn) % 360 + 540) % 360 - 180) * part
-            height += (closeUp.height - height) * part
+            turn += (((motion.closeUp.turn - turn) % 360 + 540) % 360 - 180) * part
+            height += (motion.closeUp.height - height) * part
             if (there) gliding = false
         }
         return true
@@ -298,12 +298,11 @@ internal fun MotionFigure3D(
     var surface by remember { mutableStateOf<MotionSurface?>(null) }
     LaunchedEffect(surface, player, palette, playing, calm, camera) {
         val target = surface ?: return@LaunchedEffect
-        val closeUp = withContext(Dispatchers.Default) { player.closeUp }
         var last = withFrameNanos { it }
         while (true) {
             target.show(MotionShot(player, clock[0], camera.turn, camera.height, camera.zoom, palette))
             onStep(player.step(clock[0]))
-            if (!playing && !camera.move(0.0, closeUp)) {
+            if (!playing && !camera.move(0.0)) {
                 // Nothing moves until someone turns the figure.
                 val seen = listOf(camera.turn, camera.height, camera.close)
                 snapshotFlow { listOf(camera.turn, camera.height, camera.close) }.first { it != seen }
@@ -313,7 +312,7 @@ internal fun MotionFigure3D(
             val passed = min(.1, (now - last) / 1e9)
             last = now
             if (playing) clock[0] = (clock[0] + passed) % motion.duration
-            camera.move(if (calm) 1.0 else passed, closeUp)
+            camera.move(if (calm) 1.0 else passed)
         }
     }
     Box(modifier) {
