@@ -53,6 +53,12 @@ internal class BodySide(val side: Int) {
     /** The way the fingers point, for a hand that is not gripping anything. */
     var palm: Vec? = null
 
+    /** The way an open palm faces. */
+    var palmFace = Vec(0.0, -1.0, 0.0)
+
+    /** Whether the pose bends this wrist. */
+    var bentWrist = false
+
     /** How far the leg or arm is from reaching its target. Anything above a few millimetres is a bad pose. */
     var miss = 0.0
 }
@@ -89,6 +95,13 @@ internal class Body(val motion: Motion, val pose: Pose) {
             else -> Vec(pose[Joint.BarX], pose[Joint.BarY], 0.0)
         }
         sides = listOf(side(1), side(-1))
+        // Both arms reach for the bar where the pose puts it. Only when both wrists have bent does the bar move, half
+        // way between the two hands, and then both hands close round it.
+        if (motion.barbell && sides.any { it.bentWrist }) {
+            val middle = sides[0].hand.mix(sides[1].hand, .5)
+            bar = Vec(middle.x, middle.y, 0.0)
+            for (o in sides) o.hand = Vec(middle.x, middle.y, o.hand.z)
+        }
     }
 
     private fun spine(up: Double): Vec =
@@ -126,6 +139,8 @@ internal class Body(val motion: Motion, val pose: Pose) {
             Anchor.Ankle -> side.ankle + offset
             Anchor.Shoulder -> side.shoulder + offset
             Anchor.Hip -> side.hip + offset
+            // Along the line through a fist: metres from its middle, towards the little finger.
+            Anchor.Grip -> side.hand.plus(side.axis, offset.x)
         }
     }
 
@@ -211,16 +226,18 @@ internal class Body(val motion: Motion, val pose: Pose) {
         o.straightHand = o.hand
         val bend = get(Joint.Wrist)
         if (!bend.isNaN()) {
-            // In degrees towards the palm. The bar then goes where the hands take it.
+            // In degrees towards the palm.
             val palmar = (o.axis cross forearm).unit() * -q.toDouble()
             o.along = forearm * cos(bend * DEGREES) + palmar * sin(bend * DEGREES)
-            o.hand = o.elbow.mix(o.straightHand, .84).plus(o.along, .07)
-            if (motion.barbell) bar = Vec(o.hand.x, o.hand.y, 0.0)
+            o.hand = o.elbow.mix(o.straightHand, .8).plus(o.along, .065)
+            o.bentWrist = true
         }
         if (hold.grip == Grip.Flat) {
             val p = if (get(Joint.PalmX).isNaN()) motion.palmOf(q)
                 else Vec(get(Joint.PalmX), get(Joint.PalmY), get(Joint.PalmZ))
             o.palm = Vec(p.x, p.y, q * p.z).unit()
+            // What the open palm rests on: the floor below it, unless the exercise says otherwise.
+            o.palmFace = if (motion.palmOnChest) chest.forward * -1.0 else motion.palmFace ?: o.palmFace
         }
     }
 

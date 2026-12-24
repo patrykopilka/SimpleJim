@@ -96,12 +96,14 @@ internal class MotionScene {
         var y = motion.view.y - motion.rollHeight * eye.up.y
         var across = motion.view.z
         if (shot.zoom > 0) {
-            // Move in on the main muscle on the side nearest the viewer.
-            val close = shot.player.closeUp
-            val target = close.places.maxBy { it dot toViewer }
+            // Ease between sides within 30° of equal depth. Outside that range, follow the nearer muscle.
+            val (a, b) = mainMuscle(motion)
+            val alignment = (b - a).unit() dot toViewer
+            val t = (alignment + .5).coerceIn(0.0, 1.0)
+            val target = a.mix(b, t * t * (3 - 2 * t))
             x += ((target dot right) - x) * shot.zoom
             y += ((target dot up) - y) * shot.zoom
-            across += (min(across, close.size) - across) * shot.zoom
+            across += (min(across, motion.closeUp.size) - across) * shot.zoom
         }
         look(view, right, up, toViewer, 2 / across, x, y)
         // The ground stays level when a body is rolled on its side.
@@ -113,6 +115,18 @@ internal class MotionScene {
         }
         floor = if (motion.floor == null && motion.feet.hang) null else motion.floor ?: Vec(0.0, .62, .98)
         if (floor != null) shade(lifter)
+    }
+
+    /** Where the middle of the main muscle is in this picture, on each side. */
+    private fun mainMuscle(motion: Motion): List<Vec> = List(2) { side ->
+        val parts = STRIPS.indices.filter { STRIPS[it].muscle == motion.main[0] && !STRIPS[it].deep }
+        val middle = (Lifter.POINTS * Lifter.POINTS / 2) * 4
+        var sum = Vec(0.0, 0.0, 0.0)
+        for (i in parts) {
+            val n = (side * STRIPS.size + i) * Lifter.NET + middle
+            sum += Vec(nets[n].toDouble(), nets[n + 1].toDouble(), nets[n + 2].toDouble())
+        }
+        sum * (1.0 / parts.size)
     }
 
     private fun look(into: FloatArray, right: Vec, up: Vec, toViewer: Vec, k: Double, x: Double, y: Double) {

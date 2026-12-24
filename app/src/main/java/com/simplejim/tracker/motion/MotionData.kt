@@ -72,7 +72,7 @@ internal enum class Grip { Over, Under, Neutral, Flat, Custom }
 internal class Hold(val grip: Grip, val way: Vec? = null)
 
 /** Something a point can be fixed to. P and M are the two moving frames used by machines. */
-internal enum class Anchor { World, P, M, Bar, Body, Hand, Elbow, Knee, Ankle, Shoulder, Hip }
+internal enum class Anchor { World, P, M, Bar, Body, Hand, Elbow, Knee, Ankle, Shoulder, Hip, Grip }
 internal class Place(val anchor: Anchor, val right: Boolean, val offset: Vec)
 
 internal enum class GearColor { Pad, Steel, Plate, Frame }
@@ -105,6 +105,9 @@ internal class Feet(
 internal class BarLoad(val at: Double, val plate: Double, val thick: Double, val end: Double, val bend: Double)
 internal class DumbbellSize(val half: Double, val radius: Double, val width: Double)
 
+/** The best side to look at the main muscle from, and how many metres then fit in the picture. */
+internal class CloseUp(val turn: Double, val height: Double, val size: Double)
+
 /** One exercise: its poses, equipment, worked muscles and best viewing angle. Read from exercise-motions.json. */
 internal class Motion(json: JSONObject) {
     val id: String = json.getString("id")
@@ -118,6 +121,7 @@ internal class Motion(json: JSONObject) {
     val barbell = "barbell" in props
     val pullBar = "pullbar" in props
     val bench = "bench" in props
+    val hasProps = props.isNotEmpty()
     val benchTop = json.optDouble("benchTop", 0.43)
     val barHangs = json.optString("bar") == "hang"
     val carry: Pair<Double, Double>? = json.optJSONArray("carry")?.let { it.getDouble(0) to it.getDouble(1) }
@@ -160,14 +164,20 @@ internal class Motion(json: JSONObject) {
     private val holdLeft = hold(json.opt("holdL") ?: json.opt("hold"))
     private val palmRight = palm(json, "palmR")
     private val palmLeft = palm(json, "palmL")
+
+    /** What an open hand rests on, when that is not the floor. */
+    val palmOnChest = json.optString("face") == "chest"
+    val palmFace: Vec? = json.optJSONArray("face")?.vec()
     val gear: List<Gear> = json.optJSONArray("gear")?.objects()?.map(::gear).orEmpty()
     val steps: List<MotionStep>
     val duration: Double
+    val closeUp: CloseUp
 
     init {
         val cam = json.getJSONArray("cam")
         turn = cam.getDouble(0)
         height = cam.getDouble(1)
+        closeUp = json.optJSONArray("close")?.vec()?.let { CloseUp(it.x, it.y, it.z) } ?: CloseUp(turn, height, .7)
         val roll = json.optJSONArray("roll")
         rollDegrees = roll?.getDouble(0) ?: 0.0
         rollHeight = roll?.getDouble(1) ?: 0.0
@@ -257,6 +267,7 @@ private fun anchor(name: String): Pair<Anchor, Boolean> = when (name) {
         "ankle" -> Anchor.Ankle
         "sh" -> Anchor.Shoulder
         "hip" -> Anchor.Hip
+        "grip" -> Anchor.Grip
         else -> error("Unknown place $name")
     } to (name.last() == 'R')
 }

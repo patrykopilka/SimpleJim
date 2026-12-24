@@ -3,6 +3,7 @@ package com.simplejim.tracker.motion
 import androidx.compose.ui.graphics.Color
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +22,31 @@ class MotionFibresTest {
                 assertTrue(motion.name, (0 until scene.mesh.size).all { scene.mesh.corners[it].isFinite() })
                 val points = scene.mesh.size / MeshBuilder.CORNER
                 assertTrue(motion.name, (0 until scene.mesh.count).all { scene.mesh.order[it] in 0 until points })
+            }
+        }
+    }
+
+    @Test
+    fun closeUpDoesNotJumpWhenTheNearerSideChanges() {
+        val scene = MotionScene()
+        val exercises = listOf(
+            "Squat", "Close Grip Bench Press", "Seated Dumbbell Shoulder Press",
+            "Barbell Curl", "Horizontal Leg Press", "Side Plank",
+        )
+        for (name in exercises) {
+            val motion = requireNotNull(catalog.find(name))
+            val player = MotionPlayer(motion)
+            fun center(turn: Int): Pair<Float, Float> {
+                scene.set(MotionShot(player, motion.duration / 3, turn.toDouble(), motion.closeUp.height, 1.0, PALETTE))
+                // OpenGL spans two units across the picture.
+                return scene.view[12] / 2 to scene.view[13] / 2
+            }
+            var previous = center(-180)
+            for (turn in -179..180) {
+                val next = center(turn)
+                val shift = hypot(next.first - previous.first, next.second - previous.second)
+                assertTrue("$name moved ${shift * 100}% in one degree at $turn°", shift < .05f)
+                previous = next
             }
         }
     }
@@ -45,7 +71,7 @@ class MotionFibresTest {
         // At 30 pictures a second no part of a muscle moves more than 12 cm between two pictures, even in a jerk.
         for (motion in catalog.motions) {
             val player = MotionPlayer(motion)
-            fun nets(seconds: Double) = player.lifter(seconds).sides.flatMap { side -> STRIPS.map { Net(it, side) } }
+            fun nets(seconds: Double) = player.lifter(seconds).sides.flatMap { side -> STRIPS.indices.map(side::net) }
             val pictures = (motion.duration * 30).toInt()
             var before = nets(0.0)
             for (i in 1..pictures) {
