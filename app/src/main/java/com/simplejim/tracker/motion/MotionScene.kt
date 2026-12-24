@@ -2,6 +2,7 @@ package com.simplejim.tracker.motion
 
 import androidx.compose.ui.graphics.Color
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -96,11 +97,13 @@ internal class MotionScene {
         var y = motion.view.y - motion.rollHeight * eye.up.y
         var across = motion.view.z
         if (shot.zoom > 0) {
-            // Ease between sides within 30° of equal depth. Outside that range, follow the nearer muscle.
+            // Follow the muscle on the nearer side, and ease across as the other one comes nearer. The easing starts beyond
+            // the side the close-up opens from, so that the muscle is in the middle there.
             val (a, b) = mainMuscle(motion)
-            val alignment = (b - a).unit() dot toViewer
-            val t = (alignment + .5).coerceIn(0.0, 1.0)
-            val target = a.mix(b, t * t * (3 - 2 * t))
+            val apart = (b - a).unit()
+            val first = apart dot rolled(Eye(motion.closeUp.turn, motion.closeUp.height).toViewer)
+            val middle = if (first < 0) max(0.0, first + .5) else min(0.0, first - .5)
+            val target = a.mix(b, ease(((apart dot toViewer) - middle + .5).coerceIn(0.0, 1.0)))
             x += ((target dot right) - x) * shot.zoom
             y += ((target dot up) - y) * shot.zoom
             across += (min(across, motion.closeUp.size) - across) * shot.zoom
