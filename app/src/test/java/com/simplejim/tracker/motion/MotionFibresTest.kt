@@ -89,15 +89,35 @@ class MotionFibresTest {
     @Test
     fun theLiftKeepsItsPathAndLength() {
         for (motion in catalog.motions) {
-            val pace = MotionPace(motion)
-            assertEquals(motion.name, 0.0, pace.at(0.0), 1e-9)
-            var last = 0.0
-            for (i in 1 until 300) {
-                val now = pace.at(motion.duration * i / 300)
-                assertTrue("${motion.name} goes back in time", now >= last)
+            val rhythm = MotionRhythm(motion)
+            var last = rhythm.at(0.0)
+            var way = 0.0
+            for (i in 1..300) {
+                val now = rhythm.at(motion.duration * i / 300)
+                // The end of a round is the start of the next.
+                val step = (now - last).let { it - motion.duration * Math.round(it / motion.duration) }
+                // After a stop long arms and legs give a little, which takes the pose back by a moment.
+                assertTrue("${motion.name} goes back in time by ${-step} s", step >= -.1)
+                way += step
                 last = now
             }
-            assertEquals(motion.name, motion.duration, last, motion.duration * .02)
+            assertEquals(motion.name, motion.duration, way, 1e-6)
+        }
+    }
+
+    @Test
+    fun trianglesAreKeptFromPictureToPicture() {
+        val mesh = MeshBuilder()
+        for (motion in catalog.motions) {
+            val player = MotionPlayer(motion)
+            for (i in 0 until 4) {
+                val lifter = player.lifter(motion.duration * i / 4)
+                mesh.clear()
+                mesh.add(lifter)
+                val once = MeshBuilder().apply { add(lifter) }
+                assertEquals(motion.name, once.count, mesh.count)
+                assertTrue(motion.name, (0 until once.count).all { once.order[it] == mesh.order[it] })
+            }
         }
     }
 

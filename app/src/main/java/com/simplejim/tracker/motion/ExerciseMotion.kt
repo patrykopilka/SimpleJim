@@ -298,6 +298,7 @@ internal fun MotionFigure3D(
     var surface by remember { mutableStateOf<MotionSurface?>(null) }
     LaunchedEffect(surface, player, palette, playing, calm, camera) {
         val target = surface ?: return@LaunchedEffect
+        withContext(Dispatchers.Default) { player.prepare() }
         var last = withFrameNanos { it }
         while (true) {
             target.show(MotionShot(player, clock[0], camera.turn, camera.height, camera.zoom, palette))

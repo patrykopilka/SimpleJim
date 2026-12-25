@@ -1,7 +1,9 @@
 package com.simplejim.tracker.motion
 
 import androidx.compose.ui.graphics.Color
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -17,7 +19,7 @@ internal class MotionPalette(panel: Color, ink: Color, main: Color, support: Col
         fun m(t: Double) = mix(panel, ink, t)
         val night = mix(panel, Color.Black, if (dark) .45 else 0.0)
         fun muscle(c: Color) = listOf(
-            c, mix(c, if (dark) night else Color.Black, if (dark) .74 else .58), mix(c, Color.White, if (dark) .5 else .45),
+            c, mix(c, if (dark) night else Color.Black, if (dark) .67 else .5), mix(c, Color.White, if (dark) .5 else .45),
         )
         val shades = Material.entries.map {
             if (dark) when (it) {
@@ -45,7 +47,7 @@ internal class MotionPalette(panel: Color, ink: Color, main: Color, support: Col
                 Material.Rim -> listOf(m(.82), m(1.0), m(.55))
                 Material.Ring -> listOf(m(.58), m(.88), m(.34))
                 Material.Frame -> listOf(m(.5), m(.84), m(.26))
-                Material.Floor -> listOf(m(.07), m(.34), m(.05))
+                Material.Floor -> listOf(m(.07), m(.5), m(.05))
             }
         }
         fun pack(n: Int) = shades.flatMap { listOf(it[n].red, it[n].green, it[n].blue) }.toFloatArray()
@@ -55,6 +57,13 @@ internal class MotionPalette(panel: Color, ink: Color, main: Color, support: Col
     }
 
     private fun mix(a: Color, b: Color, t: Double) = MotionColors.mix(a, b, t)
+}
+
+/** Where to look from: [turn] degrees round the lifter and [height] degrees above. */
+internal class Eye(turn: Double, height: Double) {
+    val toViewer = Vec(sin(turn * DEGREES) * cos(height * DEGREES), sin(height * DEGREES), cos(turn * DEGREES) * cos(height * DEGREES))
+    val right = Vec(cos(turn * DEGREES), 0.0, -sin(turn * DEGREES))
+    val up = toViewer cross right
 }
 
 /** What to draw: the moment, where from, and how far zoomed in on the main muscle, from 0 to 1. */
@@ -76,8 +85,14 @@ internal class MotionScene {
     var floor: Vec? = null
         private set
 
-    /** Shadows on the ground: x, z, size and strength. */
-    val shadows = FloatArray(SHADOWS * 4)
+    /** How many metres fit in the picture. */
+    var across = 1.0
+        private set
+
+    /** Shadows on the ground: x and z of both ends of each, and how far it reaches and how dark it is. */
+    val shadowLines = FloatArray(SHADOWS * 4)
+    val shadowSizes = FloatArray(SHADOWS * 2)
+    private var shadows = 0
 
     fun set(shot: MotionShot) {
         val motion = shot.player.motion
@@ -95,7 +110,7 @@ internal class MotionScene {
         val toViewer = rolled(eye.toViewer)
         var x = motion.view.x
         var y = motion.view.y - motion.rollHeight * eye.up.y
-        var across = motion.view.z
+        across = motion.view.z
         if (shot.zoom > 0) {
             // Follow the muscle on the nearer side, and ease across as the other one comes nearer. The easing starts beyond
             // the side the close-up opens from, so that the muscle is in the middle there.
@@ -146,29 +161,83 @@ internal class MotionScene {
         into[15] = 1f
     }
 
+    /**
+     * Everything that is low throws a soft shadow along its length. The higher a thing is, the wider and paler its shadow,
+     * until it is gone, so nothing pops up.
+     */
     private fun shade(lifter: Lifter) {
-        shadows.fill(0f)
-        var put = 0
-        fun add(x: Double, z: Double, size: Double, strength: Double) {
-            shadows[put++] = x.toFloat()
-            shadows[put++] = z.toFloat()
-            shadows[put++] = size.toFloat()
-            shadows[put++] = strength.toFloat()
-        }
+        shadowLines.fill(0f)
+        shadowSizes.fill(0f)
+        shadows = 0
         val body = lifter.body
-        for (o in body.sides) {
-            val high = o.ankle.y - lifter.motion.rollHeight - .085
-            val near = (1 - high / .5).coerceIn(0.0, 1.0)
-            val foot = o.ankle.plus(o.toeDirection, .05)
-            add(foot.x, foot.z, .11 + high * .3, .8 * near)
-            add(o.ankle.x, o.ankle.z, .09 + high * .3, .6 * near)
+        val motion = lifter.motion
+        val hip = onGround(motion, body.hip)
+        val top = onGround(motion, body.shoulders)
+        shadow(hip, top, 0.0, .32, .45 + .3 * part(1 - min(hip.y, top.y) / .5))
+        if (motion.barbell) for (z in doubleArrayOf(1.0, -1.0)) {
+            val load = motion.load
+            val plate = body.bar + Vec(0.0, 0.0, z * (load.at + load.thick / 2))
+            val half = Vec(load.plate * .4, 0.0, 0.0)
+            shadow(plate - half, plate + half, plate.y - load.plate, .035 + load.thick, .85)
         }
-        add(body.hip.x, 0.0, .34, .4)
-        add(body.shoulders.x, 0.0, .34, .3)
-        if (lifter.motion.barbell) for (z in intArrayOf(1, -1)) {
-            add(body.bar.x, z * .69, .12 + body.bar.y * .12, (.8 - body.bar.y * .45).coerceIn(.1, .8))
+        for (o in body.sides) {
+            val ankle = onGround(motion, o.ankle)
+            val toe = onGround(motion, o.ankle.plus(o.toeDirection, .14))
+            val high = min(ankle.y - .085, toe.y - .02)
+            shadow(ankle, toe, high, .06, .7)
+            shadow(ankle, toe, high, .13, .45)
+            for ((joint, size) in arrayOf(o.hand to .04, o.elbow to .05, o.knee to .06)) {
+                val p = onGround(motion, joint)
+                shadow(p, p, (p.y - size) * 1.7, size + .03, .6)
+            }
+        }
+        if (motion.bench) {
+            shadow(Vec(-.8, 0.0, 0.0), Vec(.15, 0.0, 0.0), motion.benchTop - .075, .1, .9)
+            for (x in doubleArrayOf(-.72, .2)) shadow(Vec(x, 0.0, -.2), Vec(x, 0.0, .2), 0.0, .045, .7)
+        }
+        for (part in lifter.gear) when (part) {
+            is Rod -> {
+                val low = if (part.a.y < part.b.y) part.a else part.b
+                val high = if (low === part.a) part.b else part.a
+                val end = low.mix(high, part(.3 / max(high.y - low.y, .01)))
+                shadow(low, end, low.y - part.radius, part.radius * 1.2 + .02, .7)
+            }
+            is Disc -> {
+                val lying = abs(part.axis.y)
+                val end = Vec(-part.axis.z, 0.0, part.axis.x) * (part.radius * .5)
+                shadow(
+                    part.center - end, part.center + end,
+                    part.center.y - part.radius * hypot(part.axis.x, part.axis.z) - part.width / 2 * lying,
+                    max(part.radius * lying, part.width / 2) + .02, .7,
+                )
+            }
+            is Box -> {
+                // The longest side, seen from above, and the next.
+                val halves = listOf(part.axes[0] * (part.size.x / 2), part.axes[1] * (part.size.y / 2), part.axes[2] * (part.size.z / 2))
+                val (long, wide) = halves.sortedByDescending { hypot(it.x, it.z) }
+                val across = hypot(wide.x, wide.z)
+                val end = long * max(0.0, 1 - across / max(hypot(long.x, long.z), .01))
+                shadow(part.center - end, part.center + end, part.center.y - halves.sumOf { abs(it.y) }, across * 1.1 + .015, .75)
+            }
         }
     }
 
-    companion object { const val SHADOWS = 16 }
+    /** Where a point is when a body that lies on its side has been rolled over. */
+    private fun onGround(motion: Motion, p: Vec): Vec {
+        val roll = motion.rollDegrees * DEGREES
+        if (roll == 0.0) return p
+        return Vec(p.x, p.y * cos(roll) - p.z * sin(roll) + motion.rollHeight, p.z * cos(roll) + p.y * sin(roll))
+    }
+
+    private fun shadow(from: Vec, to: Vec, high: Double, size: Double, strength: Double) {
+        val y = max(high, 0.0)
+        val dark = strength * part(1 - y / .6)
+        if (shadows == SHADOWS || dark <= 0) return
+        for ((i, v) in doubleArrayOf(from.x, from.z, to.x, to.z).withIndex()) shadowLines[shadows * 4 + i] = v.toFloat()
+        shadowSizes[shadows * 2] = (size + y * .3).toFloat()
+        shadowSizes[shadows * 2 + 1] = dark.toFloat()
+        shadows++
+    }
+
+    companion object { const val SHADOWS = 28 }
 }
