@@ -2,6 +2,7 @@ package com.simplejim.tracker.motion
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -15,10 +16,15 @@ import kotlin.math.sqrt
 /** What a triangle is made of. The order is the order of the colours in [MotionPalette] and of [Lifter.BODY] and on. */
 internal enum class Material { Body, Main, Support, Tendon, Base, Pad, Steel, Plate, Rim, Ring, Frame, Floor }
 
-/** Collects triangles. Each corner is a point, the way its surface faces, and a [Material]. */
+/**
+ * Collects triangles. Each corner is a point, the way its surface faces, and a [Material]. Use one again for the next
+ * picture: which corners make a triangle hardly ever changes, and then nothing of that is written again.
+ */
 internal class MeshBuilder {
     var corners = FloatArray(60_000)
         private set
+
+    /** The three corners of every triangle. */
     var order = IntArray(60_000)
         private set
 
@@ -28,35 +34,73 @@ internal class MeshBuilder {
     var count = 0
         private set
 
+    /** Goes up whenever [order] changes, and then its first [written] places are new. */
+    var version = 0
+        private set
+    var written = 0
+        private set
+
+    /** For every piece of [order] what it was written for: its first corner and two numbers for its size. */
+    private var notes = IntArray(900)
+    private var known = 0
+    private var piece = 0
+    private var fresh = false
+    private val dots = RingPoints()
+
     fun clear() {
         size = 0
         count = 0
+        piece = 0
     }
+
+    /** Call this when everything is there. */
+    fun finish() {
+        if (!fresh) return
+        known = piece
+        written = count
+        fresh = false
+    }
+
+    /** Starts a new skin of rings with [around] points each. Finish it before the next one. */
+    fun skin(around: Int) = dots.apply { start(around) }
 
     private fun need(points: Int, places: Int) {
         if (size + points * CORNER > corners.size) corners = corners.copyOf(max(corners.size * 2, size + points * CORNER))
         if (count + places > order.size) order = order.copyOf(max(order.size * 2, count + places))
     }
 
-    private fun put(x: Double, y: Double, z: Double, nx: Double, ny: Double, nz: Double, material: Material) {
+    /** Whether the triangles of the next piece are still there from the last picture. */
+    private fun kept(first: Int, a: Int, b: Int): Boolean {
+        val i = piece++ * 3
+        if (!fresh && piece <= known && notes[i] == first && notes[i + 1] == a && notes[i + 2] == b) return true
+        if (!fresh) {
+            fresh = true
+            version++
+        }
+        if (i + 3 > notes.size) notes = notes.copyOf(notes.size * 2)
+        notes[i] = first
+        notes[i + 1] = a
+        notes[i + 2] = b
+        return false
+    }
+
+    private fun put(x: Double, y: Double, z: Double, nx: Double, ny: Double, nz: Double, color: Float) {
         corners[size] = x.toFloat()
         corners[size + 1] = y.toFloat()
         corners[size + 2] = z.toFloat()
         corners[size + 3] = nx.toFloat()
         corners[size + 4] = ny.toFloat()
         corners[size + 5] = nz.toFloat()
-        corners[size + 6] = material.ordinal.toFloat()
+        corners[size + 6] = color
         size += CORNER
-    }
-
-    private fun corner(p: Vec, n: Vec, material: Material) {
-        need(1, 1)
-        order[count++] = size / CORNER
-        put(p.x, p.y, p.z, n.x, n.y, n.z, material)
     }
 
     /** Joins [rows] rings of [around] points each, already written from corner [first] on, into a closed skin. */
     private fun join(first: Int, rows: Int, around: Int) {
+        if (kept(first, rows, around)) {
+            count += (rows - 1) * around * 6
+            return
+        }
         for (i in 0 until rows - 1) for (j in 0 until around) {
             val next = if (j + 1 == around) 0 else j + 1
             val p = first + i * around
@@ -71,8 +115,15 @@ internal class MeshBuilder {
         }
     }
 
-    /** Rings of points with smooth normals. [g] holds x, y and z of every point. */
-    fun rings(g: DoubleArray, rows: Int, around: Int, material: Material) {
+    /**
+     * Rings of points with smooth normals. [g] holds x, y and z of every point. [thin] is for tendons that go under the
+     * skin in a small picture. [paint] gives a material for each point instead of one for all.
+     */
+    fun rings(
+        g: DoubleArray, rows: Int, around: Int, material: Material, thin: Boolean = false,
+        paint: ((row: Int, place: Int) -> Material)? = null,
+    ) {
+        val color = material.ordinal + if (thin) THIN else 0f
         need(rows * around, rows * around * 6)
         val first = size / CORNER
         for (i in 0 until rows) {
@@ -109,7 +160,7 @@ internal class MeshBuilder {
                 var l = sqrt(x * x + y * y + z * z)
                 if (l == 0.0) l = 1.0
                 if (x * (g[o] - mx) + y * (g[o + 1] - my) + z * (g[o + 2] - mz) < 0) l = -l
-                put(g[o], g[o + 1], g[o + 2], x / l, y / l, z / l, material)
+                put(g[o], g[o + 1], g[o + 2], x / l, y / l, z / l, if (paint == null) color else paint(i, j).ordinal.toFloat())
             }
         }
         join(first, rows, around)
@@ -119,6 +170,7 @@ internal class MeshBuilder {
     fun stamp(shape: ReadyShape, at: Vec, x: Vec, y: Vec, z: Vec, material: Material) {
         need(shape.rows * shape.around, shape.rows * shape.around * 6)
         val first = size / CORNER
+        val color = material.ordinal.toFloat()
         val g = shape.data
         for (i in g.indices step 6) {
             val a = g[i].toDouble()
@@ -129,10 +181,58 @@ internal class MeshBuilder {
             val f = g[i + 5].toDouble()
             put(
                 at.x + a * x.x + b * y.x + c * z.x, at.y + a * x.y + b * y.y + c * z.y, at.z + a * x.z + b * y.z + c * z.z,
-                d * x.x + e * y.x + f * z.x, d * x.y + e * y.y + f * z.y, d * x.z + e * y.z + f * z.z, material,
+                d * x.x + e * y.x + f * z.x, d * x.y + e * y.y + f * z.y, d * x.z + e * y.z + f * z.z, color,
             )
         }
         join(first, shape.rows, shape.around)
+    }
+
+    /** A part made once. Every point goes with the place [a], and those with a weight that far with [b]. */
+    fun model(part: ReadyPart, a: Axes, b: Axes? = null) {
+        val g = part.data
+        need(g.size / ReadyPart.CORNER, part.order.size)
+        val first = size / CORNER
+        var last = -1f
+        var at = a
+        for (i in g.indices step ReadyPart.CORNER) {
+            val weight = if (b == null) 0f else g[i + 7]
+            if (weight != last) {
+                at = if (weight == 0f) a else a.mix(b!!, weight.toDouble())
+                last = weight
+            }
+            val x = g[i].toDouble()
+            val y = g[i + 1].toDouble()
+            val z = g[i + 2].toDouble()
+            val nx = g[i + 3].toDouble()
+            val ny = g[i + 4].toDouble()
+            val nz = g[i + 5].toDouble()
+            put(
+                at.origin.x + at.x.x * x + at.y.x * y + at.z.x * z, at.origin.y + at.x.y * x + at.y.y * y + at.z.y * z,
+                at.origin.z + at.x.z * x + at.y.z * y + at.z.z * z,
+                at.x.x * nx + at.y.x * ny + at.z.x * nz, at.x.y * nx + at.y.y * ny + at.z.y * nz,
+                at.x.z * nx + at.y.z * ny + at.z.z * nz, g[i + 6],
+            )
+        }
+        val places = part.order
+        if (!kept(first, g.size, -places.size)) for (i in places.indices) order[count + i] = places[i] + first
+        count += places.size
+    }
+
+    /** Everything written since the corners had [fromSize] numbers and the triangles [fromCount], as a mirror picture. */
+    fun twin(fromSize: Int, fromCount: Int) {
+        val numbers = size - fromSize
+        val places = count - fromCount
+        val shift = numbers / CORNER
+        need(shift, places)
+        val first = size / CORNER
+        corners.copyInto(corners, size, fromSize, size)
+        for (i in size until size + numbers step CORNER) {
+            corners[i + 2] = -corners[i + 2]
+            corners[i + 5] = -corners[i + 5]
+        }
+        size += numbers
+        if (!kept(first, numbers, -places)) for (i in 0 until places) order[count + i] = order[fromCount + i] + shift
+        count += places
     }
 
     /** A rod with round ends, which can have different sizes. */
@@ -143,6 +243,7 @@ internal class MeshBuilder {
         val x = across(axis)
         val y = axis cross x
         val circle = circle(around)
+        val color = material.ordinal.toFloat()
         val rows = cap * 2 + 2
         need(rows * around, rows * around * 6)
         val first = size / CORNER
@@ -159,7 +260,7 @@ internal class MeshBuilder {
                 val nx = x.x * c + y.x * s + axis.x * w
                 val ny = x.y * c + y.y * s + axis.y * w
                 val nz = x.z * c + y.z * s + axis.z * w
-                put(p.x + nx * big, p.y + ny * big, p.z + nz * big, nx, ny, nz, material)
+                put(p.x + nx * big, p.y + ny * big, p.z + nz * big, nx, ny, nz, color)
             }
         }
         join(first, rows, around)
@@ -195,7 +296,7 @@ internal class MeshBuilder {
                 put(
                     center.x + axis.x * edge.along + ox * edge.radius, center.y + axis.y * edge.along + oy * edge.radius,
                     center.z + axis.z * edge.along + oz * edge.radius,
-                    ox * nr + axis.x * na, oy * nr + axis.y * na, oz * nr + axis.z * na, b.material,
+                    ox * nr + axis.x * na, oy * nr + axis.y * na, oz * nr + axis.z * na, b.material.ordinal.toFloat(),
                 )
             }
             join(first, 2, around)
@@ -205,6 +306,14 @@ internal class MeshBuilder {
     /** A box with cut edges and corners. */
     fun box(center: Vec, axes: List<Vec>, size: Vec, material: Material, cut: Double = min(.018, min(size.x, min(size.y, size.z)) * .3)) {
         val half = doubleArrayOf(size.x / 2, size.y / 2, size.z / 2)
+        val color = material.ordinal.toFloat()
+        need(BOX, BOX)
+        val old = kept(this.size / CORNER, BOX, 0)
+        fun corner(p: Vec, n: Vec) {
+            if (!old) order[count] = this.size / CORNER
+            count++
+            put(p.x, p.y, p.z, n.x, n.y, n.z, color)
+        }
         fun at(p: DoubleArray) = center.plus(axes[0], p[0]).plus(axes[1], p[1]).plus(axes[2], p[2])
         for (a in 0 until 3) for (f in SIGNS) {
             val b = (a + 1) % 3
@@ -220,24 +329,24 @@ internal class MeshBuilder {
             val high = half[d] - cut
             val n = axes[a] * f
             val face = arrayOf(point(-wide, -high, 0.0), point(wide, -high, 0.0), point(wide, high, 0.0), point(-wide, high, 0.0))
-            for (i in intArrayOf(0, 1, 2, 0, 2, 3)) corner(face[i], n, material)
+            for (i in intArrayOf(0, 1, 2, 0, 2, 3)) corner(face[i], n)
             for (g in SIGNS) {
                 val side = axes[b] * g
                 val p1 = point(g * wide, -high, 0.0)
                 val p2 = point(g * wide, high, 0.0)
                 val q1 = point(g * (wide + cut), -high, cut)
                 val q2 = point(g * (wide + cut), high, cut)
-                corner(p1, n, material)
-                corner(q1, side, material)
-                corner(q2, side, material)
-                corner(p1, n, material)
-                corner(q2, side, material)
-                corner(p2, n, material)
+                corner(p1, n)
+                corner(q1, side)
+                corner(q2, side)
+                corner(p1, n)
+                corner(q2, side)
+                corner(p2, n)
             }
             for (x in SIGNS) for (y in SIGNS) {
-                corner(point(x * wide, y * high, 0.0), n, material)
-                corner(point(x * wide + x * cut, y * high, cut), axes[b] * x, material)
-                corner(point(x * wide, y * high + y * cut, cut), axes[d] * y, material)
+                corner(point(x * wide, y * high, 0.0), n)
+                corner(point(x * wide + x * cut, y * high, cut), axes[b] * x)
+                corner(point(x * wide, y * high + y * cut, cut), axes[d] * y)
             }
         }
     }
@@ -245,6 +354,12 @@ internal class MeshBuilder {
     companion object {
         /** Numbers for each corner. */
         const val CORNER = 7
+
+        /** Corners of a box. */
+        private const val BOX = 180
+
+        /** Added to the colour of a thin tendon. The graphics chip hides those under the skin in a small picture. */
+        private const val THIN = .25f
         private val SIGNS = doubleArrayOf(1.0, -1.0)
         private val circles = arrayOfNulls<DoubleArray>(64)
 
@@ -256,6 +371,61 @@ internal class MeshBuilder {
 
         /** Some direction at right angles to [axis]. */
         private fun across(axis: Vec) = (if (abs(axis.y) > .9) Vec(1.0, 0.0, 0.0) else Vec(0.0, 1.0, 0.0)).square(axis)
+    }
+}
+
+/** Collects the points of a closed skin, ring after ring. */
+internal class RingPoints {
+    private var points = DoubleArray(9_000)
+    private var size = 0
+    var around = 0
+        private set
+    var circle = DoubleArray(0)
+        private set
+
+    fun start(around: Int) {
+        this.around = around
+        circle = MeshBuilder.circle(around)
+        size = 0
+    }
+
+    fun add(p: Vec) {
+        if (size + 3 > points.size) points = points.copyOf(points.size * 2)
+        points[size++] = p.x
+        points[size++] = p.y
+        points[size++] = p.z
+    }
+
+    inline fun ring(at: (cos: Double, sin: Double) -> Vec) {
+        for (j in 0 until around) add(at(circle[j * 2], circle[j * 2 + 1]))
+    }
+
+    fun addTo(mesh: MeshBuilder, material: Material, thin: Boolean = false, paint: ((row: Int, place: Int) -> Material)? = null) =
+        mesh.rings(points, size / around / 3, around, material, thin, paint)
+}
+
+/** A place with three directions. */
+internal class Axes(val origin: Vec, val x: Vec, val y: Vec, val z: Vec) {
+    fun mix(o: Axes, t: Double) = Axes(origin.mix(o.origin, t), x.mix(o.x, t), y.mix(o.y, t), z.mix(o.z, t))
+}
+
+/** A part made once: x, y, z, normal, colour and weight of each corner, and the corners of each triangle. */
+internal class ReadyPart(val data: FloatArray, val order: IntArray) {
+    companion object {
+        const val CORNER = 8
+
+        /** [weight] says for each point how far it goes with the second place. */
+        fun of(weight: (Vec) -> Double, build: MeshBuilder.() -> Unit): ReadyPart {
+            val mesh = MeshBuilder().apply(build)
+            val from = mesh.corners
+            val data = FloatArray(mesh.size / MeshBuilder.CORNER * CORNER)
+            for (n in 0 until mesh.size / MeshBuilder.CORNER) {
+                val i = n * MeshBuilder.CORNER
+                from.copyInto(data, n * CORNER, i, i + MeshBuilder.CORNER)
+                data[n * CORNER + 7] = weight(Vec(from[i].toDouble(), from[i + 1].toDouble(), from[i + 2].toDouble())).toFloat()
+            }
+            return ReadyPart(data, mesh.order.copyOf(mesh.count))
+        }
     }
 }
 
@@ -344,70 +514,69 @@ private val EAR: ReadyShape by lazy {
 }
 
 /** Adds everything but the muscles: the body under them, head, hands, feet and equipment. */
-internal fun MeshBuilder.add(lifter: Lifter) = LifterMesh(this, lifter).build()
+internal fun MeshBuilder.add(lifter: Lifter) {
+    LifterMesh(this, lifter).build()
+    finish()
+}
 
 private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lifter) {
     private val body = lifter.body
     private val motion = lifter.motion
-    private val gear = body.equipment()
+    private val gear = lifter.gear
 
     fun build() {
-        trunk()
-        head()
-        for (side in lifter.sides) limbs(side)
+        val (right, left) = lifter.sides
+        loft(right, BodyPart.Trunk, -.075, .548, 34, 28)
+        loft(right, BodyPart.Neck, -.1, 1.1, 8, 24)
+        mesh.stamp(HEAD, lifter.headCenter, SIDEWAYS, lifter.headUp, lifter.headFront, Material.Body)
+        for (z in SIGNS) mesh.stamp(EAR, lifter.headCenter, SIDEWAYS * z, lifter.headUp, lifter.headFront, Material.Body)
+        val size = mesh.size
+        val count = mesh.count
+        val grip = grip(right.joints)
+        limbs(right, grip)
+        // Most lifts do the same on both sides, and then the left one is a mirror picture.
+        val other = grip(left.joints)
+        if (lifter.twins && grip == other) mesh.twin(size, count) else limbs(left, other)
         equipment()
     }
 
     private fun loft(
         side: LifterSide, part: BodyPart, from: Double, to: Double, rows: Int, around: Int, material: Material = Material.Base,
     ) {
-        val out = RingPoints(rows + 1, around)
+        val out = mesh.skin(around)
         for (i in 0..rows) {
             val u = i / rows.toDouble()
             // More rows at the bottom of the trunk, which is round.
-            val t = from + (to - from) * if (part == BodyPart.Trunk) 1.06 * u * u / (u + .06) else u
-            ring(out, side, part, t, 0.0)
+            out.ring(side, part, from + (to - from) * if (part == BodyPart.Trunk) 1.06 * u * u / (u + .06) else u)
         }
         out.addTo(mesh, material)
     }
 
     /** A ring [high] metres above the plain body. */
-    private fun ring(out: RingPoints, side: LifterSide, part: BodyPart, t: Double, high: Double) {
+    private fun RingPoints.ring(side: LifterSide, part: BodyPart, t: Double, high: Double = 0.0) {
         val girth = part.shape.at(t)
         val section = side.section(part, t)
-        out.ring { c, s -> section.at(girth.outward + s * (girth.wide + high), girth.forward + c * (girth.deep * section.depth + high)) }
+        ring { c, s -> section.at(girth.outward + s * (girth.wide + high), girth.forward + c * (girth.deep * section.depth + high)) }
     }
 
-    private fun trunk() {
-        loft(lifter.sides[0], BodyPart.Trunk, -.075, .548, 34, 28)
-        loft(lifter.sides[0], BodyPart.Neck, -.1, 1.1, 8, 24)
-    }
-
-    private fun head() {
-        mesh.stamp(HEAD, lifter.headCenter, SIDEWAYS, lifter.headUp, lifter.headFront, Material.Body)
-        for (z in SIGNS) mesh.stamp(EAR, lifter.headCenter, SIDEWAYS * z, lifter.headUp, lifter.headFront, Material.Body)
-    }
-
-    private fun limbs(side: LifterSide) {
+    private fun limbs(side: LifterSide, grip: Double) {
         val o = side.joints
-        // Around the knee the bone and its sheath are pale.
-        loft(side, BodyPart.Thigh, -.05, .8, 12, 24)
-        loft(side, BodyPart.Thigh, .8, .91, 2, 24, Material.Tendon)
-        loft(side, BodyPart.Shin, 0.0, .14, 3, 22, Material.Tendon)
-        loft(side, BodyPart.Shin, .14, .78, 9, 22)
-        loft(side, BodyPart.Shin, .78, 1.08, 5, 22, Material.Body)
+        loft(side, BodyPart.Thigh, -.05, .95, 14, 24)
+        loft(side, BodyPart.Shin, .03, .78, 12, 22)
+        loft(side, BodyPart.Shin, .78, 1.0, 4, 22, Material.Body)
         arm(side)
         val low = side.section(BodyPart.Thigh, .92)
-        mesh.pill(low.center.plus(low.front, .004), o.knee.plus(o.kneeFront, .002), .047, .048, Material.Tendon, 20, 7)
+        mesh.pill(low.center.plus(low.front, .004), o.knee.plus(o.kneeFront, .002), .047, .048, Material.Base, 20, 7)
         mesh.pill(
-            o.shoulder.plus(body.chest.up, -.002), body.at(.486).mix(o.shoulder, .45).plus(body.chest.forward, -.022),
-            .036, .034, Material.Base, 18, 5,
+            o.shoulder.plus(body.chest.up, -.002),
+            body.at(.486).mix(o.shoulder, .3).plus(body.chest.forward, -.026).plus(body.chest.up, -.026),
+            .036, .02, Material.Base, 18, 5,
         )
         kneecap(side)
         collarbone(side)
-        strap(side, BodyPart.Shin, ANKLE_STRAP, 22)
-        foot(o)
-        mesh.hand(side, grip(o))
+        ankle(side)
+        mesh.foot(side)
+        mesh.hand(side, grip)
     }
 
     /**
@@ -415,50 +584,57 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
      * for the muscles on it.
      */
     private fun arm(side: LifterSide) {
-        val out = RingPoints(DOME.size + 12 + ELBOW.size + 12, 20)
+        val out = mesh.skin(ARM_AROUND)
         fun ring(part: BodyPart, t: Double, size: Double = 1.0, high: Double = 0.0, shift: Vec? = null) {
             val girth = part.shape.at(t)
             val section = side.section(part, t)
             val fold = side.fold(part)
-            val k = if (part == BodyPart.Arm) size * (1 - .13 * ease(((.3 - t) / .25).coerceIn(0.0, 1.0))) else size
+            val k = if (part == BodyPart.Arm) size * (1 - .13 * step((.3 - t) / .25)) else size
             out.ring { c, s ->
                 var p = section.at(girth.outward + s * (girth.wide + high) * k, girth.forward + c * (girth.deep + high) * k)
-                if (fold != null) p = fold.press(p, .003 + .009 * ease((((p - fold.at).length() - .036) / .04).coerceIn(0.0, 1.0)))
+                if (fold != null) p = fold.press(p, .003 + .009 * step(((p - fold.at).length() - .036) / .04))
                 if (shift == null) p else p + shift
             }
         }
         for (k in DOME) ring(BodyPart.Arm, 0.0, k, shift = side.arm.axis * (-.033 * sqrt(1 - k * k)))
         for (i in 0 until 12) ring(BodyPart.Arm, i / 12.0)
-        for (t in ELBOW) ring(BodyPart.Elbow, t, high = -.002)
+        for (t in ELBOW) ring(BodyPart.Elbow, t, high = -.008 * t * (1 - t))
         for (i in 1..12) ring(BodyPart.Forearm, i / 12.0)
-        out.addTo(mesh, Material.Base)
-        strap(side, BodyPart.Forearm, WRIST_STRAP, 28)
-    }
-
-    /** The band at a wrist or ankle that holds the tendons down. */
-    private fun strap(side: LifterSide, part: BodyPart, rows: Array<Pair<Double, Double>>, around: Int) {
-        val out = RingPoints(rows.size, around)
-        for ((t, high) in rows) ring(out, side, part, t, high)
-        out.addTo(mesh, Material.Body)
+        // Round the point of the elbow, where no muscle covers it, the skin is the pale sheet over the bones.
+        out.addTo(mesh, Material.Base) { row, place ->
+            if (row in 13..23 && out.circle[place * 2] < .45) Material.Tendon else Material.Base
+        }
+        // The point of the elbow: the end of the ulna, which belongs to the forearm, and its ridge under the skin.
+        fun tip(t: Double, y: Double, x: Double) = side.section(BodyPart.Ulna, t).let { it.center.plus(it.front, y).plus(it.out, x) }
+        mesh.limb(
+            side.section(BodyPart.Ulna, 0.0).out,
+            Stop(tip(-.13, -.004, 0.0), .002, .002), Stop(tip(-.1, -.015, 0.0), .0092, .0082),
+            Stop(tip(-.05, -.0245, 0.0), .0122, .0108), Stop(tip(.02, -.0275, 0.0), .013, .012),
+            Stop(tip(.1, -.0262, -.003), .0095, .01), Stop(tip(.27, -.0262, -.009), .006, .007),
+            material = Material.Tendon, steps = 2,
+        )
+        // The strap of the wrist, which holds the tendons down.
+        val strap = mesh.skin(28)
+        for ((t, high) in WRIST_STRAP) strap.ring(side, BodyPart.Forearm, t, high)
+        strap.addTo(mesh, Material.Body)
     }
 
     private fun kneecap(side: LifterSide) {
         val knee = side.section(BodyPart.Knee, 0.0)
         val up = (side.section(BodyPart.Knee, .01).center - knee.center).unit()
-        val out = RingPoints(6, 18)
-        for (i in 0 until 6) {
-            val a = i / 5.0 * 1.569
-            val r = cos(a)
-            out.ring { c, s ->
-                val y = r * if (c > 0) .025 * c else .031 * c
-                val x = r * .028 * s * if (c < 0) 1 + .3 * c else 1.0
-                knee.center.plus(knee.out, x).plus(up, y).plus(knee.front, .042 + .019 * sin(a))
-            }
+        val out = mesh.skin(18)
+        for (r in KNEECAP) out.ring { c, s ->
+            val y = r * if (c > 0) .025 * c else .031 * c
+            val x = r * .028 * s * if (c < 0) 1 + .3 * c else 1.0
+            knee.center.plus(knee.out, x).plus(up, y).plus(knee.front, .042 + .019 * sqrt(1 - r * r * r))
         }
-        out.addTo(mesh, Material.Body)
+        out.addTo(mesh, Material.Tendon)
     }
 
-    /** One smooth S from the breastbone to the tip of the shoulder, and behind it the rim of the shoulder blade. */
+    /**
+     * One smooth S from the breastbone to the tip of the shoulder, thicker at its inner end, and behind it the rim of the
+     * shoulder blade.
+     */
     private fun collarbone(side: LifterSide) {
         val p = COLLARBONE.map(side::skin)
         val steps = 12
@@ -467,51 +643,40 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
             val k = min(2, x.toInt())
             curve(p[max(0, k - 1)], p[k], p[k + 1], p[min(3, k + 2)], x - k)
         }
-        fun thick(i: Int) = .0062 + .0022 * (1 - ease((i / 3.0).coerceIn(0.0, 1.0)))
+        fun thick(i: Int) = .0062 + .0022 * (1 - step(i / 3.0)) + .0028 * step((i - 7) / 4.0)
         for (i in 0 until steps) mesh.pill(line[i], line[i + 1], thick(i), thick(i + 1), Material.Body, 12, 3)
-        mesh.pill(p[3], side.skin(BLADE_RIM), .008, .008, Material.Body, 12, 2)
+        mesh.pill(p[3], side.skin(BLADE_RIM), .0095, .0085, Material.Body, 16, 5)
     }
 
-    private fun foot(o: BodySide) {
-        val lift = o.footUp ?: (if (motion.feet.direction != null) (o.knee - o.ankle).unit() else Vec(0.0, 1.0, 0.0)).square(o.toeDirection)
-        val out = (o.toeDirection cross lift).unit() * o.side.toDouble()
-        val toes = o.toes
-        fun bent(t: Double) = toes != null && t > .125
-
-        /** The point [t] metres in front of the ankle, [x] outward and [y] up. */
-        fun at(t: Double, x: Double, y: Double) =
-            if (toes != null && bent(t)) toes.ball.plus(toes.direction, t - .13).plus(toes.up, .085).plus(out, x).plus(toes.up, y)
-            else o.ankle.plus(o.toeDirection, t).plus(out, x).plus(lift, y)
-        val around = 20
-        val g = DoubleArray(FOOT.size * around * 3)
-        var put = 0
-        for ((t, wide, top, bottom, shift) in FOOT) for (j in 0 until around) {
-            val e = j / around.toDouble() * 2 * PI
-            val c = cos(e)
-            val s = sin(e)
-            // The arch is on the inside.
-            val arch = if (s < 0 && c < 0 && t > 0 && t < .1) .012 * sin(t / .1 * PI) else 0.0
-            val p = at(
-                t, shift + wide * sign(s) * abs(s).pow(.8),
-                (top + bottom) / 2 + (top - bottom) / 2 * sign(c) * abs(c).pow(if (c < 0) .5 else 1.0) + arch,
-            )
-            g[put++] = p.x
-            g[put++] = p.y
-            g[put++] = p.z
+    /**
+     * The strap of the ankle, under which the tendons of the shin and the calf run into the foot, with the knuckle of
+     * bone on either side. The outer one sits lower and further back. At the back the strap fills the hollow between the
+     * shin and the Achilles tendon, which runs straight to the heel.
+     */
+    private fun ankle(side: LifterSide) {
+        val shin = side.shin
+        val end = shin.at(1.0)
+        val girth = BodyPart.Shin.shape.at(1.0)
+        val heel = side.skin(ACHILLES) - end.center
+        val down = max(.02, (heel dot shin.axis) / shin.length)
+        val away = max(0.0, girth.forward - girth.deep - (heel dot end.front) - .0055)
+        val leave = 1 - .1 * side.tiptoe
+        fun knob(a: Double, middle: Double, wide: Double, t: Double, low: Double, tall: Double, high: Double) =
+            high * exp(-((a - middle) / wide).pow(2) - ((t - low) / tall).pow(2))
+        val out = mesh.skin(28)
+        for ((t, high) in ANKLE_STRAP) {
+            val size = BodyPart.Shin.shape.at(t)
+            val section = shin.at(t)
+            // It stays a little below the tendon, hence the 1.8.
+            val fill = .0035 * step((t - .92) / .07) + away * part((t - leave) / (1 + down - leave)).pow(1.8)
+            out.ring { c, s ->
+                val a = atan2(s, c) / DEGREES
+                val bone = if (a > 0) knob(a, 96.0, 25.0, t, 1.02, .03, .0082) else knob(a, -84.0, 28.0, t, 1.0, .032, .0072)
+                val k = high + bone + fill * exp(-((180 - abs(a)) / 24).pow(2))
+                section.at(size.outward + s * (size.wide + k), size.forward + c * (size.deep + k))
+            }
         }
-        mesh.rings(g, FOOT.size, around, Material.Body)
-        for ((x, r, from, to) in TOES) {
-            mesh.pill(at(from - .012, x, r - .085), at(to - r, x, r - .085), r, r * .95, Material.Body, 10, 4)
-        }
-        // The ankle joint and the knuckles of bone on both sides of it, which belong to the shin.
-        val leg = (o.knee - o.ankle).unit()
-        mesh.pill(o.ankle.plus(leg, -.006), o.ankle.plus(leg, .018), .0315, .029, Material.Body, 18, 5)
-        for ((z, y) in ANKLE_BONES) {
-            mesh.pill(
-                o.ankle.plus(out, z * .0162).plus(leg, y), o.ankle.plus(out, z * .012).plus(leg, y + .045),
-                .0198, .0165, Material.Body, 18, 6,
-            )
-        }
+        out.addTo(mesh, Material.Body)
     }
 
     /** How thick the thing in a fist is: the bar, or the rod or round grip that runs through it. An empty fist is clenched. */
@@ -544,7 +709,11 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
                 GearColor.Frame -> Material.Frame
             }
             when (part) {
-                is Rod -> mesh.pill(lower(part.a), lower(part.b), part.radius, part.radius, material, if (part.radius > .012) 14 else 8, 3)
+                is Rod -> {
+                    val thick = part.radius > .03
+                    val around = if (thick) 24 else if (part.radius > .012) 14 else 8
+                    mesh.pill(lower(part.a), lower(part.b), part.radius, part.radius, material, around, if (thick) 5 else 3)
+                }
                 is Disc -> disc(part, material)
                 is Box -> mesh.box(lower(part.center), part.axes, part.size, material)
             }
@@ -645,37 +814,27 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
 
     private companion object {
         val SIGNS = doubleArrayOf(1.0, -1.0)
+        const val ARM_AROUND = 20
         val DOME = doubleArrayOf(.02, .5, .87)
+        val KNEECAP = doubleArrayOf(1.0, .95, .82, .6, .32, .001)
         val ZIGZAG = doubleArrayOf(0.0, -1.0, .4, -.6, 0.0, 0.0)
         val ELBOW = doubleArrayOf(0.0, .17, .34, .5, .66, .83, 1.0)
         val COLLARBONE = listOf(
             SkinPoint(BodyPart.Trunk, .486, 6.0, .003), SkinPoint(BodyPart.Trunk, .489, 26.0, .008),
-            SkinPoint(BodyPart.Trunk, .4875, 50.0, .008), SkinPoint(BodyPart.Blade, .036, 50.0, -.014),
+            SkinPoint(BodyPart.Trunk, .492, 54.0, .007), SkinPoint(BodyPart.Blade, .046, 52.0, -.004),
         )
-        val BLADE_RIM = SkinPoint(BodyPart.Blade, .034, 96.0, -.016)
+        val BLADE_RIM = SkinPoint(BodyPart.Blade, .036, 116.0, -.016)
+
+        /** Where the tendon of the calf ends. */
+        val ACHILLES = SkinPoint(BodyPart.Heel, .036, 180.0, 0.0)
 
         /** How far along the limb, and how far above it. */
         val WRIST_STRAP = arrayOf(
             .85 to -.003, .875 to .0008, .9 to .003, .94 to .0036, .965 to .0032, .985 to .0024, 1.005 to .001, 1.025 to -.002,
         )
-        val ANKLE_STRAP = arrayOf(.89 to -.003, .905 to .0012, .925 to .0036, .955 to .0045, .985 to .004, 1.01 to .003, 1.04 to .001)
-
-        /** Metres in front of the ankle, half width, top, bottom and shift outward. */
-        val FOOT = arrayOf(
-            doubleArrayOf(-.0725, .0005, -.0585, -.0595, 0.0), doubleArrayOf(-.071, .012, -.05, -.068, 0.0),
-            doubleArrayOf(-.066, .024, -.03, -.08, 0.0),
-            doubleArrayOf(-.05, .031, -.004, -.085, 0.0), doubleArrayOf(-.025, .034, .016, -.085, 0.0),
-            doubleArrayOf(.005, .035, .024, -.083, .001), doubleArrayOf(.035, .036, .006, -.08, .003),
-            doubleArrayOf(.065, .039, -.018, -.08, .004), doubleArrayOf(.095, .044, -.038, -.083, .003),
-            doubleArrayOf(.125, .047, -.052, -.085, .002), doubleArrayOf(.15, .045, -.06, -.085, .001),
-            doubleArrayOf(.163, .038, -.066, -.084, 0.0), doubleArrayOf(.166, .001, -.0745, -.0755, 0.0),
+        val ANKLE_STRAP = arrayOf(
+            .885 to -.004, .9 to .0008, .92 to .003, .945 to .0036, .97 to .0034, .995 to .003, 1.015 to .002, 1.035 to .0008,
+            1.055 to -.0014, 1.08 to -.012,
         )
-
-        /** Each toe: outward, radius, where it starts and where it ends. */
-        val TOES = arrayOf(
-            doubleArrayOf(-.032, .0135, .155, .2), doubleArrayOf(-.011, .0095, .16, .2), doubleArrayOf(.007, .009, .157, .193),
-            doubleArrayOf(.023, .0085, .152, .183), doubleArrayOf(.037, .008, .146, .172),
-        )
-        val ANKLE_BONES = arrayOf(doubleArrayOf(1.0, -.01), doubleArrayOf(-1.0, -.002))
     }
 }

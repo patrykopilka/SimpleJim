@@ -2,6 +2,8 @@ package com.simplejim.tracker.motion
 
 import com.simplejim.tracker.standards.newExerciseName
 import com.simplejim.tracker.strength.strengthExerciseKey
+import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.sqrt
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,8 +74,10 @@ internal enum class Grip { Over, Under, Neutral, Flat, Custom }
 internal class Hold(val grip: Grip, val way: Vec? = null)
 
 /** Something a point can be fixed to. P and M are the two moving frames used by machines. */
-internal enum class Anchor { World, P, M, Bar, Body, Hand, Elbow, Knee, Ankle, Shoulder, Hip, Grip }
-internal class Place(val anchor: Anchor, val right: Boolean, val offset: Vec)
+internal enum class Anchor { World, P, M, Bar, Body, Hand, Elbow, Knee, Ankle, Shoulder, Hip, Grip, Pull }
+
+/** [toward] is the fixed point at the other end of a cable that pulls on a hand. */
+internal class Place(val anchor: Anchor, val right: Boolean, val offset: Vec, val toward: Vec? = null)
 
 internal enum class GearColor { Pad, Steel, Plate, Frame }
 
@@ -232,7 +236,9 @@ internal class Motion(json: JSONObject) {
         val c = step(i + 1)
         val x = (b.pose.values[k] - step(i - 1).pose.values[k]) / b.move
         val y = (c.pose.values[k] - b.pose.values[k]) / c.move
-        return if (x * y > 0) 2 * x * y / (x + y) else 0.0
+        if (x * y <= 0) return 0.0
+        val most = 3 * min(abs(x), abs(y))
+        return ((x * c.move + y * b.move) / (b.move + c.move)).coerceIn(-most, most)
     }
 }
 
@@ -268,6 +274,7 @@ private fun anchor(name: String): Pair<Anchor, Boolean> = when (name) {
         "sh" -> Anchor.Shoulder
         "hip" -> Anchor.Hip
         "grip" -> Anchor.Grip
+        "pull" -> Anchor.Pull
         else -> error("Unknown place $name")
     } to (name.last() == 'R')
 }
@@ -278,6 +285,9 @@ private fun place(value: Any): Place {
     val list = value as JSONArray
     if (list.opt(0) !is String) return Place(Anchor.World, true, list.vec())
     val (anchor, right) = anchor(list.getString(0))
+    if (anchor == Anchor.Pull) {
+        return Place(anchor, right, Vec(list.getDouble(1), 0.0, 0.0), Vec(list.getDouble(2), list.getDouble(3), list.getDouble(4)))
+    }
     return Place(anchor, right, Vec(list.optDouble(1, 0.0), list.optDouble(2, 0.0), list.optDouble(3, 0.0)))
 }
 

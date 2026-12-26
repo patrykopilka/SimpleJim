@@ -10,40 +10,18 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// Hands, fingers and nails. Everything is in metres.
+// Hands, fingers and nails. Everything is in metres. Palm and back are one skin from the wrist to the knuckles. The
+// fingers are made once for each thickness of handle and then moved along with the hand.
 
 private fun square(x: Double) = x * x
 
-/** Collects the points of a closed skin, ring after ring. */
-internal class RingPoints(rings: Int, private val around: Int) {
-    val points = DoubleArray(rings * around * 3)
-    val circle = MeshBuilder.circle(around)
-    private var size = 0
-    val rings get() = size / around / 3
-
-    fun add(p: Vec) {
-        points[size++] = p.x
-        points[size++] = p.y
-        points[size++] = p.z
-    }
-
-    inline fun ring(at: (cos: Double, sin: Double) -> Vec) {
-        for (j in 0 until around) add(at(circle[j * 2], circle[j * 2 + 1]))
-    }
-
-    fun addTo(mesh: MeshBuilder, material: Material) = mesh.rings(points, rings, around, material)
-}
-
 /** A place along a finger, with half its width and half its thickness there. */
-private class Stop(val at: Vec, val wide: Double, val thick: Double)
-
-/** One cross-section of the palm: where it is, half its width and thickness, and how high it lies. */
-private class Slice(val along: Double, val wide: Double, val thick: Double, val high: Double, val lean: Double = 0.0)
-
-private class FingerRoot(val across: Double, val wide: Double, val tip: Double, val up: Double)
+internal class Stop(val at: Vec, val wide: Double, val thick: Double)
 
 /** One smooth skin along a curved line with a round end. [side] is the way its width points. */
-private fun MeshBuilder.limb(side: Vec, vararg stops: Stop, around: Int = 12) {
+internal fun MeshBuilder.limb(
+    side: Vec, vararg stops: Stop, around: Int = 12, steps: Int = 3, material: Material = Material.Body, thin: Boolean = false,
+) {
     val last = stops.size - 1
     fun spot(x: Double): Stop {
         val i = min(last - 1, floor(x).toInt())
@@ -57,7 +35,7 @@ private fun MeshBuilder.limb(side: Vec, vararg stops: Stop, around: Int = 12) {
             curve(a.thick, b.thick, c.thick, d.thick, u),
         )
     }
-    val out = RingPoints(last * 3 + 1 + ROUND_END.size, around)
+    val out = skin(around)
     var way = side
     fun ring(p: Vec, wide: Double, thick: Double) {
         val x = side.square(way)
@@ -65,32 +43,41 @@ private fun MeshBuilder.limb(side: Vec, vararg stops: Stop, around: Int = 12) {
         out.ring { c, s -> p.plus(x, s * wide).plus(y, c * thick) }
     }
     var end = stops[last]
-    for (k in 0..last * 3) {
-        val x = k / 3.0
+    for (k in 0..last * steps) {
+        val x = k / steps.toDouble()
         end = spot(x)
         way = (spot(min(last.toDouble(), x + .05)).at - spot(max(0.0, x - .05)).at).unit()
         ring(end.at, end.wide, end.thick)
     }
     for (k in ROUND_END) ring(end.at.plus(way, end.thick * k), end.wide * sqrt(1 - k * k), end.thick * sqrt(1 - k * k))
-    out.addTo(this, Material.Body)
+    out.addTo(this, material, thin)
 }
 
 private val ROUND_END = doubleArrayOf(.3, .6, .82, .95, .999)
 
-/** A finger nail on a finger tip at [o]. [x] is across, [y] towards the tip and [z] out of the back of the finger. */
-private fun MeshBuilder.nail(o: Vec, x: Vec, y: Vec, z: Vec, wide: Double, thick: Double, long: Double) {
-    val out = RingPoints(NAIL.size, 12)
+/**
+ * A nail: a small shell on the back of the last joint of a finger and a little way over its round end. [end] is the last
+ * stop of the finger, [x] goes across, [y] towards the tip and [z] out of the back. [curl] is how fast the finger curves
+ * away under it.
+ */
+internal fun MeshBuilder.nail(end: Stop, x: Vec, y: Vec, z: Vec, long: Double, curl: Double = 0.0) {
+    val out = skin(12)
     for ((k, up) in NAIL) out.ring { c, s ->
-        val u = s * k * .74
-        val v = c * k
-        o.plus(x, u * wide).plus(y, v * long).plus(z, thick * sqrt(1 - u * u) + up - if (v > 0) .0012 * v * v else 0.0)
+        val v = (c * k - .3) * long
+        val narrow = if (v > 0) sqrt(1 - min(.9, v / end.thick).pow(2)) else 1.0
+        val u = s * k * .76
+        end.at.plus(x, u * end.wide * narrow).plus(y, v)
+            .plus(z, narrow * end.thick * sqrt(1 - u * u) + up - if (v < 0) curl * v * v else 0.0)
     }
     out.addTo(this, Material.Tendon)
 }
 
-private val NAIL = arrayOf(doubleArrayOf(.02, .0007), doubleArrayOf(.5, .0007), doubleArrayOf(.88, .0006), doubleArrayOf(1.0, -.0009))
+private val NAIL = arrayOf(doubleArrayOf(.02, .0013), doubleArrayOf(.5, .0013), doubleArrayOf(.93, .0011), doubleArrayOf(1.0, -.0011))
 
-/** How high the back of the hand is at a place along it and across it. */
+/** One cross-section of the palm: where it is, half its width and thickness, and how high it lies. */
+private class Slice(val along: Double, val wide: Double, val thick: Double, val high: Double, val lean: Double = 0.0)
+
+/** How high the back of the hand is at a place along it and across it, so that the tendons can lie on it. */
 private fun surface(slices: Array<Slice>, x: Double, z: Double): Double {
     var i = 0
     while (i < slices.size - 2 && slices[i + 1].along < x) i++
@@ -101,131 +88,199 @@ private fun surface(slices: Array<Slice>, x: Double, z: Double): Double {
     return mix(a.high, b.high) + mix(a.thick, b.thick) * (1 - min(1.0, abs(z) / mix(a.wide, b.wide)).pow(2.35)).pow(.425)
 }
 
+private val PALM = arrayOf(
+    Slice(.024, .0375, .0155, .0155), Slice(.036, .0395, .0144, .0144), Slice(.05, .0412, .0128, .0128),
+    Slice(.061, .038, .0103, .0113), Slice(.069, .031, .0066, .0106), Slice(.073, .02, .001, .0085),
+)
+
+/** The skin of a fist round a bar. */
+private val FIST = arrayOf(
+    Slice(-.05, .0345, .0195, .0055, .12), Slice(-.036, .038, .0175, .0122, .32), Slice(-.021, .0406, .0155, .0195, .4),
+    Slice(-.009, .0415, .0138, .0236, .36), Slice(.001, .0395, .0118, .0242, .2), Slice(.008, .034, .0085, .0225, .1),
+)
+
+/** How much further out the back of a fist lies at [x] because of a [grip] thicker than a bar. */
+private fun swell(grip: Double, x: Double) = (grip - .014) * part((x + .05) / .04)
+
+/** How far a place on a fist goes with the forearm: more and more towards the wrist. */
+private fun toWrist(x: Double) = square(part(-x / .065))
+
 /** Adds the hand on [side]. A fist closes round a grip [grip] metres thick. */
 internal fun MeshBuilder.hand(side: LifterSide, grip: Double) {
     val o = side.joints
     val way = side.hand
-    val wrist = side.section(BodyPart.Forearm, .97)
-    val under = wrist.front * -1.0
-    val palm = RingPoints(12, 28)
-    fun ring(c: Vec, y: Vec, wide: Double, thick: Double, x: Vec = way.thumb, soft: Double = .85) = palm.ring { e, q ->
-        c.plus(x, wide * sign(q) * abs(q).pow(soft)).plus(y, thick * sign(e) * abs(e).pow(soft))
+    val end = side.section(BodyPart.Forearm, .97)
+    val under = end.front * -1.0
+    val palm = skin(28)
+
+    /** One ring: its middle, the way out of the back of the hand, and half its width and thickness. */
+    fun ring(middle: Vec, out: Vec, wide: Double, thick: Double, x: Vec = way.thumb, soft: Double = .85) = palm.ring { c, s ->
+        middle.plus(x, wide * sign(s) * abs(s).pow(soft)).plus(out, thick * sign(c) * abs(c).pow(soft))
     }
-    ring(wrist.center, under, .0262, .0188, wrist.out, 1.0)
-    ring(side.wrist, under, .0266, .019, wrist.out, 1.0)
-    if (o.palm != null) openHand(o, way, under, wrist.out, palm, ::ring) else fist(o, side.wrist, way, grip, palm, ::ring)
+    ring(end.center, under, .0262, .0188, end.out, 1.0)
+    ring(side.wrist, under, .0266, .019, end.out, 1.0)
+    if (o.palm != null) {
+        val down = way.back * -1.0
+        // A hand turned sideways at the wrist takes its wrist end that way.
+        val aside = -.026 * (o.along dot way.thumb)
+        fun at(x: Double, y: Double, z: Double = 0.0) = o.hand.plus(way.along, x).plus(down, y).plus(way.thumb, z)
+        val straight = part(o.along dot way.along)
+        // The wrist bends round a crease on the back of the hand, so the heel of the hand comes out round.
+        for (k in doubleArrayOf(.15, .4, .65, .9)) {
+            val m = under.mix(way.back, k).unit()
+            val thick = .0205 - .004 * k
+            val middle = at(.016 - .034 * straight * (1 - k), -.024, aside * (1 - k).pow(1.5)).plus(m, -thick)
+            ring(middle, m, .029 + .005 * k, thick, end.out.mix(way.thumb, k).unit())
+        }
+        for (s in PALM) ring(at(s.along, .0115 - s.high), way.back, s.wide, s.thick)
+        palm.addTo(this, Material.Body)
+        val away = way.thumb * -1.0
+        model(OPEN_HAND, Axes(o.hand, way.along, down, away), Axes(at(0.0, 0.0, aside), way.along, down, away))
+        return
+    }
+    // The fist goes with the handle, and its wrist end with the forearm.
+    val thick = Math.round(grip * 1e4) / 1e4
+    val fist = Axes(o.hand, way.along, way.back, o.axis)
+    val wrist = Axes(side.wrist.plus(side.forearm.axis, .065), side.forearm.axis, under, end.out * -1.0)
+    for (s in FIST) {
+        val a = fist.mix(wrist, toWrist(s.along))
+        val middle = a.origin.plus(a.x, s.along).plus(a.y, s.high + swell(thick, s.along))
+        ring(middle, a.y.plus(a.x, -s.lean).unit(), s.wide, s.thick, a.z.unit() * -1.0)
+    }
+    palm.addTo(this, Material.Body)
+    model(fingers(thick), fist, wrist)
 }
 
-private fun MeshBuilder.openHand(
-    o: BodySide, way: HandWay, under: Vec, wristOut: Vec, palm: RingPoints, ring: (Vec, Vec, Double, Double, Vec, Double) -> Unit,
-) {
-    /** The point [x] metres towards the fingers, [z] away from the thumb and [y] into what the hand rests on. */
-    fun at(x: Double, z: Double, y: Double = 0.0) = o.hand.plus(way.along, x).plus(way.thumb, -z).plus(way.back, -y)
-    val straight = (o.along dot way.along).coerceIn(0.0, 1.0)
-    for (k in doubleArrayOf(.15, .4, .65, .9)) {
-        val m = under.mix(way.back, k).unit()
-        val thick = .0205 - .004 * k
-        val middle = at(.016 - .034 * straight * (1 - k), 0.0, -.024).plus(m, -thick)
-        ring(middle, m, .029 + .005 * k, thick, wristOut.mix(way.thumb, k).unit(), .85)
-    }
-    for (s in PALM) ring(at(s.along, 0.0, .0115 - s.high), way.back, s.wide, s.thick, way.thumb, .85)
-    palm.addTo(this, Material.Body)
-    for ((z, middle, end, r) in OPEN_FINGERS) {
+private val ACROSS = Vec(0.0, 0.0, 1.0)
+
+/** Across the hand, half the width, where or how far round the handle the tip reaches, and how far the knuckle stands out. */
+private class Finger(val across: Double, val wide: Double, val tip: Double, val up: Double = 0.0)
+
+private val OPEN_FINGERS = arrayOf(
+    Finger(-.028, .0098, .118), Finger(-.0095, .0102, .13), Finger(.0095, .0098, .124), Finger(.0275, .0086, .108),
+)
+private val FINGERS = arrayOf(
+    Finger(-.0305, .0101, 4.72, .001), Finger(-.0095, .0105, 5.0, .0025),
+    Finger(.0113, .0101, 4.94, .0012), Finger(.0312, .0091, 4.6, -.001),
+)
+
+/** The fingers of an open hand: x along them, y out of the palm and z towards the little finger. */
+private val OPEN_HAND by lazy {
+    ReadyPart.of({ square(part((.024 - it.x) / .05)) }) {
+        val side = ACROSS * -1.0
+        fun stop(x: Double, z: Double, y: Double, wide: Double, thick: Double) = Stop(Vec(x, y, z), wide, thick)
+        for (f in OPEN_FINGERS) {
+            // It bends a little: up to the middle joint, down to the tip.
+            val r = f.wide
+            val l = f.tip - .062
+            fun joint(x: Double, y: Double, wide: Double, thick: Double) =
+                stop(x, f.across * (1 + max(0.0, x - .05) * 1.3), y, r * wide, r * thick)
+            val tip = joint(f.tip, .0026, .88, .76)
+            limb(
+                side, joint(.046, .0005, .95, .88), joint(.061, -.0026, 1.06, 1.02), joint(.062 + .27 * l, -.004, .95, .9),
+                joint(.062 + .5 * l, -.0044, 1.04, .98), joint(.062 + .72 * l, -.0024, .95, .87),
+                joint(.062 + .86 * l, -.0004, .98, .85), tip, around = 14,
+            )
+            nail(tip, side, Vec(1.0, .16, 0.0).unit(), Vec(.16, -1.0, 0.0).unit(), .0074)
+            // The tendon on the back of the hand.
+            fun cord(x: Double, k: Double, up: Double) =
+                stop(x, f.across * k, .0115 - surface(PALM, x, f.across * k) - up, .0026, .0017)
+            limb(side, cord(.028, .8, -.0012), cord(.036, .87, 0.0), cord(.046, .95, .0004), cord(.058, 1.0, .0002), around = 8, thin = true)
+        }
+        val thumb = stop(.0605, -.0555, .0022, .009, .0078)
         limb(
-            way.thumb, Stop(at(.048, z), r, r), Stop(at(.062, z * 1.02, -.002), r * 1.04, r * 1.04),
-            Stop(at((.062 + middle) / 2, z * 1.05, -.002), r * .95, r * .92), Stop(at(middle, z * 1.08), r, r * .96),
-            Stop(at(end, z * 1.1, .0025), r * .88, r * .78),
+            side, stop(-.008, -.014, -.0035, .003, .003), stop(-.003, -.021, -.003, .0115, .011),
+            stop(.01, -.032, -.0028, .0145, .014), stop(.03, -.0465, -.0022, .0112, .011),
+            stop(.0385, -.0505, -.002, .0106, .0102), stop(.047, -.053, -.001, .0098, .0092),
+            stop(.0535, -.0545, .0005, .01, .0088), thumb, around = 14,
         )
-        nail(at(end + .001, z * 1.1, .0022), way.thumb, way.along, way.back, r * .88, r * .78, .0062)
-        // The tendon on the back of the hand.
-        fun cord(x: Double, k: Double, up: Double) = Stop(at(x, z * k, .0115 - surface(PALM, x, z * k) - up), .0026, .0017)
-        limb(way.thumb, cord(.028, .8, -.0012), cord(.036, .87, 0.0), cord(.046, .95, .0004), cord(.058, 1.0, .0004), around = 8)
+        nail(thumb, side, Vec(1.0, 0.0, -.12).unit(), Vec(0.0, -1.0, 0.0), .0078)
+        // The ball of the thumb with the web to the first finger, and the heel of the hand.
+        limb(
+            side, stop(-.004, -.012, -.001, .003, .002), stop(.002, -.018, .0016, .013, .0088),
+            stop(.008, -.0245, .0022, .0165, .0098), stop(.022, -.0315, .0018, .0135, .0092),
+            stop(.037, -.0365, .0005, .0105, .008), stop(.05, -.0385, .001, .007, .0062), around = 14,
+        )
+        limb(
+            side, stop(-.004, .012, -.001, .003, .002), stop(.002, .0165, .0016, .0125, .0088),
+            stop(.008, .0225, .0022, .0145, .0098), stop(.024, .0275, .0018, .0128, .0092),
+            stop(.044, .0305, .0005, .0085, .0075), around = 14,
+        )
     }
-    limb(
-        way.thumb, Stop(at(-.01, -.018, -.004), .014, .014), Stop(at(.01, -.032, -.003), .0145, .0145),
-        Stop(at(.03, -.047, -.002), .0115, .0112), Stop(at(.045, -.0515, -.0005), .0102, .0098), Stop(at(.058, -.054, .002), .0094, .0084),
-    )
-    nail(at(.059, -.054, .002), way.thumb, way.along, way.back, .0094, .0084, .0068)
-    // The ball of the thumb.
-    limb(
-        way.thumb, Stop(at(-.004, -.02, -.001), .013, .0115), Stop(at(.014, -.032, -.0015), .014, .011),
-        Stop(at(.034, -.038, -.0005), .0115, .009), Stop(at(.05, -.0385, .001), .007, .0065),
-    )
 }
 
-private fun MeshBuilder.fist(
-    o: BodySide, wrist: Vec, way: HandWay, grip: Double, palm: RingPoints, ring: (Vec, Vec, Double, Double, Vec, Double) -> Unit,
-) {
-    val axis = o.axis
-    val sideways = wrist - o.hand.plus(way.along, -.065)
+private val FISTS = HashMap<Double, ReadyPart>()
 
-    /** The way out of the grip at angle [a] from the palm. */
-    fun out(a: Double) = (way.along * -cos(a)).plus(way.back, sin(a))
-    fun on(a: Double, r: Double, z: Double) = o.hand.plus(out(a), r).plus(axis, z)
+/**
+ * The fingers and the thumb of a fist closed round a handle: x along the hand, with 0 in the middle of the handle, y out of
+ * its back and z towards the little finger.
+ */
+private fun fingers(grip: Double) = synchronized(FISTS) {
+    FISTS.getOrPut(grip) { ReadyPart.of({ toWrist(it.x) }) { closedFingers(grip) } }
+}
 
-    /** A point on the hand itself: [x] along the forearm, [y] up from it and [z] along the grip. */
-    fun sit(x: Double, y: Double, z: Double) = o.hand.plus(way.along, x).plus(sideways, square((-x / .065).coerceIn(0.0, 1.1)))
-        .plus(way.back, y + (grip - .014) * ((x + .05) / .04).coerceIn(0.0, 1.0)).plus(axis, z)
-    for (s in FIST) ring(sit(s.along, s.high, 0.0), way.back.plus(way.along, -s.lean).unit(), s.wide, s.thick, way.thumb, .85)
-    palm.addTo(this, Material.Body)
-    // The thicker the grip, the less far the fingers reach round it.
+private fun MeshBuilder.closedFingers(grip: Double) {
+    /** The way out of the handle at angle [a], which goes from the wrist side over the back of the hand. */
+    fun out(a: Double) = Vec(-cos(a), sin(a), 0.0)
+    fun on(a: Double, r: Double, z: Double) = Vec(-cos(a) * r, sin(a) * r, z)
+
+    /** A point on the hand itself. */
+    fun sit(x: Double, y: Double, z: Double) = Vec(x, y + swell(grip, x), z)
+
+    // The thicker the handle, the less far the fingers reach round it.
     val curl = .0237 / (grip + .0097)
     fun reach(a: Double) = 1.72 + (a - 1.72) * curl
+    val back = Array(FIST.size) { FIST[it].run { Slice(along, wide, thick, high + swell(grip, along)) } }
     for (f in FINGERS) {
         val z = f.across
         val w = f.wide
         val h = w * .93
         val r = grip + h
         val e = reach(f.tip)
+        val k = (f.tip - 3.2) / 5
+        val tip = Stop(on(e, r - .0012, z), w * .87, h * .84)
         limb(
-            axis, Stop(sit(-.02, .0165 + f.up * .5, z * .94), w * .9, h * .9), Stop(sit(-.005, .0275 + f.up, z * .98), w * 1.02, h * 1.04),
-            Stop(on(1.9, r + .0085 + f.up, z), w * 1.04, h * 1.04), Stop(on(reach(2.35), r + .005, z), w * .97, h * .94),
-            Stop(on(reach(2.8), r + .0055, z), w * 1.03, h * 1.02), Stop(on(reach(3.2), r + .001, z), w * .96, h * .93),
-            Stop(on(reach(3.6), r + .0012, z), w * .97, h * .95), Stop(on(e, r, z), w * .87, h * .84),
+            ACROSS, Stop(sit(-.02, .0135, z * .94), w * .9, h * .85), Stop(sit(-.0045, .0282 + f.up, z * .98), w * 1.04, h * 1.08),
+            Stop(on(1.95, r + .005 + f.up * .7, z), w * 1.03, h * 1.03), Stop(on(reach(2.45), r + .0008, z), w * .98, h * .95),
+            Stop(on(reach(2.9), r + .0018, z), w * 1.04, h * 1.03), Stop(on(reach(3.2 + k), r - .0008, z), w * .97, h * .94),
+            Stop(on(reach(3.2 + 2.6 * k), r - .0002, z), w * .99, h * .97), Stop(on(reach(f.tip - k), r - .001, z), w * .96, h * .93),
+            tip, around = 14,
         )
-        nail(on(e, r, z), axis, (on(e + .05, r, z) - on(e, r, z)).unit(), out(e), w * .87, h * .84, .0058)
+        if (grip > .01) nail(tip, ACROSS, Vec(sin(e), cos(e), 0.0), out(e), .0066, .5 / r)
         // The tendon on the back of the hand.
-        fun cord(x: Double, k: Double, up: Double) = Stop(sit(x, surface(FIST, x, z * k) + up - .0004, z * k), .0026, .0017)
-        limb(axis, cord(-.048, .5, -.0012), cord(-.038, .64, .0002), cord(-.025, .8, .0004), cord(-.012, .92, -.0006), around = 8)
+        fun cord(x: Double, k: Double, up: Double) = Stop(Vec(x, surface(back, x, z * k) + up - .0004, z * k), .0026, .0017)
+        limb(
+            ACROSS, cord(-.048, .5, -.0012), cord(-.038, .64, .0002), cord(-.025, .8, .0004), cord(-.012, .92, -.0006),
+            around = 8, thin = true,
+        )
     }
-    val tip = on(-2.45, grip + .0215, -.043)
-    val before = on(-2.05, grip + .015, -.0445)
+    // An empty fist has no hole in it.
+    val empty = grip < .01
+    if (empty) pill(Vec(0.0, .001, -.03), Vec(0.0, .001, .031), grip + .0035, grip + .0035, Material.Body)
+    // The thumb goes round the other side of the handle until its tip lies on the first two fingers.
+    fun turn(a: Double) = -.7 + (a + .7) * curl.pow(.7)
+    val before = Stop(if (empty) on(-1.98, .0335, -.0335) else on(turn(-1.88), grip + .0238, -.039), .0098, .0088)
+    val tip = Stop(if (empty) on(-2.22, .0346, -.013) else on(turn(-2.2), grip + .0275, -.0295), .0088, .0078)
     limb(
-        axis, Stop(sit(-.066, .003, -.008), .011, .01), Stop(sit(-.054, -.001, -.0165), .0148, .0138),
-        Stop(sit(-.041, -.008, -.026), .017, .0155), Stop(sit(-.024, -.0195, -.0375), .0125, .0118),
-        Stop(on(-1.2, grip + .0125, -.0435), .0098, .0094), Stop(on(-1.62, grip + .0112, -.045), .0102, .0095),
-        Stop(before, .0098, .0088), Stop(tip, .0088, .0078),
+        ACROSS, Stop(sit(-.074, .005, -.004), .012, .009), Stop(sit(-.055, .0012, -.0155), .0158, .0145),
+        Stop(sit(-.041, -.006, -.026), .0165, .0152), Stop(sit(-.024, -.0175, -.0372), .0122, .0118),
+        Stop(on(turn(-1.12), grip + .0118, -.0445), .0102, .0098), Stop(on(turn(-1.5), grip + .0155, -.0445), .0101, .0095), before, tip,
     )
-    val y = (tip - before).unit()
-    val x = axis.square(y)
+    val y = (tip.at - before.at).unit()
+    val x = ACROSS.square(y)
     val up = y cross x
-    nail(tip, x, y, if ((up dot out(-2.45)) < 0) up * -1.0 else up, .0088, .0078, .0066)
-    // The ball of the thumb, and the fold between thumb and first finger.
+    nail(tip, x, y, if ((up dot out(turn(-2.2))) < 0) up * -1.0 else up, .0076)
+    // The web between the thumb and the first finger, the ball of the thumb, and the heel of the hand.
     limb(
-        axis, Stop(sit(-.058, .005, -.012), .012, .011), Stop(sit(-.043, .0035, -.025), .0145, .0115),
+        ACROSS, Stop(sit(-.058, .005, -.012), .012, .011), Stop(sit(-.043, .0035, -.025), .0145, .0115),
         Stop(sit(-.027, .0055, -.0345), .0125, .0095), Stop(sit(-.013, .0135, -.037), .008, .007),
     )
     limb(
-        axis, Stop(sit(-.062, .002, .012), .012, .0115), Stop(sit(-.045, .0002, .0195), .0145, .0125),
-        Stop(sit(-.028, .0082, .0235), .015, .0112), Stop(sit(-.012, .0165, .0255), .011, .008),
+        ACROSS, Stop(sit(-.078, .004, .001), .013, .008), Stop(sit(-.054, .0018, -.009), .0195, .0135),
+        Stop(sit(-.037, .0005, -.0185), .0195, .013), Stop(sit(-.022, .0035, -.027), .0135, .009), around = 16,
+    )
+    limb(
+        ACROSS, Stop(sit(-.08, .003, .004), .013, .007), Stop(sit(-.052, .0022, .0175), .0155, .0128),
+        Stop(sit(-.032, .0055, .0235), .0158, .0122), Stop(sit(-.015, .0145, .0258), .0125, .0088), around = 16,
     )
 }
-
-private val PALM = arrayOf(
-    Slice(.024, .0375, .0155, .0155), Slice(.036, .0395, .0144, .0144), Slice(.05, .0412, .0128, .0128),
-    Slice(.061, .038, .0103, .0113), Slice(.069, .031, .0066, .0106), Slice(.073, .02, .001, .0085),
-)
-private val FIST = arrayOf(
-    Slice(-.05, .0345, .0195, .0055, .12), Slice(-.036, .038, .0175, .0125, .32), Slice(-.021, .0408, .0155, .02, .42),
-    Slice(-.007, .0422, .0138, .0262, .36), Slice(.003, .0405, .0112, .0292, .2), Slice(.009, .036, .006, .0288, .1),
-)
-private val FINGERS = arrayOf(
-    FingerRoot(-.0305, .0101, 4.2, .001), FingerRoot(-.0095, .0105, 4.45, .0025),
-    FingerRoot(.0113, .0101, 4.4, .0012), FingerRoot(.0312, .0091, 4.15, -.001),
-)
-
-/** Across, where the middle joint and the tip are, and the thickness. */
-private val OPEN_FINGERS = arrayOf(
-    doubleArrayOf(-.028, .097, .118, .0098), doubleArrayOf(-.0095, .103, .13, .0102),
-    doubleArrayOf(.0095, .1, .124, .0098), doubleArrayOf(.0275, .09, .108, .0086),
-)

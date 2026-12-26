@@ -1,11 +1,11 @@
 package com.simplejim.tracker.motion
 
 import kotlin.math.PI
-import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -13,10 +13,7 @@ import kotlin.math.sqrt
 // limb, so points that would are pushed out again.
 
 private const val N = Lifter.POINTS
-private fun part(x: Double) = x.coerceIn(0.0, 1.0)
-private fun step(x: Double) = ease(part(x))
 private operator fun Vec.unaryMinus() = this * -1.0
-private fun near(t: Double, steps: Int) = Math.round(t * steps) / steps.toDouble()
 
 /** How far the belly of a muscle stands out at each point of its net. */
 private val BELLY = Array(N) { i ->
@@ -26,7 +23,8 @@ private val BELLY = Array(N) { i ->
 /** The most a muscle stands out, in metres. It keeps its volume: shorter than its [rest] length means thicker. */
 internal fun Strip.thickness(length: Double, rest: Double?, work: Double): Double {
     val ratio = if (rest == null) 1.0 else (length / rest).coerceIn(.55, 1.6)
-    return min(length * .15, height * ratio.pow(-1.1).coerceIn(.72, 1.55) * (1 + .1 * work))
+    val swollen = if (swell == 0.0) ratio.pow(-1.1).coerceIn(.72, 1.55) else ratio.pow(-swell).coerceIn(.72, swell)
+    return min(length * .15, height * swollen * (1 + .2 * work - .075 * sign(work)))
 }
 
 /** Keeps a point on its own side of the plane through [Fold.at], with [room] left for what lies on top. */
@@ -54,39 +52,42 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
     private val arm = side.arm
     private val chest = side.chest
 
+    /** How far up and how far forward the arm points, from -1 to 1. */
+    private val raised = arm.axis dot chest.up
+    private val forward = arm.axis dot chest.forward
+
     init {
         val rows = strip.rows.mapTo(ArrayList(N), ::spread)
-        strip.round?.let { rows.add(rows.size - 1, roundJoint(it, rows[rows.size - 2], rows.last())) }
+        val round = strip.round
+        val ways = if (round == null) emptyList() else List(N) { side.armWay(round.first + (round.last - round.first) * it / 4) }
+        if (round != null) rows.add(rows.size - 1, roundJoint(round.ball, ways, rows[rows.size - 2], rows.last()))
+        if (strip.bent.isNotEmpty()) bend(rows)
         points = strip.string?.let { strings(it, rows.first(), rows.last()) } ?: smooth(rows)
+        if (strip.high.isNotEmpty()) raise()
+        if (strip.even > 0) for (j in 0 until N) setColumn(j, even(column(j), 0, strip.even))
         if (strip.slide > 0) {
             // The end of the thigh muscles goes down over the bent knee instead of cutting through the bone.
             val down = strip.slide * side.kneeBend
             if (down > 0) change(N - 2) { it.plus(side.thigh.axis, down) }
         }
-        for (ball in strip.balls) {
-            val c = side.joint(ball.joint)
-            for (i in 0 until N) {
-                val r = ball.size - when (i) { 0 -> strip.tuck; N - 1 -> strip.dive; else -> 0.0 }
-                change(i) { p ->
-                    val far = (p - c).length()
-                    if (far < r) c.plus(p - c, r / far) else p
-                }
-            }
-        }
+        for (ball in strip.balls) overJoint(ball)
         val middle = strip.rows[rows.size / 2].first
         val bone = side.section(middle.part, middle.along).center
         if (strip.taut) repeat(2) { pullStraight(bone) }
-        strip.round?.let { round -> side.armWay(round.degrees).let { way -> change(2) { clear(it, way, round.ball) } } }
-        if (strip.above > 0) for (i in 2 until N) change(i) { clear(it, chest.up, strip.above) }
+        if (round != null) for (i in 2..3) for (j in 0 until N) points[i * N + j] = clear(at(i, j), ways[j], round.ball)
+        if (strip.above > 0) stayAbove()
         if (strip.ribs > 0) for (i in 1 until N) change(i) { overRibs(it, strip.ribs) }
-        if (strip.fan > 0) fan()
+        strip.fan?.let(::fan)
         strip.over?.let(::overArm)
         for (limb in strip.yields) giveWay(limb)
         foldKnee()
-        foldElbow()
-        if (strip.pressed) underForearm()
+        if (!strip.crook) foldElbow()
+        if (strip.pressed) {
+            if (side.body.motion.barbell) underBar()
+            underForearm()
+        }
         strip.fold?.let(::foldHip)
-        length = measure()
+        length = pullFoot()
         outside = if (facing != null) facing * side.joints.side else {
             val away = if (strip.up) chest.up.plus(chest.forward, -.5) else at(2, 2) - bone
             if ((((at(3, 2) - at(1, 2)) cross (at(2, 3) - at(2, 1))) dot away) < 0) -1 else 1
@@ -99,6 +100,12 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
         for (n in i * N until i * N + N) points[n] = to(points[n])
     }
 
+    private fun column(j: Int) = Array(N) { at(it, j) }
+
+    private fun setColumn(j: Int, column: Array<Vec>) {
+        for (i in 0 until N) points[i * N + j] = column[i]
+    }
+
     private fun measure(): Double {
         var sum = 0.0
         for (i in 1 until N) sum += (at(i, 2) - at(i - 1, 2)).length()
@@ -106,16 +113,26 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
     }
 
     /** The points of one row, from edge to edge. */
-    private fun spread(row: Pair<SkinPoint, SkinPoint>): Array<Vec> {
-        val (a, b) = row
-        if (a.part != b.part) {
-            val from = side.skin(a)
-            val to = side.skin(b)
-            return Array(N) { from.mix(to, it / (N - 1.0)) }
-        }
-        return Array(N) {
-            val x = it / (N - 1.0)
-            side.skin(a.part, a.along + (b.along - a.along) * x, a.angle + (b.angle - a.angle) * x, a.lift + (b.lift - a.lift) * x)
+    private fun spread(row: SkinRow): Array<Vec> {
+        val spots = row.spots ?: return straight(row)
+        return Array(N) { side.place(spots[it]) }
+    }
+
+    private fun straight(row: SkinRow): Array<Vec> {
+        val from = side.skin(row.first)
+        val to = side.skin(row.last)
+        return Array(N) { from.mix(to, it / (N - 1.0)) }
+    }
+
+    /** Moves some of the rows to their other places as the ankle, the hip or the elbow bends. */
+    private fun bend(rows: ArrayList<Array<Vec>>) {
+        val part = strip.bent[0].to.first.part
+        val w = when (part) { BodyPart.Shin -> side.tiptoe; BodyPart.Trunk -> side.hipBend; else -> side.elbowFold }
+        if (w == 0.0) return
+        for (bent in strip.bent) {
+            val to = if (part == BodyPart.Shin || part == BodyPart.Trunk) spread(bent.to) else straight(bent.to)
+            val from = rows[bent.row]
+            rows[bent.row] = Array(N) { from[it].mix(to[it], w) }
         }
     }
 
@@ -127,6 +144,41 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
             val x = n / N / (N - 1.0) * last
             val k = min(last - 1, x.toInt())
             curve(rows[max(0, k - 1)][j], rows[k][j], rows[k + 1][j], rows[min(last, k + 2)][j], x - k)
+        }
+    }
+
+    /** Spreads the points of one fibre evenly along its way, from point [from] on. [part] is how much of that is done. */
+    private fun even(p: Array<Vec>, from: Int, part: Double): Array<Vec> {
+        if (part == 0.0) return p
+        val sum = DoubleArray(N)
+        for (i in 1 until N) sum[i] = sum[i - 1] + (p[i] - p[i - 1]).length()
+        val out = p.copyOf()
+        val step = (sum[N - 1] - sum[from]) / (N - 1 - from)
+        var e = 0
+        for (i in from + 1 until N - 1) {
+            val s = sum[i] + (sum[from] + step * (i - from) - sum[i]) * part
+            while (e < 3 && sum[e + 1] < s) e++
+            out[i] = curve(p[max(0, e - 1)], p[e], p[e + 1], p[min(N - 1, e + 2)], (s - sum[e]) / (sum[e + 1] - sum[e]))
+        }
+        return out
+    }
+
+    /** Slides over the joint instead of cutting through it. */
+    private fun overJoint(ball: Ball) {
+        var center = side.joint(ball.joint)
+        var size = ball.size
+        val seat = strip.seat
+        if (seat != null && side.hipBend > 0) {
+            val w = side.hipBend
+            center = center.plus(side.pelvis.forward, -seat.back * w * w).plus(side.pelvis.up, -seat.down * w * w)
+            size -= w * seat.smaller
+        }
+        for (i in 0 until N) {
+            val r = size - when (i) { 0 -> strip.tuck; N - 1 -> strip.dive; else -> 0.0 }
+            change(i) { p ->
+                val far = (p - center).length()
+                if (far < r) center.plus(p - center, r / far) else p
+            }
         }
     }
 
@@ -145,11 +197,10 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
     /** Keeps a point [high] metres above the plain trunk, between the belly and the collarbones. */
     private fun overRibs(p: Vec, high: Double): Vec {
         val y = .4 + ((p - side.breast.center) dot chest.up)
-        val w = step((.535 - y) / .03)
-        if (y < .15 || w == 0.0) return p
-        val t = near(y, 200)
-        val section = side.section(BodyPart.Trunk, t)
-        val girth = BodyPart.Trunk.shape.at(t)
+        val w = step((.535 - y) / .03) * step((y - .12) / .06)
+        if (w == 0.0) return p
+        val section = side.section(BodyPart.Trunk, y)
+        val girth = BodyPart.Trunk.shape.near(y, fine = true)
         val d = p - section.center
         val x = d dot section.out
         val z = (d dot section.front) - girth.forward
@@ -158,16 +209,17 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
     }
 
     /** One more row where the way comes nearest to the shoulder joint, so the strip goes round the arm to its hold. */
-    private fun roundJoint(round: RoundJoint, from: Array<Vec>, to: Array<Vec>): Array<Vec> {
-        val way = side.armWay(round.degrees)
-        return Array(N) { j ->
-            val d = to[j] - from[j]
-            clear(from[j].plus(d, (((arm.start - from[j]) dot d) / (d dot d)).coerceIn(.3, .7)), way, round.ball)
-        }
+    private fun roundJoint(ball: Double, ways: List<Vec>, from: Array<Vec>, to: Array<Vec>) = Array(N) { j ->
+        val d = to[j] - from[j]
+        clear(from[j].plus(d, (((arm.start - from[j]) dot d) / (d dot d)).coerceIn(.3, .7)), ways[j], ball)
     }
 
     /** Fibres pulled tight from their hold on the trunk to their hold on the arm, round the joint and the bone. */
-    private fun strings(s: Strings, from: Array<Vec>, to: Array<Vec>): Array<Vec> {
+    private fun strings(hanging: Strings, from: Array<Vec>, to: Array<Vec>): Array<Vec> {
+        val lift = if (strip.raise == null) 0.0 else step(raised)
+        val s = if (lift > 0) hanging.plus(strip.raise!!, lift) else hanging
+        val outward = if (strip.raise == null) 1.8 else 1.2 * (1 - lift)
+        val fore = strip.fore * step(forward)
         val c = arm.start
         val r = s.ball
         fun more(j: Int) = s.liftFirst + (s.liftLast - s.liftFirst) * j / 4
@@ -176,12 +228,15 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
             val b = to[j]
             val p = (a - c).unit()
             val q = (b - c).unit()
-            val way = side.armWay(s.first + (s.last - s.first) * j / 4)
+            val way = side.armWay(s.first + (s.last - s.first) * j / 4, strip.follow)
             val n = way.plus(p + q, s.short).unit()
-            val middle = clear(c.plus(n, r), way, r, more(j))
-            arrayOf(
-                clear(a, p, .054), clear(a.mix(middle, .5), (p + n).unit(), r + .004, more(j)), middle,
-                clear(middle.mix(b, .5), (q + n).unit(), r, more(j)), b,
+            val middle = clear(c.plus(n, r).mix(a.mix(b, .5), max(s.cut, fore * (1 - j / 4.0))), way, r, more(j))
+            even(
+                arrayOf(
+                    clear(a, p, .054), clear(a.mix(middle, .5), (p + n).unit(), r + .004, more(j)), middle,
+                    clear(middle.mix(b, .5), (q + n).plus((b - c).square(arm.axis), outward).unit(), r, more(j)), b,
+                ),
+                0, .6 + .4 * lift,
             )
         }
         return Array(N * N) { n ->
@@ -192,6 +247,19 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
             val across = (columns[N - 1][i] - columns[0][i]).unit()
             val p = overRibs(columns[j][i].plus(across, (j / 2.0 - 1) * wider), .004)
             clear(p, (p - c).unit(), if (i == 1) r + .004 else r, more(j))
+        }
+    }
+
+    /**
+     * Takes the three rows between the two ends to their places for an arm straight up as the arm goes there from level.
+     * That comes later the more the arm points forward, so that they stay flat under a bar that rests on the shoulder.
+     */
+    private fun raise() {
+        val w = step(raised - .3 * max(0.0, forward).pow(2))
+        if (w == 0.0) return
+        for ((i, row) in strip.high.withIndex()) {
+            val to = spread(row)
+            for (j in 0 until N) points[(i + 1) * N + j] = at(i + 1, j).mix(to[j], w)
         }
     }
 
@@ -206,47 +274,64 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
         }
     }
 
-    /** As the arm goes up, the chest fans out towards it, but never into the ribs. */
-    private fun fan() {
-        val w = strip.fan * step(1 + (arm.axis dot chest.up))
-        if (w < .01) return
+    /** The end of the traps stays on top of the joint and the arm, and the row before it follows it half of the way. */
+    private fun stayAbove() {
+        val r = strip.above - .02 * step(raised + .2)
+        for (j in 0 until N) {
+            val end = at(N - 1, j)
+            val to = clear(end, chest.up, r)
+            points[2 * N + j] = clear(at(2, j), chest.up, strip.above)
+            points[3 * N + j] = clear(at(3, j).plus(to - end, .5), chest.up, strip.above)
+            points[4 * N + j] = to
+        }
+    }
+
+    /** As the arm goes up or back, the muscle fans out towards it, but never into the ribs. */
+    private fun fan(fan: Fan) {
+        val w = fan.high * step(1 + raised) + fan.back * step(-1.2 * forward)
+        val on = step(w / .3)
+        if (on == 0.0) return
         repeat(2) {
             val old = points.copyOf()
             for (n in N until N * (N - 1)) {
-                points[n] = overRibs(old[n].mix(old[n - N].mix(old[n + N], .5), w), if (n / N < 3) .002 else 0.0)
+                val to = overRibs(old[n].mix(old[n - N].mix(old[n + N], .5), w), if (n / N < 3) .004 else 0.0)
+                points[n] = old[n].mix(to, on)
             }
         }
     }
 
     /**
      * The chest runs over the top of the upper arm, outside the biceps. Its rows are spread evenly along the way, so
-     * that none of it cuts the corner through the arm. This comes in as the arm points forwards.
+     * that none of it cuts the corner through the arm. This comes in as the arm points forwards. The push leans up and
+     * inwards, more the deeper a point lies, so that no point can swing round the bone.
      */
     private fun overArm(over: OverArm) {
         val breast = side.breast
-        val w = step(((arm.axis dot breast.front) - .05) / .75)
+        val w = step((arm.axis dot breast.front) + .1)
+        val nearer = DoubleArray(N) { over.first * (1 - it / 4.0).pow(3) + over.last * (it / 4.0).pow(3) }
         val up = (side.section(BodyPart.Trunk, .45).center - side.section(BodyPart.Trunk, .35).center).unit()
-        val way = up.plus(breast.out, -.7).plus(breast.front, .4).square(arm.axis)
-        val sum = DoubleArray(N)
+        val way = up.plus(breast.out, -.7).plus(breast.front, .4)
+        val to = way.plus(arm.axis, -(way dot arm.axis)).let { it * (1 / max(it.length(), .5)) }
         repeat(2) {
             for (j in 0 until N) {
-                val p = Array(N) { at(it, j) }
-                for (i in 1 until N) sum[i] = sum[i - 1] + (p[i] - p[i - 1]).length()
+                val p = even(column(j), 1, w)
                 for (i in 1 until N) {
-                    var q = p[i]
-                    if (i > 1 && i < N - 1) {
-                        val s = sum[i] + (sum[1] + (sum[4] - sum[1]) * (i - 1) / 3 - sum[i]) * w
-                        var e = 0
-                        while (e < 3 && sum[e + 1] < s) e++
-                        q = curve(p[max(0, e - 1)], p[e], p[e + 1], p[min(N - 1, e + 2)], (s - sum[e]) / (sum[e + 1] - sum[e]))
-                    }
+                    val q = p[i]
                     val c = arm.start.plus(arm.axis, ((q - arm.start) dot arm.axis).coerceIn(0.0, over.down * arm.length * w))
                     val d = q - c
                     val z = d.length()
-                    val r = .054 + (over.ball - .054) * w - if (i < N - 1) 0.0 else .006
-                    points[i * N + j] = if (z < r) c.plus(d.plus(way, (r - z) * .65).unit(), r) else q
+                    val r = .054 + (over.ball - .054) * w - (if (i < N - 1) 0.0 else .006) -
+                        nearer[j] * w * if (i < N - 1) 1.0 else .3
+                    points[i * N + j] = if (z < r) c.plus(d.plus(to, (r - z) * .65).unit(), r) else q
                 }
             }
+        }
+        // On its way to the arm it stays out of the hollow beside the ribs, so that its lower edge runs in one sweep.
+        if (w > 0) for (j in 0 until N) {
+            val p = at(2, j)
+            val d = at(1, j).mix(at(3, j), .5) - p
+            val out = max(0.0, d dot breast.front)
+            points[2 * N + j] = p.plus(d, w * out / (out + .02))
         }
     }
 
@@ -258,7 +343,7 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
             val t = (d dot bone.axis) / bone.length
             if (t <= .02 || t >= 1) continue
             val section = bone.turnedAt(t)
-            val girth = limb.shape.at(near(t, 50))
+            val girth = limb.shape.near(t)
             val x = (d dot section.out) - girth.outward
             val y = (d dot section.front) - girth.forward
             val k = hypot(x / girth.wide, y / girth.deep)
@@ -301,18 +386,41 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
         }
     }
 
-    /** A forearm that rests on the shoulder, as with a bar held in front, presses the muscle flat against the bone. */
+    /** The middle of the upper arm bone next to [p]. */
+    private fun besideArm(p: Vec) = arm.start.plus(arm.axis, ((p - arm.start) dot arm.axis).coerceIn(0.0, arm.length))
+
+    /** A barbell that lies on the shoulder, as in the rack of a clean, presses the muscle flat against the bone. */
+    private fun underBar() {
+        val bar = side.body.bar
+        val high = strip.thickness(measure(), rest, .75)
+        for (n in N until N * (N - 1)) {
+            val p = points[n]
+            val b = besideArm(p)
+            val out = (p - b).unit()
+            val q = p.plus(out, high * BELLY[n / N][n % N])
+            val x = q.x - bar.x
+            val y = q.y - bar.y
+            val k = out.x * out.x + out.y * out.y
+            val c = .0145 * .0145 - x * x - y * y
+            if (c <= 0 || k < .1) continue
+            val e = min(0.0, x * out.x + y * out.y)
+            val deep = min((e + sqrt(e * e + k * c)) / k, max(0.0, (p - b).length() - .032))
+            points[n] = p.plus(out, -deep * step((k - .1) / .4))
+        }
+    }
+
+    /** A forearm that rests on the shoulder, as with a bar held in front, does the same. */
     private fun underForearm() {
         val fore = side.forearm
         for (n in N until N * (N - 1)) {
             val p = points[n]
-            val b = arm.start.plus(arm.axis, ((p - arm.start) dot arm.axis).coerceIn(0.0, arm.length))
+            val b = besideArm(p)
             val out = (p - b).unit()
             val d = p.plus(out, strip.height * BELLY[n / N][n % N]) - fore.start
             val t = (d dot fore.axis) / fore.length
             if (t <= .02 || t >= 1.1) continue
             val section = fore.turnedAt(min(t, 1.0))
-            val girth = BodyPart.Forearm.shape.at(near(part(t), 50))
+            val girth = BodyPart.Forearm.shape.near(part(t))
             val k = hypot(
                 ((d dot section.out) - girth.outward) / (girth.wide + .01), ((d dot section.front) - girth.forward) / (girth.deep + .01),
             )
@@ -329,14 +437,14 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
     private fun foldHip(fold: HipFold) {
         val thigh = side.thigh
         val pelvis = side.pelvis
-        val bend = atan2(thigh.axis dot pelvis.forward, -(thigh.axis dot pelvis.up)) / DEGREES
-        val sink = step((bend - fold.from) / 25)
+        val hips = side.body.hip
+        val sink = step((side.hipAngle() - fold.from) / 25)
         fun under(p: Vec) = sink * step((fold.down - part(((p - thigh.start) dot thigh.axis) / thigh.length)) / .25)
         val leg = thigh.at(0.0)
         val belly = side.section(BodyPart.Trunk, 0.0)
         for (turn in 0 until 5) {
             val onLeg = turn % 2 == 0
-            val from = if (onLeg) thigh.start else side.hips
+            val from = if (onLeg) thigh.start else hips
             val axis = if (onLeg) thigh.axis else pelvis.up
             val section = if (onLeg) leg else belly
             val shape = (if (onLeg) BodyPart.Thigh else BodyPart.Trunk).shape
@@ -349,7 +457,7 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
                 val d = p - from
                 val t = (d dot axis) / if (onLeg) thigh.length else 1.0
                 if (t <= first) continue
-                val girth = shape.at(near(t.coerceIn(first, 1.0), 50))
+                val girth = shape.near(t.coerceIn(first, 1.0))
                 val x = (d dot section.out) - girth.outward
                 val y = (d dot section.front) - girth.forward
                 val k = hypot(x / (girth.wide + high), y / (girth.deep + high))
@@ -364,5 +472,18 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
             val t = ((p - thigh.start) dot thigh.axis).coerceIn(0.0, thigh.length)
             points[n] = p.mix(thigh.start.plus(thigh.axis, t), .6 * under(p))
         }
+    }
+
+    /**
+     * The length of the muscle. Those of the lower leg pull on the foot, beyond their strips: as the toes point down, the
+     * belly of the calf gets shorter and moves up towards the knee, and the muscles of the shin get longer.
+     */
+    private fun pullFoot(): Double {
+        val calf = strip.muscle == Muscle.Calves
+        if (!calf && strip.muscle != Muscle.Shins) return measure()
+        // 0 with the sole at a right angle to the shin.
+        val down = side.shin.axis dot side.joints.toeDirection
+        if (calf && down > 0) for (i in 2..3) change(i) { it.plus(side.shin.axis, -.008 * i * down * down / (down + .1)) }
+        return measure() + (if (calf) -.045 else .035) * down
     }
 }

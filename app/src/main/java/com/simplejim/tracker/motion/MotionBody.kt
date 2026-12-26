@@ -35,6 +35,9 @@ internal class BodySide(val side: Int) {
     lateinit var ankle: Vec
     lateinit var toeDirection: Vec
     var footUp: Vec? = null
+
+    /** How far the foot is tilted up, in degrees. */
+    var tilt = 0.0
     var toes: Toes? = null
     lateinit var shoulder: Vec
     lateinit var elbow: Vec
@@ -139,8 +142,14 @@ internal class Body(val motion: Motion, val pose: Pose) {
             Anchor.Ankle -> side.ankle + offset
             Anchor.Shoulder -> side.shoulder + offset
             Anchor.Hip -> side.hip + offset
-            // Along the line through a fist: metres from its middle, towards the little finger.
-            Anchor.Grip -> side.hand.plus(side.axis, offset.x)
+            // Along the line through a fist: metres from its middle, towards the little finger. Then a share of the way to
+            // the middle of frame p, for ropes that bend.
+            Anchor.Grip -> side.hand.plus(side.axis, offset.x).let { if (offset.y == 0.0) it else it.mix(p.origin, offset.y) }
+            // On the straight line from a fist to a fixed point: the ring of a handle that a cable pulls on.
+            Anchor.Pull -> {
+                val end = place.toward!!
+                side.hand.plus((Vec(end.x, end.y, end.z * flip) - side.hand).unit(), offset.x)
+            }
         }
     }
 
@@ -160,6 +169,7 @@ internal class Body(val motion: Motion, val pose: Pose) {
         var direction = feet.direction ?: flat
         if (!tilt.isNaN()) {
             val a = tilt * DEGREES + if (feet.on != null) moving(feet.on).angle else 0.0
+            o.tilt = tilt
             direction = Vec(cos(a) * cos(out), sin(a), q * cos(a) * sin(out))
             o.footUp = Vec(-sin(a) * cos(out), cos(a), -q * sin(a) * sin(out))
         }

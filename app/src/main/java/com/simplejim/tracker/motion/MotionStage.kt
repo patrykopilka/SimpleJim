@@ -100,32 +100,25 @@ private class MotionPainter {
     private val floor = Program(FLOOR_POINTS, FLOOR_COLORS)
     private val solids = Program(SOLID_POINTS, SOLID_COLORS)
     private val muscles = Program(MUSCLE_POINTS, MUSCLE_COLORS)
-    private val shapes = IntArray(3).also { GLES30.glGenVertexArrays(3, it, 0) }
-    private val buffers = IntArray(5).also { GLES30.glGenBuffers(5, it, 0) }
-    private val texture = IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
+    private val shapes = IntArray(4).also { GLES30.glGenVertexArrays(4, it, 0) }
+    private val buffers = IntArray(7).also { GLES30.glGenBuffers(7, it, 0) }
+    private val textures = IntArray(2).also { GLES30.glGenTextures(2, it, 0) }
+
+    /**
+     * The rows of the muscles that wrap round the body. They get a finer mesh, so that their outline is round, and a table
+     * of their own. In the big one their rows are empty, so nothing is drawn there.
+     */
+    private val broad = List(Lifter.MUSCLE_COUNT) { it }.filter { STRIPS[it % STRIPS.size].broad }
+    private val empty = FloatArray(Lifter.NET)
     private val nets = floats(scene.nets.size)
+    private val broadNets = floats(broad.size * Lifter.NET)
     private var corners = floats(0)
     private var order = ints(0)
+    private var orderSent = -1
 
     init {
-        // One smooth patch, used for every muscle.
-        val patch = FloatArray((ALONG + 1) * (ACROSS + 1) * 2)
-        var put = 0
-        for (i in 0..ALONG) for (j in 0..ACROSS) {
-            patch[put++] = i / ALONG.toFloat()
-            patch[put++] = (.5 - .5 * cos(j / ACROSS.toDouble() * PI)).toFloat()
-        }
-        put = 0
-        val places = IntArray(PATCH)
-        for (i in 0 until ALONG) for (j in 0 until ACROSS) {
-            val a = i * (ACROSS + 1) + j
-            val b = a + ACROSS + 1
-            for (p in intArrayOf(a, b, b + 1, a, b + 1, a + 1)) places[put++] = p
-        }
-        GLES30.glBindVertexArray(shapes[MUSCLES])
-        fill(GLES30.GL_ARRAY_BUFFER, buffers[0], floats(patch.size).put(patch), GLES30.GL_STATIC_DRAW)
-        attribute(0, 2, 0, 0)
-        fill(GLES30.GL_ELEMENT_ARRAY_BUFFER, buffers[1], ints(places.size).put(places), GLES30.GL_STATIC_DRAW)
+        patch(MUSCLES, ACROSS, buffers[0], buffers[1])
+        patch(BROAD, ACROSS_BROAD, buffers[5], buffers[6])
 
         GLES30.glBindVertexArray(shapes[SOLIDS])
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
@@ -141,26 +134,47 @@ private class MotionPainter {
         GLES30.glBindVertexArray(0)
 
         // The nets are read by place, never blended, so every chip with OpenGL ES 3.0 can use them.
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
-        GLES30.glTexImage2D(
-            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA32F, Lifter.WIDE, Lifter.MUSCLE_COUNT, 0, GLES30.GL_RGBA, GLES30.GL_FLOAT, null,
-        )
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        for ((texture, rows) in textures.zip(listOf(Lifter.MUSCLE_COUNT, broad.size))) {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA32F, Lifter.WIDE, rows, 0, GLES30.GL_RGBA, GLES30.GL_FLOAT, null,
+            )
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        }
         val problem = GLES30.glGetError()
         check(problem == GLES30.GL_NO_ERROR) { "Could not set up the 3D figure: $problem" }
     }
 
+    /** One smooth patch, used for every muscle: [ALONG] pieces long and [across] wide. */
+    private fun patch(shape: Int, across: Int, points: Int, triangles: Int) {
+        val patch = floats((ALONG + 1) * (across + 1) * 2)
+        for (i in 0..ALONG) for (j in 0..across) {
+            patch.put(i / ALONG.toFloat()).put((.5 - .5 * cos(j / across.toDouble() * PI)).toFloat())
+        }
+        val places = ints(ALONG * across * 6)
+        for (i in 0 until ALONG) for (j in 0 until across) {
+            val a = i * (across + 1) + j
+            val b = a + across + 1
+            for (p in intArrayOf(a, b, b + 1, a, b + 1, a + 1)) places.put(p)
+        }
+        GLES30.glBindVertexArray(shapes[shape])
+        fill(GLES30.GL_ARRAY_BUFFER, points, patch, GLES30.GL_STATIC_DRAW)
+        attribute(0, 2, 0, 0)
+        fill(GLES30.GL_ELEMENT_ARRAY_BUFFER, triangles, places, GLES30.GL_STATIC_DRAW)
+    }
+
     fun draw(shot: MotionShot, size: Int) {
         scene.set(shot)
+        val pixel = (scene.across / size).toFloat()
         val palette = shot.palette
         GLES30.glViewport(0, 0, size, size)
         GLES30.glClearColor(palette.panel[0], palette.panel[1], palette.panel[2], 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         scene.floor?.let { drawFloor(it, palette) }
-        drawSolids(palette)
-        drawMuscles(palette)
+        drawSolids(palette, pixel)
+        drawMuscles(palette, pixel)
         GLES30.glBindVertexArray(0)
     }
 
@@ -178,7 +192,8 @@ private class MotionPainter {
         )
         GLES30.glUniform2f(floor["size"], wide, deep)
         GLES30.glUniform2f(floor["mid"], middle, 0f)
-        GLES30.glUniform4fv(floor["spots"], MotionScene.SHADOWS, scene.shadows, 0)
+        GLES30.glUniform4fv(floor["line"], MotionScene.SHADOWS, scene.shadowLines, 0)
+        GLES30.glUniform2fv(floor["soft"], MotionScene.SHADOWS, scene.shadowSizes, 0)
         GLES30.glUniform3fv(floor["ground"], 1, palette.tone, Material.Floor.ordinal * 3)
         GLES30.glUniform3fv(floor["shadow"], 1, palette.deep, Material.Floor.ordinal * 3)
         GLES30.glBindVertexArray(shapes[FLOOR])
@@ -187,37 +202,51 @@ private class MotionPainter {
         GLES30.glDepthMask(true)
     }
 
-    private fun drawSolids(palette: MotionPalette) {
-        solids.use(palette)
+    private fun drawSolids(palette: MotionPalette, pixel: Float) {
+        solids.use(palette, pixel)
         val mesh = scene.mesh
         if (corners.capacity() < mesh.size) corners = floats(mesh.corners.size)
-        if (order.capacity() < mesh.count) order = ints(mesh.order.size)
         corners.clear()
         corners.put(mesh.corners, 0, mesh.size)
-        order.clear()
-        order.put(mesh.order, 0, mesh.count)
         GLES30.glBindVertexArray(shapes[SOLIDS])
         fill(GLES30.GL_ARRAY_BUFFER, buffers[2], corners, GLES30.GL_STREAM_DRAW)
-        fill(GLES30.GL_ELEMENT_ARRAY_BUFFER, buffers[3], order, GLES30.GL_STREAM_DRAW)
+        if (orderSent != mesh.version) {
+            if (order.capacity() < mesh.written) order = ints(mesh.order.size)
+            order.clear()
+            order.put(mesh.order, 0, mesh.written)
+            fill(GLES30.GL_ELEMENT_ARRAY_BUFFER, buffers[3], order, GLES30.GL_DYNAMIC_DRAW)
+            orderSent = mesh.version
+        }
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, mesh.count, GLES30.GL_UNSIGNED_INT, 0)
     }
 
-    private fun drawMuscles(palette: MotionPalette) {
-        muscles.use(palette)
+    private fun drawMuscles(palette: MotionPalette, pixel: Float) {
+        muscles.use(palette, pixel)
         nets.clear()
-        nets.put(scene.nets).flip()
+        nets.put(scene.nets)
+        broadNets.clear()
+        for (row in broad) {
+            broadNets.put(scene.nets, row * Lifter.NET, Lifter.NET)
+            nets.position(row * Lifter.NET)
+            nets.put(empty)
+        }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
-        GLES30.glTexSubImage2D(
-            GLES30.GL_TEXTURE_2D, 0, 0, 0, Lifter.WIDE, Lifter.MUSCLE_COUNT, GLES30.GL_RGBA, GLES30.GL_FLOAT, nets,
-        )
         GLES30.glUniform1i(muscles["net"], 0)
-        GLES30.glBindVertexArray(shapes[MUSCLES])
-        GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, PATCH, GLES30.GL_UNSIGNED_INT, 0, Lifter.MUSCLE_COUNT)
+        drawNets(nets, textures[0], shapes[MUSCLES], ACROSS, Lifter.MUSCLE_COUNT)
+        drawNets(broadNets, textures[1], shapes[BROAD], ACROSS_BROAD, broad.size)
     }
 
-    private fun Program.use(palette: MotionPalette) {
+    private fun drawNets(data: FloatBuffer, texture: Int, shape: Int, across: Int, count: Int) {
+        data.rewind()
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
+        GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, Lifter.WIDE, count, GLES30.GL_RGBA, GLES30.GL_FLOAT, data)
+        GLES30.glBindVertexArray(shape)
+        GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, ALONG * across * 6, GLES30.GL_UNSIGNED_INT, 0, count)
+    }
+
+    private fun Program.use(palette: MotionPalette, pixel: Float) {
         use()
+        GLES30.glUniform1f(this["pixel"], pixel)
         GLES30.glUniformMatrix4fv(this["view"], 1, false, scene.view, 0)
         GLES30.glUniformMatrix3fv(this["turn"], 1, false, scene.turn, 0)
         GLES30.glUniform3fv(this["tone"], palette.tone.size / 3, palette.tone, 0)
@@ -246,9 +275,10 @@ private class MotionPainter {
         const val MUSCLES = 0
         const val SOLIDS = 1
         const val FLOOR = 2
+        const val BROAD = 3
         const val ALONG = 24
         const val ACROSS = 12
-        const val PATCH = ALONG * ACROSS * 6
+        const val ACROSS_BROAD = 24
 
         fun floats(size: Int): FloatBuffer = ByteBuffer.allocateDirect(size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         fun ints(size: Int): IntBuffer = ByteBuffer.allocateDirect(size * 4).order(ByteOrder.nativeOrder()).asIntBuffer()
