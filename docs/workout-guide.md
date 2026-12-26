@@ -39,6 +39,16 @@ Dismiss the keyboard to reveal the **Save Workout** bar and tap it when finished
 
 History opens after database confirmation. Session cards display the recorded exercises and sets without recalculating them. Open [Strength history](strength-history.md) for per-exercise heaviest sets, logged singles and separate provisional estimates. There is no aggregate training-volume calculation.
 
+## Workout calendar
+
+Open **History → Calendar**. The calendar starts in the month of the workout you just saved or your most recent session. Use the arrows to change months and **Today** to return to the current month.
+
+Each dot marks a muscle group trained that day. The key below the month names the colors. For example, a deadlift works legs and back, so it adds two dots. Another set or session for the same group keeps the same dot. The calendar uses the main muscles from the exercise guides and recognizes common lift names. **Other** covers exercises the app can’t identify.
+
+Tap a date to see all saved strength sessions for that local day, including exercises, weights, reps and notes. **Close** returns to the same month. Drafts stay in Track and cardio stays in Cardio.
+
+![December calendar with chest, back and arms dots on the 19th, alongside the two workouts saved that day](images/workout-calendar.webp)
+
 ## Pause and resume
 
 Track autosaves one draft locally as you edit. Incomplete values such as a weight of `102.` with the reps blank are retained after the write commits. If the app is interrupted, completed autosaves restore the next time it starts. There is no guarantee for uncommitted keystrokes if the app or device process dies before the write finishes.

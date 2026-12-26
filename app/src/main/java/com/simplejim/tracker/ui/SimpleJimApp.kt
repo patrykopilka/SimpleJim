@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -257,6 +258,12 @@ internal fun SimpleJimApp(
                         history = state.history,
                         lastSavedId = state.lastSavedId,
                         onStrengthHistory = viewModel::openStrengthHistory,
+                        catalog = catalog,
+                        historyStatus = when {
+                            state.historyReady -> null
+                            state.draftStorageError != null -> "Could not load workouts. Open Track to retry."
+                            else -> "Loading workouts…"
+                        },
                     )
                 }
 
@@ -804,10 +811,21 @@ internal fun HistoryScreen(
     history: List<WorkoutSession>,
     lastSavedId: Long?,
     onStrengthHistory: () -> Unit,
+    catalog: ExerciseCatalog = ExerciseCatalog(),
+    historyStatus: String? = null,
 ) {
     val scroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val savedIndex = if (lastSavedId == null) -1 else history.indexOfFirst { it.id == lastSavedId }
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    if (calendar && historyStatus == null) {
+        WorkoutCalendar(
+            modifier, history, catalog,
+            initialSession = history.getOrNull(savedIndex) ?: history.firstOrNull(),
+            onBack = { calendar = false },
+        )
+        return
+    }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         state = scroll,
@@ -815,11 +833,26 @@ internal fun HistoryScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            OutlinedButton(onClick = onStrengthHistory, modifier = Modifier.fillMaxWidth()) {
-                Text("Strength history")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { calendar = true }, modifier = Modifier.weight(1f),
+                    enabled = historyStatus == null,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Outlined.DateRange, null, Modifier.padding(end = 6.dp).size(18.dp))
+                    Text("Calendar")
+                }
+                OutlinedButton(
+                    onClick = onStrengthHistory, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Text("Strength history")
+                }
             }
         }
-        if (history.isEmpty()) {
+        if (historyStatus != null) {
+            item { Text(historyStatus) }
+        } else if (history.isEmpty()) {
             item {
                 StatusCard(
                     title = "Nothing here yet",
@@ -854,7 +887,7 @@ internal fun HistoryScreen(
 }
 
 @Composable
-private fun HistorySessionCard(session: WorkoutSession) {
+internal fun HistorySessionCard(session: WorkoutSession, title: String = formatSessionDate(session)) {
     Card(
         modifier = Modifier.fillMaxWidth().logEdge(),
         border = logBorder(),
@@ -862,7 +895,7 @@ private fun HistorySessionCard(session: WorkoutSession) {
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = formatSessionDate(session),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
