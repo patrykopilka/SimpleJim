@@ -15,10 +15,14 @@ internal fun sourceSetLabel(
     locale: Locale = Locale.getDefault(),
     timeZone: TimeZone = TimeZone.getDefault(),
 ): String {
+    val date = strengthDateTime(source.performedAt, locale, timeZone, source.sessionId)
+    return "${setSummary(source)}, $date"
+}
+
+internal fun setSummary(source: SavedStrengthSet): String {
     val amount = source.load.value.toString().removeSuffix(".0")
     val reps = if (source.reps == 1) "1 rep" else "${source.reps} reps"
-    val date = strengthDateTime(source.performedAt, locale, timeZone, source.sessionId)
-    return "$amount ${source.load.unit.dimensionLabel}, $reps, $date"
+    return "$amount ${source.load.unit.dimensionLabel}, $reps"
 }
 
 internal fun estimateLabel(
@@ -56,5 +60,5 @@ internal fun strengthSessionRows(history: ExerciseStrengthHistory, newestFirst: 
     return if (newestFirst) chronological.asReversed() else chronological
 }
 
-private val LoadUnit.dimensionLabel: String
+internal val LoadUnit.dimensionLabel: String
     get() = if (this == LoadUnit.Pounds) "lb" else "kg"

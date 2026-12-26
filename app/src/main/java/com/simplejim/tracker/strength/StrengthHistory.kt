@@ -43,13 +43,16 @@ internal data class StrengthSessionPoint(
     val heaviestActual: SavedStrengthSet,
     val heaviestSingle: SavedStrengthSet?,
     val bestEstimate: EstimatedOneRepMax?,
+    val mostReps: SavedStrengthSet,
 )
 
 internal data class ExerciseStrengthHistory(
     val sessions: List<StrengthSessionPoint>,
     val heaviestActual: SavedStrengthSet,
-    val heaviestSingle: SavedStrengthSet?,
-)
+    val recordsByReps: Map<Int, SavedStrengthSet>,
+) {
+    val heaviestSingle: SavedStrengthSet? get() = recordsByReps[1]
+}
 
 private const val KILOGRAMS_PER_POUND = 0.45359237
 private val repeatedWhitespace = Regex("\\s+")
@@ -71,13 +74,15 @@ internal fun calculateStrengthHistory(
                 performedAt = key.second,
                 heaviestActual = requireNotNull(sessionSets.heaviest()),
                 heaviestSingle = sessionSets.filter { it.reps == 1 }.heaviest(),
+                mostReps = sessionSets.maxBy { it.reps },
                 bestEstimate = sessionSets.mapNotNull(SavedStrengthSet::estimate).maxByOrNull { it.kilograms },
             )
         }
         ExerciseStrengthHistory(
             sessions = sessions,
             heaviestActual = requireNotNull(exerciseSets.heaviest()),
-            heaviestSingle = exerciseSets.filter { it.reps == 1 }.heaviest(),
+            recordsByReps = exerciseSets.groupBy { it.reps }.toSortedMap()
+                .mapValues { (_, sets) -> requireNotNull(sets.heaviest()) },
         )
     }
 

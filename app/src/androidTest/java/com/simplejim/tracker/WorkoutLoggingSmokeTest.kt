@@ -106,6 +106,14 @@ class WorkoutLoggingSmokeTest {
             assertNull(runBlocking { repository.readDraft().payloadJson })
             assertEquals(listOf(WorkoutSet(95.0, 8), WorkoutSet(95.0, 6)), saved.single().exercises.single().sets)
             assertHistoryCard(name)
+            compose.onNode(hasContentDescription("View $name chart")).performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Personal record").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Back to workout history").assertIsDisplayed()
+            compose.onNodeWithText("95 lb").assertIsDisplayed()
+            compose.onNodeWithText("Reps").performClick()
+            compose.onNodeWithText("8 reps").assertIsDisplayed()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            assertHistoryCard(name)
         }
 
         // New Activity/ViewModel; this is not an OS process restart.

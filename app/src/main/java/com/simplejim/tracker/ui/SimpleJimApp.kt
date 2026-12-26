@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -243,21 +244,25 @@ internal fun SimpleJimApp(
                     onRepeatLastWorkout = viewModel::requestRepeatLastWorkout,
                 )
 
-                SimpleJimTab.History -> if (strength.isOpen) {
-                    StrengthHistoryScreen(
-                        modifier = Modifier.weight(1f),
-                        state = strength,
-                        onSelectExercise = viewModel::selectStrengthExercise,
-                        onRetry = viewModel::reloadStrengthHistory,
-                        onBack = viewModel::goBackFromStrengthHistory,
-                    )
-                } else {
-                    HistoryScreen(
-                        modifier = Modifier.weight(1f),
-                        history = state.history,
-                        lastSavedId = state.lastSavedId,
-                        onStrengthHistory = viewModel::openStrengthHistory,
-                    )
+                SimpleJimTab.History -> {
+                    val workoutScroll = rememberLazyListState()
+                    if (strength.isOpen) {
+                        StrengthHistoryScreen(
+                            modifier = Modifier.weight(1f),
+                            state = strength,
+                            onSelectExercise = viewModel::selectStrengthExercise,
+                            onRetry = viewModel::reloadStrengthHistory,
+                            onBack = viewModel::goBackFromStrengthHistory,
+                        )
+                    } else {
+                        HistoryScreen(
+                            modifier = Modifier.weight(1f),
+                            history = state.history,
+                            lastSavedId = state.lastSavedId,
+                            onStrengthHistory = viewModel::openStrengthHistory,
+                            scroll = workoutScroll,
+                        )
+                    }
                 }
 
                 SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel)
@@ -803,9 +808,9 @@ internal fun HistoryScreen(
     modifier: Modifier,
     history: List<WorkoutSession>,
     lastSavedId: Long?,
-    onStrengthHistory: () -> Unit,
+    onStrengthHistory: (String?) -> Unit,
+    scroll: LazyListState = rememberLazyListState(),
 ) {
-    val scroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val savedIndex = if (lastSavedId == null) -1 else history.indexOfFirst { it.id == lastSavedId }
     LazyColumn(
@@ -815,7 +820,7 @@ internal fun HistoryScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            OutlinedButton(onClick = onStrengthHistory, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { onStrengthHistory(null) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Strength history")
             }
         }
@@ -848,13 +853,13 @@ internal fun HistoryScreen(
         }
 
         items(history, key = { it.id }) { session ->
-            HistorySessionCard(session)
+            HistorySessionCard(session, onStrengthHistory)
         }
     }
 }
 
 @Composable
-private fun HistorySessionCard(session: WorkoutSession) {
+private fun HistorySessionCard(session: WorkoutSession, onChart: (String) -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().logEdge(),
         border = logBorder(),
@@ -882,7 +887,16 @@ private fun HistorySessionCard(session: WorkoutSession) {
                     Text("Some exercise details could not be read. The saved workout is unchanged.")
                 }
                 session.exercises.forEach { exercise ->
-                    ExerciseSummaryRow(exercise)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExerciseSummaryRow(exercise, Modifier.weight(1f))
+                        // History already filters unreadable sets. Charts also require a valid session.
+                        if (session.id > 0 && session.performedAt > 0) {
+                            ProgressButton(exercise.name) { onChart(exercise.name) }
+                        }
+                    }
                 }
             }
         }
@@ -890,8 +904,8 @@ private fun HistorySessionCard(session: WorkoutSession) {
 }
 
 @Composable
-private fun ExerciseSummaryRow(exercise: WorkoutExercise) {
-    Column {
+private fun ExerciseSummaryRow(exercise: WorkoutExercise, modifier: Modifier) {
+    Column(modifier) {
         Text(
             text = exercise.name,
             style = MaterialTheme.typography.bodyMedium,
