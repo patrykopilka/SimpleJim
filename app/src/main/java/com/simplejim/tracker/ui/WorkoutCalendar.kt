@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +37,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.data.WorkoutSession
@@ -90,6 +93,8 @@ internal fun WorkoutCalendar(
     lastSaved: WorkoutSession?,
     cardio: CardioState,
     onRetryCardio: (() -> Unit)?,
+    pendingWorkout: ChartWorkout?,
+    onWorkoutOpened: () -> Unit,
     onChart: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -110,6 +115,21 @@ internal fun WorkoutCalendar(
         mutableStateOf(YearMonth.from(start ?: today))
     }
     var selected by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var focus by rememberSaveable { mutableStateOf<ChartWorkout?>(null) }
+    fun openWorkout(workout: ChartWorkout) {
+        val date = Instant.ofEpochMilli(workout.timestamp).atZone(zone).toLocalDate()
+        month = YearMonth.from(date)
+        selected = date
+        focus = workout
+        chartKind = null
+    }
+    // A chart can point outside the day restored by the History state holder.
+    if (pendingWorkout != null) {
+        LaunchedEffect(pendingWorkout) {
+            openWorkout(pendingWorkout)
+            onWorkoutOpened()
+        }
+    }
     val context = LocalContext.current.applicationContext
     val days = produceState<Map<LocalDate, WorkoutDay>?>(null, history, cardio.entries, zone, catalog) {
         // Resolve the guides before publishing dots so known lifts never flash as Other.
@@ -120,7 +140,7 @@ internal fun WorkoutCalendar(
     }.value
     val chart = chartKind
     if (chart != null) {
-        CardioChartScreen(modifier, cardio, chart, "Back to workout", onRetryCardio) { chartKind = null }
+        CardioChartScreen(modifier, cardio, chart, "Back to workout", onRetryCardio, ::openWorkout) { chartKind = null }
         return
     }
     val locale = LocalConfiguration.current.locales[0]
@@ -144,9 +164,12 @@ internal fun WorkoutCalendar(
             }
         }
     }
-    if (days != null) selected?.let { date ->
-        WorkoutDayDialog(fullDate.format(date), days[date], onChart, onCardioChart = { chartKind = it }) {
-            selected = null
+    if (days != null && pendingWorkout == null) selected?.let { date ->
+        key(date, focus) {
+            WorkoutDayDialog(fullDate.format(date), days[date], focus, onChart, onCardioChart = { chartKind = it }) {
+                selected = null
+                focus = null
+            }
         }
     }
 }
@@ -311,6 +334,7 @@ internal fun WorkoutGroup.color(dark: Boolean) = when (this) {
 private fun WorkoutDayDialog(
     label: String,
     day: WorkoutDay?,
+    focus: ChartWorkout?,
     onChart: (String) -> Unit,
     onCardioChart: (CardioKind) -> Unit,
     onDismiss: () -> Unit,
@@ -325,7 +349,10 @@ private fun WorkoutDayDialog(
                     Text(label, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = onDismiss) { Text("Close") }
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // The muscle key precedes the strength and cardio cards. Keep their normal order.
+                val target = remember(day, focus) { day?.indexOfWorkout(focus) }
+                val scroll = rememberLazyListState(initialFirstVisibleItemIndex = target?.plus(1) ?: 0)
+                LazyColumn(state = scroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (day == null) {
                         item { Text("No workouts logged on this day.", style = MaterialTheme.typography.bodyMedium) }
                     } else {
@@ -337,14 +364,29 @@ private fun WorkoutDayDialog(
                                 val time = Instant.ofEpochMilli(session.performedAt).atZone(ZoneId.systemDefault())
                                 "$workout · ${time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))}"
                             }
-                            HistorySessionCard(session, title, onChart)
+                            HistorySessionCard(session, title, onChart, highlighted = index == target)
                         }
-                        items(day.cardio, key = { it.id }) { entry ->
-                            CardioHistoryRecord(entry, inCalendar = true, onChart = onCardioChart)
+                        itemsIndexed(day.cardio, key = { _, entry -> entry.id }) { index, entry ->
+                            CardioHistoryRecord(
+                                entry, inCalendar = true, highlighted = day.sessions.size + index == target,
+                                onChart = onCardioChart,
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SelectedWorkoutLabel() {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(bottom = 4.dp),
+    ) {
+        ChartIcon()
+        Text("Selected workout", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
 }

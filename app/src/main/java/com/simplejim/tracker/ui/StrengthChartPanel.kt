@@ -2,20 +2,23 @@ package com.simplejim.tracker.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
 import com.simplejim.tracker.strength.LoadUnit
 import com.simplejim.tracker.strength.SavedStrengthSet
+import com.simplejim.tracker.strength.StrengthSessionPoint
 import com.simplejim.tracker.strength.dimensionLabel
 import java.text.DecimalFormat
 import java.text.NumberFormat
 
 @Composable
-internal fun StrengthChartBrowser(history: ExerciseStrengthHistory) {
-    ProgressChart(remember(history) { strengthMetrics(history) })
+internal fun StrengthChartBrowser(history: ExerciseStrengthHistory, onOpenWorkout: ((ChartWorkout) -> Unit)? = null) {
+    ProgressChart(remember(history) { strengthMetrics(history) }, onOpenWorkout)
 }
 
 internal fun strengthMetrics(history: ExerciseStrengthHistory): List<ProgressMetric> = buildList {
     val sessions = history.sessions
+    fun StrengthSessionPoint.workout() = ChartWorkout.Strength(sessionId, performedAt)
     val number = NumberFormat.getNumberInstance()
     val estimate = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
     val scientific = DecimalFormat("0.###E0")
@@ -36,14 +39,14 @@ internal fun strengthMetrics(history: ExerciseStrengthHistory): List<ProgressMet
             sessions.map {
                 val set = it.heaviestActual
                 val value = if (set.load.unit == unit) set.load.value else unit.fromKilograms(set.load.toKilograms())
-                ProgressPoint(it.performedAt, value, set.setLabel())
+                ProgressPoint(it.workout(), value, set.setLabel())
             },
             description = "Heaviest set per session",
         ) { amount(it) })
     }
     add(ProgressMetric(
         "Reps", "reps",
-        sessions.map { ProgressPoint(it.performedAt, it.mostReps.reps.toDouble(), it.mostReps.setLabel()) },
+        sessions.map { ProgressPoint(it.workout(), it.mostReps.reps.toDouble(), it.mostReps.setLabel()) },
         description = "Most reps in one set at any weight", minimumStep = 1.0,
     ) { number.format(it) })
     if (sessions.any { it.bestEstimate != null }) {
@@ -52,7 +55,7 @@ internal fun strengthMetrics(history: ExerciseStrengthHistory): List<ProgressMet
             sessions.map {
                 val best = it.bestEstimate
                 ProgressPoint(
-                    it.performedAt, best?.kilograms?.let(unit::fromKilograms),
+                    it.workout(), best?.kilograms?.let(unit::fromKilograms),
                     best?.let { value -> "From ${value.sourceSet.setLabel()}" } ?: "No qualifying set",
                 )
             },

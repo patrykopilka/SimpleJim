@@ -3,6 +3,7 @@ package com.simplejim.tracker
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -118,6 +119,16 @@ class CardioLoggingSmokeTest {
             compose.onNodeWithText("Cardio", substring = false).performClick()
             assertStairs()
             assertTreadmill()
+            val row = hasAnyAncestor(hasTestTag("cardio-${stairs.id}"))
+            compose.onNode(hasScrollToIndexAction()).performScrollToKey(stairs.id)
+            compose.onNode(row and hasContentDescription("View Stair machine chart")).performClick()
+            compose.onNodeWithText("View in calendar").performScrollTo().performClick()
+            val focus = row and hasText("Selected workout")
+            compose.waitUntil(5_000) { compose.onAllNodes(focus).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(focus).assertIsDisplayed()
+            compose.onNodeWithText("Close").performClick()
+            compose.onNodeWithText("History").assertIsSelected()
+            compose.onNodeWithText("Workout calendar").assertIsDisplayed()
         }
     }
 

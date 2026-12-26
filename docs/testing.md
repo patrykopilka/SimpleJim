@@ -4,6 +4,8 @@
 
 Use a custom weighted exercise with two sessions and a bodyweight movement logged at 0 lb. Check the **Chart** shortcut, the **Strength history** picker, the selected source set, rep records and both Back paths. Tap and drag the line and step through points with the arrows. Check an earlier record outside the last 12 sessions, equal timestamps, single-session charts and gaps between qualifying estimates. Confirm that sorting the session list leaves the chart in chronological order.
 
+Tap a point or the record star and check the highlighted workout in the calendar. Include two backdated sessions at the same time and a point in another month. Dragging and tapping away from a point should keep the chart open. Use the session arrows and **View in calendar** to open the same workout without aiming at a dot.
+
 For cardio, mix miles and kilometres within one activity. Check the fastest average pace and longest distance separately. Open a saved activity’s chart with another activity’s draft in progress. Back should restore the same fields and list position.
 
 ## Strength dashboard checks

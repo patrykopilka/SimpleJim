@@ -1,6 +1,7 @@
 package com.simplejim.tracker.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.cardio.CardioError
 import com.simplejim.tracker.cardio.CardioField
 import com.simplejim.tracker.cardio.CardioKind
@@ -55,7 +57,11 @@ import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CardioScreen(modifier: Modifier, viewModel: CardioViewModel) {
+internal fun CardioScreen(
+    modifier: Modifier,
+    viewModel: CardioViewModel,
+    onOpenWorkout: ((ChartWorkout) -> Unit)? = null,
+) {
     val state = viewModel.state
     val draft = state.draft
     val enabled = !state.saving
@@ -65,7 +71,9 @@ internal fun CardioScreen(modifier: Modifier, viewModel: CardioViewModel) {
     var chartKind by rememberSaveable { mutableStateOf<CardioKind?>(null) }
     val selected = chartKind
     if (selected != null) {
-        CardioChartScreen(modifier, state, selected, "Back to cardio history", viewModel::refresh) { chartKind = null }
+        CardioChartScreen(modifier, state, selected, "Back to cardio history", viewModel::refresh, onOpenWorkout) {
+            chartKind = null
+        }
         return
     }
 
@@ -196,6 +204,7 @@ internal fun CardioChartScreen(
     selected: CardioKind,
     backLabel: String,
     onRetry: (() -> Unit)?,
+    onOpenWorkout: ((ChartWorkout) -> Unit)?,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -213,7 +222,7 @@ internal fun CardioChartScreen(
             !state.historyReady -> Text("Loading cardio history…")
             else -> {
                 val metrics = remember(state.entries, selected) { cardioProgressMetrics(state.entries, selected) }
-                if (metrics.isEmpty()) Text("No saved sessions to chart.") else ProgressChart(metrics)
+                if (metrics.isEmpty()) Text("No saved sessions to chart.") else ProgressChart(metrics, onOpenWorkout)
             }
         }
     }
@@ -223,12 +232,17 @@ internal fun CardioChartScreen(
 internal fun CardioHistoryRecord(
     entry: CardioEntryEntity,
     inCalendar: Boolean = false,
+    highlighted: Boolean = false,
     onChart: (CardioKind) -> Unit,
 ) {
     val kind = CardioKind.entries.firstOrNull { it.name == entry.kind }
     val details = cardioDetails(entry, kind)
-    Card(Modifier.fillMaxWidth().testTag("cardio-${entry.id}")) {
+    Card(
+        Modifier.fillMaxWidth().testTag("cardio-${entry.id}"),
+        border = if (highlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
         Column(Modifier.padding(if (inCalendar) 16.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (highlighted) SelectedWorkoutLabel()
             val title = kind?.label() ?: "Cardio"
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

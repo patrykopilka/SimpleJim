@@ -75,6 +75,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftReplacementAction
 import com.simplejim.tracker.R
@@ -257,6 +258,7 @@ internal fun SimpleJimApp(
                             onSelectExercise = viewModel::selectStrengthExercise,
                             onRetry = viewModel::reloadStrengthHistory,
                             onBack = viewModel::goBackFromStrengthHistory,
+                            onOpenWorkout = viewModel::openCalendarWorkout,
                         )
                     } else historyState.SaveableStateProvider("workouts") {
                         HistoryScreen(
@@ -266,6 +268,8 @@ internal fun SimpleJimApp(
                             cardio = cardioViewModel.state,
                             onRetryCardio = cardioViewModel::refresh,
                             onStrengthHistory = viewModel::openStrengthHistory,
+                            pendingWorkout = viewModel.pendingCalendarWorkout,
+                            onWorkoutOpened = viewModel::calendarWorkoutOpened,
                             catalog = catalog,
                             historyStatus = when {
                                 state.historyReady -> null
@@ -276,7 +280,7 @@ internal fun SimpleJimApp(
                     }
                 }
 
-                SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel)
+                SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel, viewModel::openCalendarWorkout)
             }
             if (selected == SimpleJimTab.Track && state.draftReady && !keyboardVisible) {
                 SaveBar(date = state.draftDate, onSaveWorkout = viewModel::saveWorkout, enabled = !state.draftBusy)
@@ -824,18 +828,25 @@ internal fun HistoryScreen(
     historyStatus: String? = null,
     cardio: CardioState = CardioState(historyReady = true),
     onRetryCardio: (() -> Unit)? = null,
+    pendingWorkout: ChartWorkout? = null,
+    onWorkoutOpened: () -> Unit = {},
 ) {
     val scroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val savedIndex = if (lastSavedId == null) -1 else history.indexOfFirst { it.id == lastSavedId }
     var calendar by rememberSaveable { mutableStateOf(false) }
     val calendarReady = historyStatus == null && (cardio.historyReady || cardio.historyUnavailable)
-    if (calendar && calendarReady) {
+    if ((calendar || pendingWorkout != null) && calendarReady) {
         WorkoutCalendar(
             modifier, history, catalog,
             lastSaved = history.getOrNull(savedIndex),
             cardio = cardio,
             onRetryCardio = onRetryCardio,
+            pendingWorkout = pendingWorkout,
+            onWorkoutOpened = {
+                calendar = true
+                onWorkoutOpened()
+            },
             onChart = onStrengthHistory,
             onBack = { calendar = false },
         )
@@ -909,13 +920,15 @@ internal fun HistoryScreen(
 @Composable
 internal fun HistorySessionCard(
     session: WorkoutSession, title: String = formatSessionDate(session), onChart: (String) -> Unit,
+    highlighted: Boolean = false,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().logEdge(),
-        border = logBorder(),
+        border = if (highlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else logBorder(),
         shape = if (LocalDesign.current == Design.Classic) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            if (highlighted) SelectedWorkoutLabel()
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,

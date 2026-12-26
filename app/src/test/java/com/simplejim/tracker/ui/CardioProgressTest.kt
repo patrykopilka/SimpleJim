@@ -1,5 +1,6 @@
 package com.simplejim.tracker.ui
 
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.data.CardioEntryEntity
 import org.junit.Assert.assertEquals
@@ -41,7 +42,10 @@ class CardioProgressTest {
         val treadmill = mile.copy(id = "z", kind = "TREADMILL", inclineThousandths = -1500)
         val walk = mile.copy(kind = "OUTDOOR_WALK")
         val entries = listOf(treadmill, km.copy(recordedAt = 10, kind = walk.kind), walk.copy(id = "c"))
-        val (distance, pace) = cardioProgressMetrics(entries, CardioKind.OUTDOOR_WALK)
+        val (distance, pace, duration) = cardioProgressMetrics(entries, CardioKind.OUTDOOR_WALK)
+        for (metric in listOf(distance, pace, duration)) {
+            assertEquals(listOf(ChartWorkout.Cardio("b", 10), ChartWorkout.Cardio("c", 10)), metric.points.map { it.workout })
+        }
         assertEquals("mi", distance.unit)
         assertEquals(3.0 / 1.609344, distance.points.first().value!!, 1e-8)
         assertEquals("/mi", pace.unit)

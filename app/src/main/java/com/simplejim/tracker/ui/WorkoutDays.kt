@@ -1,5 +1,6 @@
 package com.simplejim.tracker.ui
 
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.motion.MotionCatalog
@@ -27,6 +28,12 @@ internal data class WorkoutDay(
     val groups: List<WorkoutGroup>,
 ) {
     val workoutCount get() = sessions.size + cardio.size
+
+    fun indexOfWorkout(workout: ChartWorkout?): Int? = when (workout) {
+        is ChartWorkout.Strength -> sessions.indexOfFirst { it.id == workout.id }.takeIf { it >= 0 }
+        is ChartWorkout.Cardio -> cardio.indexOfFirst { it.id == workout.id }.takeIf { it >= 0 }?.plus(sessions.size)
+        null -> null
+    }
 }
 
 /** Keep History's session order. A repeated exercise or a second session adds no duplicate dots. */

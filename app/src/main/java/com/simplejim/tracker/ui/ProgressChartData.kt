@@ -1,5 +1,6 @@
 package com.simplejim.tracker.ui
 
+import com.simplejim.tracker.ChartWorkout
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
@@ -7,7 +8,9 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** One slot per completed session, oldest first. A missing measurement breaks the line. */
-internal data class ProgressPoint(val timestamp: Long, val value: Double?, val detail: String)
+internal data class ProgressPoint(val workout: ChartWorkout, val value: Double?, val detail: String) {
+    val timestamp get() = workout.timestamp
+}
 
 internal class ProgressMetric(
     val label: String,

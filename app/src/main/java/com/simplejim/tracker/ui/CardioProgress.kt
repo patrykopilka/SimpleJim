@@ -1,5 +1,6 @@
 package com.simplejim.tracker.ui
 
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.DistanceUnit
 import com.simplejim.tracker.data.CardioEntryEntity
@@ -56,9 +57,10 @@ internal fun cardioProgressMetrics(entries: List<CardioEntryEntity>, kind: Cardi
         }.orEmpty()
         val time = clock(entry.durationSeconds)
         val converted = unit != null && unit.name != entry.distanceUnit
-        amounts += ProgressPoint(entry.recordedAt, amount, if (converted) "$original · $time$extra" else "$time$extra")
-        rates += ProgressPoint(entry.recordedAt, rate, "$original · $time$extra")
-        durations += ProgressPoint(entry.recordedAt, seconds, "$original$extra")
+        val workout = ChartWorkout.Cardio(entry.id, entry.recordedAt)
+        amounts += ProgressPoint(workout, amount, if (converted) "$original · $time$extra" else "$time$extra")
+        rates += ProgressPoint(workout, rate, "$original · $time$extra")
+        durations += ProgressPoint(workout, seconds, "$original$extra")
     }
 
     val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 3 }

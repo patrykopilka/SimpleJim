@@ -47,7 +47,9 @@ The calendar shows one dot per muscle group trained that day. A deadlift adds do
 
 A **pink Cardio dot** marks days with a saved treadmill session, stair workout, outdoor run or outdoor walk. A morning run and an evening walk share one dot and count as two workouts. Cardio also appears on days without strength training.
 
-Tap a date for every saved workout on that local day. Strength sessions show exercises, weights, reps and notes. Cardio shows duration, distance and pace or floors and climb rate, plus any incline or level you entered. Tap **Chart** to see progress for that lift or activity, then go back to the same day. **Close** returns to the same month.
+Tap a date for every saved workout on that local day. Strength sessions show exercises, weights, reps and notes. Cardio shows duration, distance and pace or floors and climb rate, plus any incline or level you entered.
+
+Tap **Chart** to see progress for a lift or activity. Use Back to return to the original day, or tap a point on the chart to jump to another workout. The calendar highlights it as **Selected workout**. **Close** leaves the calendar on that month.
 
 ![A December calendar with back, arms and cardio dots on the 19th, alongside that day's strength workout and outdoor run](images/workout-calendar.webp)
 

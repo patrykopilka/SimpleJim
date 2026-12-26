@@ -2,9 +2,15 @@ package com.simplejim.tracker.ui
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -12,8 +18,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutExercise
@@ -125,6 +134,72 @@ class WorkoutCalendarScreenTest {
         compose.onNodeWithText("5:00/km").assertIsDisplayed()
         compose.onNodeWithText("Back to workout").performClick()
         compose.onNodeWithText("Outdoor walk · 30:00").assertIsDisplayed()
+    }
+
+    @Test
+    fun repeatedStrengthJumpWaitsForHistoryAndOverridesThePreviousScrollPosition() {
+        val lifts = (12L downTo 1L).map { session(leapDay, it, "Lift $it", "Squat") }
+        val target = ChartWorkout.Strength(lifts.last().id, lifts.last().performedAt)
+        val pending = mutableStateOf<ChartWorkout?>(target)
+        val ready = mutableStateOf(false)
+        val chart = mutableStateOf(false)
+        compose.setContent {
+            SimpleJimTheme {
+                val holder = rememberSaveableStateHolder()
+                if (!chart.value) holder.SaveableStateProvider("workouts") {
+                    HistoryScreen(
+                        Modifier, if (ready.value) lifts else emptyList(), null, { chart.value = true },
+                        historyStatus = if (ready.value) null else "Loading workouts…",
+                        pendingWorkout = pending.value, onWorkoutOpened = { pending.value = null },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Loading workouts…").assertIsDisplayed()
+        compose.runOnIdle { ready.value = true }
+        waitForCalendar()
+        compose.onNodeWithText("Lift 1").assertIsDisplayed()
+        compose.onNodeWithText("Selected workout").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToKey(lifts.first().id)
+        compose.onAllNodesWithContentDescription("View Squat chart")[0].performClick()
+        compose.onNodeWithText("Workout calendar").assertDoesNotExist()
+        compose.runOnIdle {
+            pending.value = target
+            chart.value = false
+        }
+        waitForCalendar()
+        compose.onNodeWithText("Lift 1").assertIsDisplayed()
+        compose.onNodeWithText("Selected workout").assertIsDisplayed()
+    }
+
+    @Test
+    fun chartDotOpensItsExactWorkoutInAnotherMonthAndRestoresOnRotation() {
+        val lifts = (1L..8L).map { session(leapDay, it, "", "Squat") }
+        val at = lifts.first().performedAt
+        val target = CardioEntryEntity("b", at, "OUTDOOR_RUN", 900, 3000, "KILOMETER")
+        val march = leapDay.plusDays(1)
+        val newer = target.copy(id = "c", recordedAt = session(march, 9, "", "Squat").performedAt)
+        val cardio = CardioState(
+            entries = listOf(newer, target, target.copy(id = "a", durationSeconds = 850)), historyReady = true,
+        )
+        val restore = StateRestorationTester(compose)
+        restore.setContent {
+            SimpleJimTheme { HistoryScreen(Modifier, lifts, null, {}, cardio = cardio) }
+        }
+        compose.onNodeWithText("Calendar").performClick()
+        waitForCalendar()
+        date(march, "1 workout, Cardio").performClick()
+        compose.onNodeWithContentDescription("View Outdoor run chart").performClick()
+        // All three runs cover 3 km. The middle dot is the second of the two tied February runs.
+        compose.onNodeWithContentDescription("Distance line chart", substring = true).performTouchInput { click(center) }
+        val chosen = hasText("Selected workout") and hasAnyAncestor(hasTestTag("cardio-b"))
+        compose.onNode(chosen).assertIsDisplayed()
+        compose.onNodeWithText(leapDay.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))).assertIsDisplayed()
+        restore.emulateSavedInstanceStateRestore()
+        waitForCalendar()
+        compose.onNode(chosen).assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
+        date(leapDay, "10 workouts, Legs, Cardio").performScrollTo().assertIsDisplayed()
     }
 
     @Test
