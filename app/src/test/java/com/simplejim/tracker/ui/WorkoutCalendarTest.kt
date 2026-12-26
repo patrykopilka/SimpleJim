@@ -1,0 +1,95 @@
+package com.simplejim.tracker.ui
+
+import androidx.compose.ui.graphics.luminance
+import com.simplejim.tracker.data.WorkoutExercise
+import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.motion.MotionCatalog
+import com.simplejim.tracker.standards.ExerciseCatalog
+import com.simplejim.tracker.standards.ExerciseTemplate
+import com.simplejim.tracker.standards.Muscle
+import com.simplejim.tracker.ui.theme.Design
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WorkoutCalendarTest {
+    private val zone = ZoneId.of("America/New_York")
+    private val midnight = Instant.parse("2024-03-01T05:00:00Z").toEpochMilli()
+
+    private fun session(time: Long, vararg names: String) = WorkoutSession(
+        time, time, "", names.map { WorkoutExercise(it, listOf(WorkoutSet(95.0, 5))) },
+    )
+
+    @Test
+    fun localDayUsesPerformanceTimeAndKeepsAllSessionsInHistoryOrder() {
+        val today = session(midnight, "Plank")
+        val late = session(midnight - 1, "Squat", "Paused Bench Press")
+        val noon = Instant.parse("2024-02-29T17:00:00Z").toEpochMilli()
+        val backdated = session(noon, "Squat").copy(id = midnight + 1)
+        val days = workoutDays(listOf(today, late, backdated), zone, motions, ExerciseCatalog())
+
+        val leapDay = days.getValue(LocalDate.of(2024, 2, 29))
+        assertEquals(listOf(late, backdated), leapDay.sessions)
+        assertEquals(listOf(WorkoutGroup.CHEST, WorkoutGroup.LEGS), leapDay.groups)
+        assertEquals(listOf(WorkoutGroup.CORE), days.getValue(LocalDate.of(2024, 3, 1)).groups)
+    }
+
+    @Test
+    fun compoundLiftsShowEachMainGroupOnceEvenWithSingleGroupTemplates() {
+        val catalog = ExerciseCatalog(listOf(ExerciseTemplate("Dips", muscle = Muscle.CHEST)))
+        val workout = session(midnight, "Deadlift", "Dips")
+        val day = workoutDays(listOf(workout), zone, motions, catalog).values.single()
+        assertEquals(listOf(WorkoutGroup.CHEST, WorkoutGroup.BACK, WorkoutGroup.ARMS, WorkoutGroup.LEGS), day.groups)
+    }
+
+    @Test
+    fun legacyNamesAndCustomLiftsWorkWithoutOptionalTemplates() {
+        val workout = session(midnight, "  Barbell   ROW ", "Military Press", "Push-up", "My custom lift")
+        val day = workoutDays(listOf(workout), zone, motions, ExerciseCatalog()).values.single()
+        assertEquals(listOf(WorkoutGroup.CHEST, WorkoutGroup.BACK, WorkoutGroup.SHOULDERS, WorkoutGroup.OTHER), day.groups)
+    }
+
+    @Test
+    fun templatesAndUnreadableWorkoutsRemainVisibleWithoutGuides() {
+        val catalog = ExerciseCatalog(listOf(ExerciseTemplate("My curl", muscle = Muscle.BICEPS)))
+        val workout = session(midnight, "My curl")
+        val unreadable = session(midnight - 1).copy(hasUnreadableDetails = true)
+        val days = workoutDays(listOf(workout, unreadable), zone, null, catalog)
+        assertEquals(listOf(WorkoutGroup.ARMS), days.getValue(LocalDate.of(2024, 3, 1)).groups)
+        assertEquals(listOf(WorkoutGroup.OTHER), days.getValue(LocalDate.of(2024, 2, 29)).groups)
+    }
+
+    @Test
+    fun eachGuideHasAtLeastOneKnownGroup() {
+        val catalog = ExerciseCatalog()
+        for (guide in motions.motions) {
+            val day = workoutDays(listOf(session(midnight, guide.name)), zone, motions, catalog).values.single()
+            assertTrue(guide.name, day.groups.isNotEmpty() && WorkoutGroup.OTHER !in day.groups)
+        }
+    }
+
+    @Test
+    fun dotsAreDistinctAndContrastWithEveryCalendarSurface() {
+        for (dark in listOf(false, true)) {
+            val dots = WorkoutGroup.entries.map { it.color(dark) }
+            assertEquals(dots.size, dots.distinct().size)
+            for (design in Design.entries) {
+                val background = design.colors(dark).surface.luminance()
+                for (dot in dots) {
+                    val foreground = dot.luminance()
+                    val contrast = (maxOf(background, foreground) + 0.05) / (minOf(background, foreground) + 0.05)
+                    assertTrue("$design $dot contrast was $contrast", contrast >= 3)
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val motions = MotionCatalog.parse(File("src/main/assets/${MotionCatalog.ASSET}").readText())
+    }
+}

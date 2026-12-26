@@ -94,12 +94,15 @@ private object MotionStore {
     }
 }
 
+internal suspend fun loadMotionCatalog(context: Context): MotionCatalog? =
+    withContext(Dispatchers.IO) { MotionStore.load(context) }
+
 /** The animated exercises, or null until they have been read. */
 @Composable
 internal fun rememberMotionCatalog(): MotionCatalog? {
     val context = LocalContext.current.applicationContext
     val catalog by produceState(MotionStore.catalog) {
-        if (value == null) value = withContext(Dispatchers.IO) { MotionStore.load(context) }
+        if (value == null) value = loadMotionCatalog(context)
     }
     return catalog
 }

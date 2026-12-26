@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -114,6 +115,20 @@ class WorkoutLoggingSmokeTest {
             compose.onNodeWithText("8 reps").assertIsDisplayed()
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             assertHistoryCard(name)
+
+            compose.onNodeWithText("Calendar").performClick()
+            val day = java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL),
+            )
+            compose.waitUntil(5000) {
+                compose.onAllNodesWithContentDescription(day, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNode(hasContentDescription(day, substring = true)).performScrollTo().performClick()
+            compose.onNode(hasContentDescription("View $name chart")).performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Personal record").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Back to workout history").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Close").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasContentDescription("View $name chart")).assertIsDisplayed()
         }
 
         // New Activity/ViewModel; this is not an OS process restart.
