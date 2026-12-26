@@ -1,6 +1,7 @@
 package com.simplejim.tracker.ui
 
 import androidx.compose.ui.graphics.luminance
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
@@ -15,6 +16,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,6 +58,20 @@ class WorkoutCalendarTest {
         assertEquals(listOf(WorkoutGroup.LEGS, WorkoutGroup.CARDIO), mixed.groups)
         assertEquals(listOf(stairs, walk), mixed.cardio)
         assertEquals(3, mixed.workoutCount)
+    }
+
+    @Test
+    fun chartFocusMatchesTheSavedIdEvenWhenTimesAndIdsOverlapAcrossWorkoutTypes() {
+        val strength = session(midnight, "Squat").copy(id = 12L)
+        val run = CardioEntryEntity("12", midnight, "OUTDOOR_RUN", 900, 3000, "KILOMETER")
+        val day = workoutDays(
+            listOf(strength.copy(id = 20L), strength), zone, motions, ExerciseCatalog(), listOf(run, run.copy(id = "10")),
+        ).values.single()
+        assertEquals(1, day.indexOfWorkout(ChartWorkout.Strength(12, midnight)))
+        assertEquals(2, day.indexOfWorkout(ChartWorkout.Cardio("12", midnight)))
+        assertEquals(3, day.indexOfWorkout(ChartWorkout.Cardio("10", midnight)))
+        assertNull(day.indexOfWorkout(ChartWorkout.Strength(10, midnight)))
+        assertNull(day.indexOfWorkout(ChartWorkout.Cardio("20", midnight)))
     }
 
     @Test

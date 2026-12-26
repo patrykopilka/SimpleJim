@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -129,6 +131,23 @@ class WorkoutLoggingSmokeTest {
             compose.onNodeWithText("Back to workout history").performClick()
             compose.waitUntil(5000) { compose.onAllNodesWithText("Close").fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(hasContentDescription("View $name chart")).assertIsDisplayed()
+            compose.onNodeWithText("Close").performClick()
+            compose.onNode(hasContentDescription("Back to workout history")).performClick()
+            compose.onNodeWithText("Strength history").performClick()
+            compose.waitUntil(5000) {
+                compose.onAllNodesWithText("Choose an exercise", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNode(verticalList).performScrollToNode(hasText(name))
+            compose.onNodeWithText(name).performClick()
+            // The only point is also the personal record. It must bypass the exercise picker.
+            compose.onNode(hasContentDescription("Weight line chart", substring = true)).performTouchInput { click(center) }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Selected workout").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(day).assertIsDisplayed()
+            compose.onNodeWithText(name).assertIsDisplayed()
+            compose.onNodeWithText("Close").performClick()
+            compose.onNodeWithText("Workout calendar").assertIsDisplayed()
+            compose.onNode(hasContentDescription(day, substring = true)).performScrollTo().performClick()
+            compose.onNodeWithText("Selected workout").assertDoesNotExist()
         }
 
         // New Activity/ViewModel; this is not an OS process restart.

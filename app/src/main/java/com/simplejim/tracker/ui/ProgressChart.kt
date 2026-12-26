@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -38,12 +40,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.simplejim.tracker.ChartWorkout
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
@@ -69,7 +73,7 @@ internal fun ChartIcon() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ProgressChart(metrics: List<ProgressMetric>) {
+internal fun ProgressChart(metrics: List<ProgressMetric>, onOpenWorkout: ((ChartWorkout) -> Unit)?) {
     var selected by rememberSaveable(metrics) { mutableIntStateOf(0) }
     val metric = metrics.getOrElse(selected) { metrics.first() }
     val count = metric.points.size
@@ -150,7 +154,9 @@ internal fun ProgressChart(metrics: List<ProgressMetric>) {
                 if (lastMeasurement == null) {
                     Text("No qualifying sets in these sessions.", Modifier.padding(vertical = 24.dp))
                 } else {
-                    ProgressLine(metric, window, current) { cursor = it }
+                    ProgressLine(metric, window, current, onOpenWorkout?.let { open ->
+                        { index -> open(metric.points[index].workout) }
+                    }) { cursor = it }
                 }
                 val start = dateAt(indices.first)
                 val end = dateAt(indices.last)
@@ -172,15 +178,29 @@ internal fun ProgressChart(metrics: List<ProgressMetric>) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous session")
                         }
                     }
+                    val open = if (onOpenWorkout == null) Modifier else Modifier.clickable(
+                        role = Role.Button, onClickLabel = "Open workout on ${dateAt(current)}",
+                    ) { onOpenWorkout(point.workout) }
                     Column(
-                        Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                        Modifier.weight(1f).then(open).heightIn(min = 48.dp).semantics(mergeDescendants = true) {},
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
                             "Session ${current + 1} of $count", style = type.labelMedium,
                             color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
                         )
                         Text(point.detail, style = type.titleSmall, textAlign = TextAlign.Center)
+                        if (onOpenWorkout != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            ) {
+                                Icon(Icons.Outlined.DateRange, null, Modifier.size(16.dp), tint = colors.primary)
+                                Text("View in calendar", style = type.labelLarge, color = colors.primary)
+                            }
+                        }
                     }
                     if (count > 1) {
                         IconButton({ cursor = current + 1 }, enabled = current < indices.last) {
@@ -205,7 +225,11 @@ internal fun ProgressChart(metrics: List<ProgressMetric>) {
                 }
             }
         }
-        Text(metric.description, style = type.bodySmall, color = colors.onSurfaceVariant)
+        val hint = if (onOpenWorkout != null && lastMeasurement != null) "Tap a point to open its workout." else ""
+        Text(
+            if (hint.isEmpty()) metric.description else "${metric.description.trimEnd('.')}. $hint",
+            style = type.bodySmall, color = colors.onSurfaceVariant,
+        )
         if (count == 1) Text("Log another session to see your trend.", style = type.bodySmall)
     }
 }

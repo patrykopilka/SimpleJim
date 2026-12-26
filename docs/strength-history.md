@@ -109,11 +109,12 @@ The calculator, chart model and text formatting are covered by JVM tests. Compil
 The graph opens on the latest 12 sessions. Each horizontal step is one session, regardless of the days between workouts. **Older** and **Newer** move through longer histories, with one shared session at each page boundary. **All** puts every session on one chart. **Recent** returns to the latest page. Each metric keeps the same vertical scale across pages.
 
 - Select **Weight**, **Reps** or **Est. 1RM** to see the best result in each workout. The estimate option appears once you have a qualifying set. Gaps show sessions without an estimate.
-- Tap or drag along the line, or use the arrows, to inspect the date, value and source set. One session gives you a starting point. A second measurement lets you see a change.
+- Tap a dot or the star to open that workout in **History → Calendar**. The calendar highlights the exact workout, even if you logged several on the same day.
+- Drag across the graph or use the arrows to inspect the date, value and source set. **View in calendar** opens the selected session. One session gives you a starting point. A second measurement lets you see a change.
 - The star marks the first session to reach your all-time record for the selected metric. Tap **Personal record** to select it, even if it falls outside the current page. If you have an earlier measurement, selecting the record also shows the change from that first result.
 
 ## Cardio charts
 
 In **Cardio → Cardio history**, tap **Chart** on a saved activity. Treadmill, outdoor runs, outdoor walks and stairs have separate histories. Each activity tracks the longest duration. Stairs also show the most floors and highest average floors per minute. The other activities show the longest distance and fastest average pace across all distances. A lower pace is faster.
 
-The graph converts miles and kilometres into the latest saved unit for that activity before comparing records. The session detail preserves the original entry. Opening and closing a chart keeps your in-progress cardio form intact.
+The graph converts miles and kilometres into the latest saved unit for that activity before comparing records. The session detail preserves the original entry. Tap a point to see the saved activity in the workout calendar. Your in-progress cardio form stays intact.

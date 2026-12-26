@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.StrengthHistoryState
 import com.simplejim.tracker.strength.StrengthSessionRow
 import com.simplejim.tracker.strength.estimateLabel
@@ -49,6 +50,7 @@ internal fun StrengthHistoryScreen(
     onSelectExercise: (String) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
+    onOpenWorkout: ((ChartWorkout) -> Unit)? = null,
 ) {
     val selected = state.selectedKey?.let(state.exercises::get)
     var newestFirst by rememberSaveable(state.selectedKey) { mutableStateOf(true) }
@@ -91,7 +93,7 @@ internal fun StrengthHistoryScreen(
                 }
             }
             else -> {
-                item { StrengthChartBrowser(selected) }
+                item { StrengthChartBrowser(selected, onOpenWorkout) }
                 if (selected.heaviestActual.load.value > 0) {
                     item {
                         OutlinedButton(

@@ -148,6 +148,8 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     private val repository = WorkoutRepository(application)
     internal var strengthHistory by mutableStateOf(StrengthHistoryState())
         private set
+    internal var pendingCalendarWorkout by mutableStateOf<ChartWorkout?>(null)
+        private set
     private var strengthLoadJob: Job? = null
     private val strengthSnapshotGate = StrengthSnapshotGate()
 
@@ -283,8 +285,21 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun selectTab(tab: SimpleJimTab) {
-        if (tab != SimpleJimTab.History) closeStrengthHistory()
+        if (tab != SimpleJimTab.History) {
+            closeStrengthHistory()
+            pendingCalendarWorkout = null
+        }
         uiState = uiState.copy(selectedTab = tab)
+    }
+
+    internal fun openCalendarWorkout(workout: ChartWorkout) {
+        closeStrengthHistory()
+        pendingCalendarWorkout = workout
+        selectTab(SimpleJimTab.History)
+    }
+
+    internal fun calendarWorkoutOpened() {
+        pendingCalendarWorkout = null
     }
 
     fun openStrengthHistory(exerciseName: String? = null) {

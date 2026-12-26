@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.strength.EnteredLoad
 import com.simplejim.tracker.strength.LoadUnit
 import com.simplejim.tracker.strength.SavedStrengthSet
@@ -24,6 +25,8 @@ import java.text.DateFormat
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,7 +74,8 @@ class StrengthChartNavigationTest {
         val history = calculateStrengthHistory(listOf(4, 1, 6).mapIndexed { index, reps ->
             SavedStrengthSet(index + 1L, index + 1L, "Squat", EnteredLoad(100.0 + index, LoadUnit.Pounds), reps)
         }).getValue("squat")
-        compose.setContent { SimpleJimTheme { StrengthChartBrowser(history) } }
+        val opened = mutableListOf<ChartWorkout>()
+        compose.setContent { SimpleJimTheme { StrengthChartBrowser(history) { opened += it } } }
         compose.onNodeWithText("102 lb × 6").assertIsDisplayed()
         compose.onNodeWithContentDescription("Weight line chart", substring = true).performTouchInput { click(center) }
         compose.onNodeWithText("101 lb × 1").assertIsDisplayed()
@@ -83,10 +87,13 @@ class StrengthChartNavigationTest {
         compose.onNodeWithContentDescription("Next session").performClick()
         compose.onNodeWithText("From 102 lb × 6").assertIsDisplayed()
         line.performTouchInput { swipeLeft() }
+        assertTrue(opened.isEmpty())
         compose.onNodeWithText("From 100 lb × 4").assertIsDisplayed()
         compose.onNodeWithContentDescription("Previous session").assertIsNotEnabled()
         compose.onNodeWithText("Reps").performClick()
         compose.onNodeWithText("6 reps").assertIsDisplayed()
         compose.onNodeWithText("+2 reps").assertIsDisplayed()
+        compose.onNodeWithText("View in calendar").performClick()
+        assertEquals(listOf(ChartWorkout.Strength(3, 3)), opened)
     }
 }

@@ -1,5 +1,6 @@
 package com.simplejim.tracker.strength
 
+import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.ui.ProgressWindow
 import com.simplejim.tracker.ui.lastProgressPage
 import com.simplejim.tracker.ui.strengthMetrics
@@ -126,7 +127,13 @@ class StrengthChartTest {
     @Test fun equalTimestampsKeepDistinctSlotsOrderedBySessionId() {
         val earlierId = set(1, 1).copy(performedAt = 50)
         val laterId = set(2, 5).copy(performedAt = 50)
-        val (weight, _, estimate) = strengthMetrics(history(listOf(laterId, earlierId)))
+        val (weight, reps, estimate) = strengthMetrics(history(listOf(laterId, earlierId)))
+        for (metric in listOf(weight, reps, estimate)) {
+            assertEquals(
+                listOf(ChartWorkout.Strength(1, 50), ChartWorkout.Strength(2, 50)),
+                metric.points.map { it.workout },
+            )
+        }
         assertEquals(listOf("100 kg × 1", "100 kg × 5"), weight.points.map { it.detail })
         assertEquals(listOf(1..1), estimate.segments(0..1))
         assertEquals(0, weight.recordIndex)
