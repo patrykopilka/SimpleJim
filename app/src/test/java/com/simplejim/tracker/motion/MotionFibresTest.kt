@@ -52,6 +52,21 @@ class MotionFibresTest {
     }
 
     @Test
+    fun sidePlankFloorFollowsTheFigureDuringZoomAndTilt() {
+        val motion = requireNotNull(catalog.find("Side Plank"))
+        val player = MotionPlayer(motion)
+        val scene = MotionScene()
+        for (zoom in listOf(0.0, .5, 1.0)) {
+            for (height in listOf(motion.closeUp.height, 60.0)) {
+                scene.set(MotionShot(player, motion.duration / 3, motion.closeUp.turn, height, zoom, PALETTE))
+                // The origin of the rolled figure is rollHeight above the ground, in the same place in both views.
+                val projected = scene.floorView[13] + scene.floorView[5] * motion.rollHeight
+                assertEquals("Zoom $zoom at $height°", scene.view[13].toDouble(), projected, 1e-5)
+            }
+        }
+    }
+
+    @Test
     fun everyMainMuscleIsColoured() {
         val nets = FloatArray(Lifter.MUSCLE_COUNT * Lifter.NET)
         for (motion in catalog.motions) {

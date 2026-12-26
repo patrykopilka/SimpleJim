@@ -125,7 +125,9 @@ internal class MotionScene {
         }
         look(view, right, up, toViewer, 2 / across, x, y)
         // The ground stays level when a body is rolled on its side.
-        if (roll == 0.0) view.copyInto(floorView) else look(floorView, eye.right, eye.up, eye.toViewer, 2 / across, x, motion.view.y)
+        if (roll == 0.0) view.copyInto(floorView) else {
+            look(floorView, eye.right, eye.up, eye.toViewer, 2 / across, x, y + motion.rollHeight * eye.up.y)
+        }
         for ((i, v) in listOf(right, up, toViewer).withIndex()) {
             turn[i] = v.x.toFloat()
             turn[i + 3] = v.y.toFloat()
