@@ -132,6 +132,8 @@ private val aliases = mapOf(
 
 internal fun catalogKey(name: String) = strengthExerciseKey(name.replace('-', ' '))
 
+internal fun canonicalCatalogKey(name: String) = catalogKey(name).let { aliases[it] ?: it }
+
 internal fun ExerciseCatalog.match(name: String): ExerciseTemplate? {
     val key = catalogKey(name)
     return byKey[key] ?: aliases[key]?.let(byKey::get)

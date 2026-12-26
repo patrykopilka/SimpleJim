@@ -17,7 +17,7 @@ Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/the
 - **Copy or repeat:** copy the immediately preceding set if it is complete, or bring the previous workout into a new editable draft.
 - **Resume:** edits autosave locally as a draft, including unfinished sets. A draft does not count as a completed workout.
 - **Finish:** tap **Save Workout** to add the session to **History**. **Start Fresh** clears only the current draft.
-- **History:** review completed sessions and their exercise/set breakdown. Open **Strength history** for per-exercise observed loads, logged singles and a provisional estimated 1RM trend. There is no aggregate training-volume calculation yet.
+- **History:** review completed sessions or open the [workout calendar](docs/workout-guide.md#workout-calendar) to see muscle groups by day. Tap a date for every workout, set and note from that day. Open **Strength history** for per-exercise observed loads, logged singles and a provisional estimated 1RM trend.
 
 Strength history charts show 12 sessions at a time. Use **Older** and **Newer** to browse all completed workouts for an exercise. See the [roadmap](docs/roadmap.md).
 
