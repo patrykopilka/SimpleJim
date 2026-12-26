@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -244,27 +245,30 @@ internal fun SimpleJimApp(
                     onRepeatLastWorkout = viewModel::requestRepeatLastWorkout,
                 )
 
-                SimpleJimTab.History -> if (strength.isOpen) {
-                    StrengthHistoryScreen(
-                        modifier = Modifier.weight(1f),
-                        state = strength,
-                        onSelectExercise = viewModel::selectStrengthExercise,
-                        onRetry = viewModel::reloadStrengthHistory,
-                        onBack = viewModel::goBackFromStrengthHistory,
-                    )
-                } else {
-                    HistoryScreen(
-                        modifier = Modifier.weight(1f),
-                        history = state.history,
-                        lastSavedId = state.lastSavedId,
-                        onStrengthHistory = viewModel::openStrengthHistory,
-                        catalog = catalog,
-                        historyStatus = when {
-                            state.historyReady -> null
-                            state.draftStorageError != null -> "Could not load workouts. Open Track to retry."
-                            else -> "Loading workouts…"
-                        },
-                    )
+                SimpleJimTab.History -> {
+                    val historyState = rememberSaveableStateHolder()
+                    if (strength.isOpen) {
+                        StrengthHistoryScreen(
+                            modifier = Modifier.weight(1f),
+                            state = strength,
+                            onSelectExercise = viewModel::selectStrengthExercise,
+                            onRetry = viewModel::reloadStrengthHistory,
+                            onBack = viewModel::goBackFromStrengthHistory,
+                        )
+                    } else historyState.SaveableStateProvider("workouts") {
+                        HistoryScreen(
+                            modifier = Modifier.weight(1f),
+                            history = state.history,
+                            lastSavedId = state.lastSavedId,
+                            onStrengthHistory = viewModel::openStrengthHistory,
+                            catalog = catalog,
+                            historyStatus = when {
+                                state.historyReady -> null
+                                state.draftStorageError != null -> "Could not load workouts. Open Track to retry."
+                                else -> "Loading workouts…"
+                            },
+                        )
+                    }
                 }
 
                 SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel)
@@ -810,7 +814,7 @@ internal fun HistoryScreen(
     modifier: Modifier,
     history: List<WorkoutSession>,
     lastSavedId: Long?,
-    onStrengthHistory: () -> Unit,
+    onStrengthHistory: (String?) -> Unit,
     catalog: ExerciseCatalog = ExerciseCatalog(),
     historyStatus: String? = null,
 ) {
@@ -822,7 +826,7 @@ internal fun HistoryScreen(
         WorkoutCalendar(
             modifier, history, catalog,
             initialSession = history.getOrNull(savedIndex) ?: history.firstOrNull(),
-            onBack = { calendar = false },
+            onChart = onStrengthHistory, onBack = { calendar = false },
         )
         return
     }
@@ -843,7 +847,7 @@ internal fun HistoryScreen(
                     Text("Calendar")
                 }
                 OutlinedButton(
-                    onClick = onStrengthHistory, modifier = Modifier.weight(1f),
+                    onClick = { onStrengthHistory(null) }, modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     Text("Strength history")
@@ -881,13 +885,15 @@ internal fun HistoryScreen(
         }
 
         items(history, key = { it.id }) { session ->
-            HistorySessionCard(session)
+            HistorySessionCard(session, onChart = onStrengthHistory)
         }
     }
 }
 
 @Composable
-internal fun HistorySessionCard(session: WorkoutSession, title: String = formatSessionDate(session)) {
+internal fun HistorySessionCard(
+    session: WorkoutSession, title: String = formatSessionDate(session), onChart: (String) -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth().logEdge(),
         border = logBorder(),
@@ -915,7 +921,16 @@ internal fun HistorySessionCard(session: WorkoutSession, title: String = formatS
                     Text("Some exercise details could not be read. The saved workout is unchanged.")
                 }
                 session.exercises.forEach { exercise ->
-                    ExerciseSummaryRow(exercise)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExerciseSummaryRow(exercise, Modifier.weight(1f))
+                        // History already filters unreadable sets. Charts also require a valid session.
+                        if (session.id > 0 && session.performedAt > 0) {
+                            ProgressButton(exercise.name) { onChart(exercise.name) }
+                        }
+                    }
                 }
             }
         }
@@ -923,8 +938,8 @@ internal fun HistorySessionCard(session: WorkoutSession, title: String = formatS
 }
 
 @Composable
-private fun ExerciseSummaryRow(exercise: WorkoutExercise) {
-    Column {
+private fun ExerciseSummaryRow(exercise: WorkoutExercise, modifier: Modifier) {
+    Column(modifier) {
         Text(
             text = exercise.name,
             style = MaterialTheme.typography.bodyMedium,

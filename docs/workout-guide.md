@@ -37,7 +37,7 @@ Choose **Paused Bench Press** to score Chest. Use **Bench Press** for touch-and-
 
 Dismiss the keyboard to reveal the **Save Workout** bar and tap it when finished. A workout needs at least one named exercise with a complete set. Save skips fully blank rows. If you entered only part of a set, entered a set without an exercise name, or named a lift without completing a set, the app flags the problem and keeps your draft. Finish or clear the incomplete entry and save again.
 
-History opens after database confirmation. Session cards display the recorded exercises and sets without recalculating them. Open [Strength history](strength-history.md) for per-exercise heaviest sets, logged singles and separate provisional estimates. There is no aggregate training-volume calculation.
+History opens after database confirmation. Session cards display the recorded exercises and sets without recalculating them. Tap **Chart** beside an exercise to [see your progress](strength-history.md#reading-the-chart). Choose **Reps** for the most reps in one set or expand **Records by rep count** to see your heaviest set at each rep count. You can also choose an exercise from **Strength history**.
 
 ## Workout calendar
 
@@ -45,7 +45,7 @@ Open **History → Calendar**. The calendar starts in the month of the workout y
 
 Each dot marks a muscle group trained that day. The key below the month names the colors. For example, a deadlift works legs and back, so it adds two dots. Another set or session for the same group keeps the same dot. The calendar uses the main muscles from the exercise guides and recognizes common lift names. **Other** covers exercises the app can’t identify.
 
-Tap a date to see all saved strength sessions for that local day, including exercises, weights, reps and notes. **Close** returns to the same month. Drafts stay in Track and cardio stays in Cardio.
+Tap a date to see all saved strength sessions for that local day, including exercises, weights, reps and notes. Choose **Chart** beside an exercise to see your progress, then go back to the same day. **Close** returns to the same month. Drafts stay in Track and cardio stays in Cardio.
 
 ![December calendar with chest, back and arms dots on the 19th, alongside the two workouts saved that day](images/workout-calendar.webp)
 

@@ -4,6 +4,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
@@ -36,20 +38,25 @@ class StrengthHistoryScreenTest {
             SavedStrengthSet(2, 200, "Squat", EnteredLoad(90.0, LoadUnit.Pounds), 6),
         ))
         show(StrengthHistoryState(isOpen = true, exercises = profile, selectedKey = "squat"))
-        showAssertion("Newest first.", substring = true)
+        compose.onNodeWithText("Back to exercises").assertIsDisplayed()
+        compose.onNodeWithText("100 lb").assertIsDisplayed()
+        compose.onNodeWithText("90 lb").assertIsDisplayed()
+        compose.onNodeWithText("Est. 1RM").performClick()
+        compose.onNode(hasText("Personal record") and hasText("108 lb")).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous session").performClick()
+        compose.onNodeWithText("No qualifying set").assertIsDisplayed()
+        showAssertion("Records by rep count")
+        compose.onNodeWithText("Records by rep count").performClick()
+        showAssertion("A logged single is not necessarily a tested max.", substring = true)
+        showAssertion("100 lb, 1 rep,", substring = true)
+        compose.onNodeWithText("Records by rep count").performClick()
+        showAssertion("Newest first")
         showAssertion("Show oldest first")
         compose.onNodeWithText("Show oldest first").performClick()
-        showAssertion("Oldest first.", substring = true)
-        showAssertion("Heaviest logged single: 100 lb, 1 rep,", substring = true)
-        showAssertion("A logged single is not necessarily a tested max.")
-        showAssertion("Strength chart")
-        showAssertion("Even spacing shows session order, not time between workouts.")
-        showAssertion("Observed heaviest load")
-        showAssertion("Provisional estimated 1RM")
-        showAssertion("A blank session has no qualifying estimate.")
+        showAssertion("Oldest first")
         showAssertion("Estimated 1RM: no qualifying set")
         showAssertion("Estimated 1RM: 108 lb")
-        showAssertion("Estimate from: 90 lb, 6 reps,", substring = true)
+        showAssertion("Estimate from: 90 lb, 6 reps")
     }
 
     private fun show(state: StrengthHistoryState) {

@@ -85,6 +85,7 @@ internal fun WorkoutCalendar(
     history: List<WorkoutSession>,
     catalog: ExerciseCatalog,
     initialSession: WorkoutSession?,
+    onChart: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -126,7 +127,7 @@ internal fun WorkoutCalendar(
         }
     }
     if (days != null) selected?.let { date ->
-        WorkoutDayDialog(fullDate.format(date), days[date]) { selected = null }
+        WorkoutDayDialog(fullDate.format(date), days[date], onChart) { selected = null }
     }
 }
 
@@ -274,7 +275,7 @@ internal fun WorkoutGroup.color(dark: Boolean) = when (this) {
 }
 
 @Composable
-private fun WorkoutDayDialog(label: String, day: WorkoutDay?, onDismiss: () -> Unit) {
+private fun WorkoutDayDialog(label: String, day: WorkoutDay?, onChart: (String) -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.systemBarsPadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth(),
@@ -296,7 +297,7 @@ private fun WorkoutDayDialog(label: String, day: WorkoutDay?, onDismiss: () -> U
                                 val time = Instant.ofEpochMilli(session.performedAt).atZone(ZoneId.systemDefault())
                                 "$workout · ${time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))}"
                             }
-                            HistorySessionCard(session, title)
+                            HistorySessionCard(session, title, onChart)
                         }
                     }
                 }

@@ -5,6 +5,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -44,13 +48,45 @@ class StrengthChartNavigationTest {
         val format = DateFormat.getDateInstance(DateFormat.MEDIUM)
         fun date(day: Int) = format.format(Date(days[day - 1]))
         compose.onNodeWithText("Sessions 2 to 13 of 13").assertIsDisplayed()
-        compose.onNodeWithText("${date(2)} – ${date(13)}").assertIsDisplayed()
+        compose.onNodeWithContentDescription("${date(2)} – ${date(13)}").assertIsDisplayed()
         compose.onNodeWithText("Newer").assertIsNotEnabled()
         compose.onNodeWithText("Older").assertIsEnabled().performClick()
         compose.onNodeWithText("Sessions 1 to 2 of 13").assertIsDisplayed()
-        compose.onNodeWithText("${date(1)} – ${date(2)}").assertIsDisplayed()
+        compose.onNodeWithContentDescription("${date(1)} – ${date(2)}").assertIsDisplayed()
         compose.onNodeWithText("Older").assertIsNotEnabled()
         compose.onNodeWithText("Newer").assertIsEnabled().performClick()
         compose.onNodeWithText("Sessions 2 to 13 of 13").assertIsDisplayed()
+
+        // The earliest session wins the tie even when the record lies outside the current page.
+        compose.onNodeWithText("Personal record").performClick()
+        compose.onNodeWithText("Sessions 1 to 13 of 13").assertIsDisplayed()
+        compose.onNodeWithText("Session 1 of 13").assertIsDisplayed()
+        compose.onNodeWithText("Recent").performClick()
+        compose.onNodeWithText("Session 13 of 13").assertIsDisplayed()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithText("Sessions 1 to 13 of 13").assertIsDisplayed()
+    }
+
+    @Test fun tapDragAndButtonsInspectTheCurrentMetricIncludingGaps() {
+        val history = calculateStrengthHistory(listOf(4, 1, 6).mapIndexed { index, reps ->
+            SavedStrengthSet(index + 1L, index + 1L, "Squat", EnteredLoad(100.0 + index, LoadUnit.Pounds), reps)
+        }).getValue("squat")
+        compose.setContent { SimpleJimTheme { StrengthChartBrowser(history) } }
+        compose.onNodeWithText("102 lb × 6").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Weight line chart", substring = true).performTouchInput { click(center) }
+        compose.onNodeWithText("101 lb × 1").assertIsDisplayed()
+        compose.onNodeWithText("Est. 1RM").performClick()
+        compose.onNodeWithText("From 102 lb × 6").assertIsDisplayed()
+        val line = compose.onNodeWithContentDescription("Est. 1RM line chart", substring = true)
+        line.performTouchInput { click(center) }
+        compose.onNodeWithText("No qualifying set").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Next session").performClick()
+        compose.onNodeWithText("From 102 lb × 6").assertIsDisplayed()
+        line.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("From 100 lb × 4").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous session").assertIsNotEnabled()
+        compose.onNodeWithText("Reps").performClick()
+        compose.onNodeWithText("6 reps").assertIsDisplayed()
+        compose.onNodeWithText("+2 reps").assertIsDisplayed()
     }
 }

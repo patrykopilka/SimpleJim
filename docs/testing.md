@@ -1,5 +1,11 @@
 # Test coverage and evidence
 
+## Exercise chart checks
+
+Use a custom weighted exercise with two sessions and a bodyweight movement logged at 0 lb. Check the **Chart** shortcut, the **Strength history** picker, the selected source set, rep records and both Back paths. Tap and drag the line and step through points with the arrows. Check an earlier record outside the last 12 sessions, equal timestamps, single-session charts and gaps between qualifying estimates. Confirm that sorting the session list leaves the chart in chronological order.
+
+For cardio, mix miles and kilometres within one activity. Check the fastest average pace and longest distance separately. Open a saved activity’s chart with another activity’s draft in progress. Back should restore the same fields and list position.
+
 ## Strength dashboard checks
 
 Use synthetic workouts on an isolated emulator. Check that Home opens without catalog assets and that adding the optional catalog enables Browse and its original comparisons. Verify profile setup and removal, personal progress under 18, six chart axes, missing groups, set review persistence and the date ranges in both themes.

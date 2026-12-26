@@ -8,7 +8,7 @@ Use the **app** debug configuration on a disposable emulator. The launcher label
 
 Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/themes.md) and set **Follow system**, **Light** or **Dark** independently. SimpleJim remembers both choices across tabs and restarts. **Kilo** is the default. Select **Original** to keep the previous layout.
 
-**Cardio** logs treadmill, stair machine, outdoor run and outdoor walk sessions. Enter duration as `mm:ss` or `hh:mm:ss`. Select miles or kilometres before entering distance. Stairs use floors and an optional level. **Save cardio** adds the activity to Cardio history. Only saved cardio entries survive process death. Track retains its separate strength draft.
+**Cardio** logs treadmill, stair machine, outdoor run and outdoor walk sessions. Enter duration as `mm:ss` or `hh:mm:ss`. Select miles or kilometres before entering distance. Stairs use floors and an optional level. **Save cardio** adds the activity to Cardio history. Only saved cardio entries survive process death. Track retains its separate strength draft. In **Cardio history**, tap **Chart** to see personal records and trends for that activity.
 
 ## Strength logging
 
@@ -17,9 +17,9 @@ Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/the
 - **Copy or repeat:** copy the immediately preceding set if it is complete, or bring the previous workout into a new editable draft.
 - **Resume:** edits autosave locally as a draft, including unfinished sets. A draft does not count as a completed workout.
 - **Finish:** tap **Save Workout** to add the session to **History**. **Start Fresh** clears only the current draft.
-- **History:** review completed sessions or open the [workout calendar](docs/workout-guide.md#workout-calendar) to see muscle groups by day. Tap a date for every workout, set and note from that day. Open **Strength history** for per-exercise observed loads, logged singles and a provisional estimated 1RM trend.
+- **History:** open the [workout calendar](docs/workout-guide.md#workout-calendar) to see muscle groups by day. Tap **Chart** beside an exercise in either view or choose one from **Strength history**. Switch between heaviest weight, most reps and estimated 1RM where available. Expand **Records by rep count** for your heaviest single, best set of five and other rep records.
 
-Strength history charts show 12 sessions at a time. Use **Older** and **Newer** to browse all completed workouts for an exercise. See the [roadmap](docs/roadmap.md).
+[Exercise charts](docs/strength-history.md#reading-the-chart) open on your latest 12 sessions. Tap the star or **Personal record** to inspect your best session. Choose **All** to see a longer history on one line.
 
 ## Strength profile
 

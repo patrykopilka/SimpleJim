@@ -14,6 +14,7 @@ import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
 import com.simplejim.tracker.strength.StrengthSnapshotGate
+import com.simplejim.tracker.strength.strengthExerciseKey
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -76,13 +77,27 @@ internal data class StrengthHistoryState(
     val failedToLoad: Boolean = false,
     val exercises: Map<String, ExerciseStrengthHistory> = emptyMap(),
     val selectedKey: String? = null,
+    val openedFromWorkout: Boolean = false,
 ) {
-    fun withLoadedExercises(profiles: Map<String, ExerciseStrengthHistory>) = copy(
-        isLoading = false,
-        failedToLoad = false,
-        exercises = profiles,
-        selectedKey = selectedKey?.takeIf(profiles::containsKey),
-    )
+    val backToExercises: Boolean get() = selectedKey != null && !openedFromWorkout
+
+    fun withLoadedExercises(profiles: Map<String, ExerciseStrengthHistory>): StrengthHistoryState {
+        val selection = selectedKey?.takeIf(profiles::containsKey)
+        return copy(
+            isLoading = false,
+            failedToLoad = false,
+            exercises = profiles,
+            selectedKey = selection,
+            openedFromWorkout = openedFromWorkout && selection != null,
+        )
+    }
+
+    companion object {
+        fun open(exerciseName: String? = null): StrengthHistoryState {
+            val key = exerciseName?.let(::strengthExerciseKey)?.takeIf { it.isNotEmpty() }
+            return StrengthHistoryState(isOpen = true, selectedKey = key, openedFromWorkout = key != null)
+        }
+    }
 }
 
 class SimpleJimViewModel(application: Application) : AndroidViewModel(application) {
@@ -272,8 +287,8 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         uiState = uiState.copy(selectedTab = tab)
     }
 
-    fun openStrengthHistory() {
-        strengthHistory = StrengthHistoryState(isOpen = true)
+    fun openStrengthHistory(exerciseName: String? = null) {
+        strengthHistory = StrengthHistoryState.open(exerciseName)
         reloadStrengthHistory()
     }
 
@@ -304,7 +319,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun goBackFromStrengthHistory() {
-        if (strengthHistory.selectedKey != null) {
+        if (strengthHistory.backToExercises) {
             strengthHistory = strengthHistory.copy(selectedKey = null)
         } else closeStrengthHistory()
     }

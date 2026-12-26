@@ -1,6 +1,6 @@
 # Strength history calculations
 
-**Home** shows your all-time strength and a separate score for the last 90 days. **History → Strength history → exercise** keeps your personal records and per-session estimates across all completed workouts. Both views exclude drafts.
+**Home** shows your all-time strength and a separate score for the last 90 days. In **History**, tap **Chart** beside an exercise to see your personal records and per-session estimates across all completed workouts. Both views exclude drafts.
 
 [Backdated workouts](workout-guide.md#enter-an-earlier-workout) enter the trend and any applicable Home comparisons on their chosen date.
 
@@ -74,11 +74,13 @@ The solid green radar shows all-time bests. Select **1M**, **3M**, **6M**, **1Y*
 
 **Matched work** compares logged loads for the same movement, exercise name, reps and reviews as the displayed recent source set. For each comparison date, Home finds the latest matching day 0–90 days back and takes the heaviest matching load that day. The newer day must fall after the earlier comparison date. **All** starts on the first matching day. This comparison uses added weight for pull-ups, chin-ups and dips and weight per dumbbell. The latest matching work can differ from the set behind the highest estimate.
 
-## Three separate measures in Strength history
+## Strength history measures
 
 | Measure | Meaning |
 | --- | --- |
 | Heaviest logged load | The maximum load from any valid saved set, regardless of rep count. Its source set retains the entered numerical load, entered unit, reps, exercise name and session. |
+| Most reps | The most repetitions in one set at any weight during each workout. An exercise logged only at 0 lb opens directly on this metric. |
+| Records by rep count | The heaviest set at each exact rep count across all saved workouts. A 120 lb set of five and a 130 lb set of three hold separate records. |
 | Heaviest logged single | The maximum load from a saved one-rep set. An explicitly entered single is not a tested max unless that effort was separately verified; the app does not know whether it was maximal. It is not shown as an estimate. |
 | Estimated 1RM history | One estimated point per session when there is a qualifying set; the maximum qualifying estimate in that session. The point retains its source set. A session without an estimate has no estimated point, not zero. |
 
@@ -94,20 +96,24 @@ The per-exercise trend uses only the Epley-style formula `estimated load = enter
 
 ## Using the read-only view
 
-Choose an exercise to see the heaviest saved set and single, followed by a chart and the underlying sets. The list starts newest first and can switch to oldest first. A session without an estimate says **no qualifying set**. Each source line gives the entered load, unit, reps and date, plus the time when known. A chronological session number distinguishes entries from the same day.
+Choose **Chart** on a workout or open **Strength history** to choose from all exercises with saved sets, including custom names. Back returns to the workout list or the exercise picker where you started. You can use these charts without a profile or exercise catalog.
+
+Below the graph, expand **Records by rep count** to check your heaviest single and other rep records for a weighted exercise. The session list starts newest first. Switching the list order leaves the graph in chronological order. Each session shows the original load, unit, reps, date and time when known. A session number distinguishes entries from the same day.
 
 Unreadable or incomplete sets are omitted from this view without changing the database. If all saved strength data is missing or unreadable, the view explains why nothing is shown. A storage error has a retry, which only reloads completed rows. If a workout save is in progress, the view waits for it before showing a new snapshot and retains the selected exercise when it can. Return to workout history via the Back button, or select Track to leave Strength history.
 
 The calculator, chart model and text formatting are covered by JVM tests. Compilation of Android test code does not establish a passing device run. See [Testing and evidence](testing.md) for the verification boundaries and [Build and update](build-and-update.md) for safe in-place update steps.
 
-## Follow-on integration plan
-
-1. Verify the combined chart and text on a small phone with font scaling, TalkBack and Android Back. Test loading, empty or corrupted rows, and chronological scroll using synthetic data.
-2. If adding an observed-single series or a rep-record history, name it separately from heaviest observed load and the estimated series. Keep unavailable points as gaps rather than zero or implied interpolation. Confirm labels and source sets remain accessible.
-3. Consider explicit identifiers, rep PRs, and mixed-unit entry separately. The roadmap still includes the original median-of-three formula estimate, a reps-in-reserve (RIR) input and visible formula spread; none is implemented by this provisional Epley-only slice. Chart number formatting and future bodyweight math should consume the same underlying raw records; they should not be mixed into this calculated milestone.
-
 ## Reading the chart
 
-The chart opens on the latest 12 sessions in chronological order. Use **Older** and **Newer** to move through the full history. Adjacent pages share one session so you can follow changes across the page boundary. The date range identifies each page.
+The graph opens on the latest 12 sessions. Each horizontal step is one session, regardless of the days between workouts. **Older** and **Newer** move through longer histories, with one shared session at each page boundary. **All** puts every session on one chart. **Recent** returns to the latest page. Each metric keeps the same vertical scale across pages.
 
-Each session gets equal horizontal space regardless of the time between workouts. The heaviest load and estimated 1RM panels share a zero-based kg scale across pages. Missing estimates leave gaps. Distinct markers and the text rows beneath the chart let you read the values without relying on color.
+- Select **Weight**, **Reps** or **Est. 1RM** to see the best result in each workout. The estimate option appears once you have a qualifying set. Gaps show sessions without an estimate.
+- Tap or drag along the line, or use the arrows, to inspect the date, value and source set. One session gives you a starting point. A second measurement lets you see a change.
+- The star marks the first session to reach your all-time record for the selected metric. Tap **Personal record** to select it, even if it falls outside the current page. If you have an earlier measurement, selecting the record also shows the change from that first result.
+
+## Cardio charts
+
+In **Cardio → Cardio history**, tap **Chart** on a saved activity. Treadmill, outdoor runs, outdoor walks and stairs have separate histories. Each activity tracks the longest duration. Stairs also show the most floors and highest average floors per minute. The other activities show the longest distance and fastest average pace across all distances. A lower pace is faster.
+
+The graph converts miles and kilometres into the latest saved unit for that activity before comparing records. The session detail preserves the original entry. Opening and closing a chart keeps your in-progress cardio form intact.
