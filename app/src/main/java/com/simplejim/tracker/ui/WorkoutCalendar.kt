@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +63,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.simplejim.tracker.cardio.CardioKind
+import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.isBackdatedWorkout
 import com.simplejim.tracker.motion.loadMotionCatalog
@@ -84,32 +87,46 @@ internal fun WorkoutCalendar(
     modifier: Modifier,
     history: List<WorkoutSession>,
     catalog: ExerciseCatalog,
-    initialSession: WorkoutSession?,
+    lastSaved: WorkoutSession?,
+    cardio: CardioState,
+    onRetryCardio: (() -> Unit)?,
     onChart: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    var chartKind by rememberSaveable { mutableStateOf<CardioKind?>(null) }
+    val scroll = rememberScrollState()
+    BackHandler(enabled = chartKind == null, onBack = onBack)
     val revision = rememberClockRevision()
     val zone = remember(revision) { ZoneId.systemDefault() }
     val today = remember(revision) { LocalDate.now(zone) }
     val current = YearMonth.from(today)
     var month by rememberSaveable {
-        val start = initialSession?.let { Instant.ofEpochMilli(it.performedAt).atZone(zone).toLocalDate() }
+        // Both lists are newest first. A backdated lift stays in focus until a newer save.
+        val latestCardio = cardio.entries.firstOrNull()?.recordedAt
+        val time = if (lastSaved != null && (latestCardio == null || lastSaved.id >= latestCardio)) {
+            lastSaved.performedAt
+        } else listOfNotNull(history.firstOrNull()?.performedAt, latestCardio).maxOrNull()
+        val start = time?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
         mutableStateOf(YearMonth.from(start ?: today))
     }
     var selected by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val context = LocalContext.current.applicationContext
-    val days = produceState<Map<LocalDate, WorkoutDay>?>(null, history, zone, catalog) {
+    val days = produceState<Map<LocalDate, WorkoutDay>?>(null, history, cardio.entries, zone, catalog) {
         // Resolve the guides before publishing dots so known lifts never flash as Other.
         if (!catalog.loading) {
             val motions = if (history.isEmpty()) null else loadMotionCatalog(context)
-            value = withContext(Dispatchers.Default) { workoutDays(history, zone, motions, catalog) }
+            value = withContext(Dispatchers.Default) { workoutDays(history, zone, motions, catalog, cardio.entries) }
         }
     }.value
+    val chart = chartKind
+    if (chart != null) {
+        CardioChartScreen(modifier, cardio, chart, "Back to workout", onRetryCardio) { chartKind = null }
+        return
+    }
     val locale = LocalConfiguration.current.locales[0]
     val fullDate = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale) }
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp),
+        modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 12.dp).padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val panel = Modifier.widthIn(max = 560.dp).fillMaxWidth()
@@ -118,6 +135,7 @@ internal fun WorkoutCalendar(
             Text("Workout calendar", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             if (month != current) TextButton(onClick = { month = current }) { Text("Today") }
         }
+        if (cardio.historyUnavailable) CardioLoadError(panel, onRetryCardio)
         Surface(panel.logEdge(), shape = MaterialTheme.shapes.medium, border = logBorder()) {
             if (days == null) {
                 Text("Loading workouts…", Modifier.padding(16.dp))
@@ -127,7 +145,20 @@ internal fun WorkoutCalendar(
         }
     }
     if (days != null) selected?.let { date ->
-        WorkoutDayDialog(fullDate.format(date), days[date], onChart) { selected = null }
+        WorkoutDayDialog(fullDate.format(date), days[date], onChart, onCardioChart = { chartKind = it }) {
+            selected = null
+        }
+    }
+}
+
+@Composable
+internal fun CardioLoadError(modifier: Modifier, onRetry: (() -> Unit)?) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Could not refresh cardio history.", Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+        )
+        if (onRetry != null) TextButton(onClick = onRetry) { Text("Retry cardio") }
     }
 }
 
@@ -152,7 +183,7 @@ private fun MonthGrid(
             Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
                 val label = month.format(DateTimeFormatter.ofPattern("LLLL uuuu", locale))
                 Text(label, style = type.titleMedium)
-                val count = active.sumOf { it.sessions.size }
+                val count = active.sumOf { it.workoutCount }
                 val summary = when {
                     count == 0 -> "No workouts this month"
                     count == 1 -> "1 workout"
@@ -205,7 +236,7 @@ private fun CalendarDay(
 ) {
     val colors = MaterialTheme.colorScheme
     val description = if (day == null) "No workouts" else {
-        val count = if (day.sessions.size == 1) "1 workout" else "${day.sessions.size} workouts"
+        val count = if (day.workoutCount == 1) "1 workout" else "${day.workoutCount} workouts"
         "$count, ${day.groups.joinToString { it.label }}"
     }
     Column(
@@ -248,13 +279,14 @@ private fun CalendarDay(
 @Composable
 private fun GroupKey(groups: List<WorkoutGroup>, modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    val compact = groups.size > 6
     FlowRow(
-        modifier, maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier, maxItemsInEachRow = if (compact) 4 else 3, horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         groups.forEach { group ->
             Row(
-                Modifier.widthIn(min = 84.dp), verticalAlignment = Alignment.CenterVertically,
+                Modifier.widthIn(min = if (compact) 68.dp else 84.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Box(Modifier.size(9.dp).background(group.color(dark), CircleShape))
@@ -271,11 +303,18 @@ internal fun WorkoutGroup.color(dark: Boolean) = when (this) {
     WorkoutGroup.ARMS -> if (dark) Color(0xFFCA97FF) else Color(0xFF8F45D4)
     WorkoutGroup.LEGS -> if (dark) Color(0xFF5ADC91) else Color(0xFF008754)
     WorkoutGroup.CORE -> if (dark) Color(0xFF50D7F7) else Color(0xFF008BA5)
+    WorkoutGroup.CARDIO -> if (dark) Color(0xFFFF80CD) else Color(0xFFC41482)
     WorkoutGroup.OTHER -> if (dark) Color(0xFFB2B7C0) else Color(0xFF717783)
 }
 
 @Composable
-private fun WorkoutDayDialog(label: String, day: WorkoutDay?, onChart: (String) -> Unit, onDismiss: () -> Unit) {
+private fun WorkoutDayDialog(
+    label: String,
+    day: WorkoutDay?,
+    onChart: (String) -> Unit,
+    onCardioChart: (CardioKind) -> Unit,
+    onDismiss: () -> Unit,
+) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.systemBarsPadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth(),
@@ -292,12 +331,16 @@ private fun WorkoutDayDialog(label: String, day: WorkoutDay?, onChart: (String) 
                     } else {
                         item { GroupKey(day.groups) }
                         itemsIndexed(day.sessions, key = { _, session -> session.id }) { index, session ->
-                            val workout = if (day.sessions.size == 1) "Workout" else "Workout ${day.sessions.size - index}"
+                            val name = if (day.cardio.isEmpty()) "Workout" else "Strength"
+                            val workout = if (day.sessions.size == 1) name else "$name ${day.sessions.size - index}"
                             val title = if (isBackdatedWorkout(session.id, session.performedAt)) workout else {
                                 val time = Instant.ofEpochMilli(session.performedAt).atZone(ZoneId.systemDefault())
                                 "$workout · ${time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))}"
                             }
                             HistorySessionCard(session, title, onChart)
+                        }
+                        items(day.cardio, key = { it.id }) { entry ->
+                            CardioHistoryRecord(entry, inCalendar = true, onChart = onCardioChart)
                         }
                     }
                 }

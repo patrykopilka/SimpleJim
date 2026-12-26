@@ -4,12 +4,16 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
@@ -20,6 +24,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutDatabase
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -83,10 +91,33 @@ class CardioLoggingSmokeTest {
             stairs,
         )
 
+        fun assertStairs() =
+            assertHistoryRow(stairs.id, "Stair machine · 15:30", "70.5 floors · 4.5 floors/min average · Level 7")
+        fun assertTreadmill() =
+            assertHistoryRow(treadmill.id, "Treadmill · 26:15", "2.5 mi · 10:30/mi average · -1.5% incline")
+
+        // The calendar must load saved cardio without a prior visit to the Cardio tab.
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithText("History").performClick()
+            val calendar = hasText("Calendar") and isEnabled()
+            compose.waitUntil(5_000) { compose.onAllNodes(calendar).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(calendar).performClick()
+
+            fun day(entry: CardioEntryEntity) =
+                Instant.ofEpochMilli(entry.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+            val date = day(stairs).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+            val cell = hasContentDescription("$date, ", substring = true) and
+                hasContentDescription("Cardio", substring = true)
+            compose.waitUntil(5_000) { compose.onAllNodes(cell).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(cell).performScrollTo().performClick()
+            assertStairs()
+            if (day(treadmill) == day(stairs)) assertTreadmill()
+        }
+
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithText("Cardio", substring = false).performClick()
-            assertHistoryRow(stairs.id, "Stair machine · 15:30", "70.5 floors · 4.5 floors/min average · Level 7")
-            assertHistoryRow(treadmill.id, "Treadmill · 26:15", "2.5 mi · 10:30/mi average · -1.5% incline")
+            assertStairs()
+            assertTreadmill()
         }
     }
 
@@ -158,7 +189,7 @@ class CardioLoggingSmokeTest {
     private fun assertHistoryRow(id: String, title: String, details: String) {
         // Earlier runs can have identical text. Scroll by the new Room ID used as the LazyColumn key.
         compose.waitUntil(timeoutMillis = 5_000) {
-            runCatching { compose.onNode(verticalList).performScrollToKey(id) }.isSuccess
+            runCatching { compose.onNode(hasScrollToIndexAction()).performScrollToKey(id) }.isSuccess
         }
         val inRow = hasAnyAncestor(hasTestTag("cardio-$id"))
         compose.onNode(inRow and hasText(title)).assertIsDisplayed()

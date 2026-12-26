@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.simplejim.tracker.cardio.CardioState
+import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
@@ -98,6 +100,77 @@ class WorkoutCalendarScreenTest {
         compose.onNodeWithText("Calendar").performClick()
         waitForCalendar()
         date(leapDay, "1 workout, Core").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun cardioOnlyDayOpensAfterLoadAndRetainsEachActivityAndItsChart() {
+        val cardio = mutableStateOf(CardioState())
+        val noon = leapDay.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val run = CardioEntryEntity("run", noon, "OUTDOOR_RUN", 900, 3000, "KILOMETER")
+        val walk = CardioEntryEntity("walk", noon - 3600000, "OUTDOOR_WALK", 1800, 1500, "MILE")
+        compose.setContent {
+            SimpleJimTheme { HistoryScreen(Modifier, emptyList(), null, {}, cardio = cardio.value) }
+        }
+        compose.onNodeWithText("Calendar").assertIsNotEnabled()
+        compose.runOnIdle { cardio.value = CardioState(entries = listOf(run, walk), historyReady = true) }
+        compose.onNodeWithText("Nothing here yet").assertDoesNotExist()
+        compose.onNodeWithText("Calendar").performClick()
+        waitForCalendar()
+        compose.onNodeWithText("2 workouts on 1 day").assertIsDisplayed()
+        date(leapDay, "2 workouts, Cardio").performScrollTo().performClick()
+        compose.onNodeWithText("3 km · 5:00/km average").assertIsDisplayed()
+        compose.onNodeWithText("1.5 mi · 20:00/mi average").assertIsDisplayed()
+        compose.onNodeWithContentDescription("View Outdoor run chart").performClick()
+        compose.onNodeWithText("Avg pace").performClick()
+        compose.onNodeWithText("5:00/km").assertIsDisplayed()
+        compose.onNodeWithText("Back to workout").performClick()
+        compose.onNodeWithText("Outdoor walk · 30:00").assertIsDisplayed()
+    }
+
+    @Test
+    fun newerCardioDeterminesTheMonthAndMixedDaysShowBothKindsOfWorkout() {
+        val older = session(leapDay, 1, "", "Squat")
+        val first = leapDay.plusDays(1)
+        val lift = session(first, 2, "Evening", "Plank")
+        val entry = CardioEntryEntity("treadmill", lift.performedAt + 5, "TREADMILL", 600, 1000, "MILE", 1500)
+        compose.setContent {
+            SimpleJimTheme(darkTheme = true) {
+                HistoryScreen(
+                    Modifier.width(320.dp), listOf(lift, older), older.id, {},
+                    cardio = CardioState(entries = listOf(entry), historyReady = true),
+                )
+            }
+        }
+        compose.onNodeWithText("Calendar").performClick()
+        waitForCalendar()
+        date(first, "2 workouts, Core, Cardio").performClick()
+        compose.onNodeWithText("Plank").assertIsDisplayed()
+        compose.onNodeWithText("1 mi · 10:00/mi average · 1.5% incline").assertIsDisplayed()
+        compose.onNodeWithText("Squat").assertDoesNotExist()
+    }
+
+    @Test
+    fun failedCardioLoadKeepsStrengthVisibleAndRetryAddsTheMissingDot() {
+        val lift = session(leapDay, 1, "", "Squat")
+        val stairs = CardioEntryEntity("stairs", lift.performedAt, "STAIRS", 300, floorThousandths = 12000)
+        val cardio = mutableStateOf(CardioState(historyUnavailable = true))
+        compose.setContent {
+            SimpleJimTheme {
+                HistoryScreen(
+                    Modifier, listOf(lift), null, {}, cardio = cardio.value,
+                    onRetryCardio = { cardio.value = CardioState(entries = listOf(stairs), historyReady = true) },
+                )
+            }
+        }
+        compose.onNodeWithText("Calendar").performClick()
+        waitForCalendar()
+        date(leapDay, "1 workout, Legs").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Retry cardio").performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithContentDescription("2 workouts, Legs, Cardio", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Retry cardio").assertDoesNotExist()
     }
 
     @Test

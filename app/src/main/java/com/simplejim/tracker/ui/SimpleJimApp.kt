@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,7 @@ import com.simplejim.tracker.R
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
+import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
@@ -247,6 +249,7 @@ internal fun SimpleJimApp(
 
                 SimpleJimTab.History -> {
                     val historyState = rememberSaveableStateHolder()
+                    LaunchedEffect(cardioViewModel) { cardioViewModel.refresh() }
                     if (strength.isOpen) {
                         StrengthHistoryScreen(
                             modifier = Modifier.weight(1f),
@@ -260,6 +263,8 @@ internal fun SimpleJimApp(
                             modifier = Modifier.weight(1f),
                             history = state.history,
                             lastSavedId = state.lastSavedId,
+                            cardio = cardioViewModel.state,
+                            onRetryCardio = cardioViewModel::refresh,
                             onStrengthHistory = viewModel::openStrengthHistory,
                             catalog = catalog,
                             historyStatus = when {
@@ -817,16 +822,22 @@ internal fun HistoryScreen(
     onStrengthHistory: (String?) -> Unit,
     catalog: ExerciseCatalog = ExerciseCatalog(),
     historyStatus: String? = null,
+    cardio: CardioState = CardioState(historyReady = true),
+    onRetryCardio: (() -> Unit)? = null,
 ) {
     val scroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val savedIndex = if (lastSavedId == null) -1 else history.indexOfFirst { it.id == lastSavedId }
     var calendar by rememberSaveable { mutableStateOf(false) }
-    if (calendar && historyStatus == null) {
+    val calendarReady = historyStatus == null && (cardio.historyReady || cardio.historyUnavailable)
+    if (calendar && calendarReady) {
         WorkoutCalendar(
             modifier, history, catalog,
-            initialSession = history.getOrNull(savedIndex) ?: history.firstOrNull(),
-            onChart = onStrengthHistory, onBack = { calendar = false },
+            lastSaved = history.getOrNull(savedIndex),
+            cardio = cardio,
+            onRetryCardio = onRetryCardio,
+            onChart = onStrengthHistory,
+            onBack = { calendar = false },
         )
         return
     }
@@ -840,7 +851,7 @@ internal fun HistoryScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { calendar = true }, modifier = Modifier.weight(1f),
-                    enabled = historyStatus == null,
+                    enabled = calendarReady,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     Icon(Icons.Outlined.DateRange, null, Modifier.padding(end = 6.dp).size(18.dp))
@@ -858,13 +869,18 @@ internal fun HistoryScreen(
             item { Text(historyStatus) }
         } else if (history.isEmpty()) {
             item {
-                StatusCard(
-                    title = "Nothing here yet",
-                    body = "Your logged workouts will appear here in reverse chronological order.",
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    aside = "Big lifts. Small paperwork.",
-                )
+                when {
+                    cardio.historyUnavailable -> CardioLoadError(Modifier.fillMaxWidth(), onRetryCardio)
+                    !cardio.historyReady -> Text("Loading workouts…")
+                    cardio.entries.isNotEmpty() -> Text("Open Calendar to see your saved cardio workouts.")
+                    else -> StatusCard(
+                        title = "Nothing here yet",
+                        body = "Your saved workouts will appear here.",
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        aside = "Big lifts. Small paperwork.",
+                    )
+                }
             }
         }
 
