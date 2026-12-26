@@ -43,11 +43,13 @@ History opens after database confirmation. Session cards display the recorded ex
 
 Open **History → Calendar**. The calendar starts in the month of the workout you just saved or your most recent session. Use the arrows to change months and **Today** to return to the current month.
 
-Each dot marks a muscle group trained that day. The key below the month names the colors. For example, a deadlift works legs and back, so it adds two dots. Another set or session for the same group keeps the same dot. The calendar uses the main muscles from the exercise guides and recognizes common lift names. **Other** covers exercises the app can’t identify.
+The calendar shows one dot per muscle group trained that day. A deadlift adds dots for legs and back. Another set or session for the same group keeps the same dot. The calendar uses the main muscles from the exercise guides and recognizes common lift names. **Other** covers exercises the app can’t identify.
 
-Tap a date to see all saved strength sessions for that local day, including exercises, weights, reps and notes. Choose **Chart** beside an exercise to see your progress, then go back to the same day. **Close** returns to the same month. Drafts stay in Track and cardio stays in Cardio.
+A **pink Cardio dot** marks days with a saved treadmill session, stair workout, outdoor run or outdoor walk. A morning run and an evening walk share one dot and count as two workouts. Cardio also appears on days without strength training.
 
-![December calendar with chest, back and arms dots on the 19th, alongside the two workouts saved that day](images/workout-calendar.webp)
+Tap a date for every saved workout on that local day. Strength sessions show exercises, weights, reps and notes. Cardio shows duration, distance and pace or floors and climb rate, plus any incline or level you entered. Tap **Chart** to see progress for that lift or activity, then go back to the same day. **Close** returns to the same month.
+
+![A December calendar with back, arms and cardio dots on the 19th, alongside that day's strength workout and outdoor run](images/workout-calendar.webp)
 
 ## Pause and resume
 

@@ -1,5 +1,6 @@
 package com.simplejim.tracker.ui
 
+import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.motion.MotionCatalog
 import com.simplejim.tracker.motion.Muscle
@@ -17,10 +18,16 @@ import java.time.ZoneId
 
 internal enum class WorkoutGroup(val label: String) {
     CHEST("Chest"), BACK("Back"), SHOULDERS("Shoulders"), ARMS("Arms"),
-    LEGS("Legs"), CORE("Core"), OTHER("Other"),
+    LEGS("Legs"), CORE("Core"), CARDIO("Cardio"), OTHER("Other"),
 }
 
-internal data class WorkoutDay(val sessions: List<WorkoutSession>, val groups: List<WorkoutGroup>)
+internal data class WorkoutDay(
+    val sessions: List<WorkoutSession>,
+    val cardio: List<CardioEntryEntity>,
+    val groups: List<WorkoutGroup>,
+) {
+    val workoutCount get() = sessions.size + cardio.size
+}
 
 /** Keep History's session order. A repeated exercise or a second session adds no duplicate dots. */
 internal fun workoutDays(
@@ -28,19 +35,25 @@ internal fun workoutDays(
     zone: ZoneId,
     motions: MotionCatalog?,
     catalog: ExerciseCatalog,
+    cardio: List<CardioEntryEntity> = emptyList(),
 ): Map<LocalDate, WorkoutDay> {
+    fun day(time: Long) = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
+    val lifts = history.groupBy { day(it.performedAt) }
+    val activities = cardio.groupBy { day(it.recordedAt) }
     val byName = mutableMapOf<String, List<WorkoutGroup>>()
-    return history.groupBy { Instant.ofEpochMilli(it.performedAt).atZone(zone).toLocalDate() }
-        .mapValues { (_, sessions) ->
-            val groups = mutableSetOf<WorkoutGroup>()
-            for (session in sessions) {
-                if (session.exercises.isEmpty()) groups.add(WorkoutGroup.OTHER)
-                for (exercise in session.exercises) {
-                    groups.addAll(byName.getOrPut(exercise.name) { mainGroups(exercise.name, motions, catalog) })
-                }
+    return (lifts.keys + activities.keys).associateWith { date ->
+        val sessions = lifts[date].orEmpty()
+        val entries = activities[date].orEmpty()
+        val groups = mutableSetOf<WorkoutGroup>()
+        if (entries.isNotEmpty()) groups.add(WorkoutGroup.CARDIO)
+        for (session in sessions) {
+            if (session.exercises.isEmpty()) groups.add(WorkoutGroup.OTHER)
+            for (exercise in session.exercises) {
+                groups.addAll(byName.getOrPut(exercise.name) { mainGroups(exercise.name, motions, catalog) })
             }
-            WorkoutDay(sessions, groups.sorted())
         }
+        WorkoutDay(sessions, entries, groups.sorted())
+    }
 }
 
 private fun mainGroups(name: String, motions: MotionCatalog?, catalog: ExerciseCatalog): List<WorkoutGroup> {

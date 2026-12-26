@@ -1,6 +1,7 @@
 package com.simplejim.tracker.ui
 
 import androidx.compose.ui.graphics.luminance
+import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
@@ -37,6 +38,24 @@ class WorkoutCalendarTest {
         assertEquals(listOf(late, backdated), leapDay.sessions)
         assertEquals(listOf(WorkoutGroup.CHEST, WorkoutGroup.LEGS), leapDay.groups)
         assertEquals(listOf(WorkoutGroup.CORE), days.getValue(LocalDate.of(2024, 3, 1)).groups)
+    }
+
+    @Test
+    fun cardioUsesLocalRecordingDayAndCountsEveryActivityWithOneDot() {
+        val run = CardioEntryEntity("run", midnight - 1, "OUTDOOR_RUN", 900, 3000, "KILOMETER")
+        val walk = run.copy(id = "walk", kind = "OUTDOOR_WALK", recordedAt = midnight)
+        val stairs = CardioEntryEntity("stairs", midnight + 1, "STAIRS", 300, floorThousandths = 12000)
+        val days = workoutDays(
+            listOf(session(midnight, "Squat")), zone, motions, ExerciseCatalog(), listOf(stairs, walk, run),
+        )
+        val cardioOnly = days.getValue(LocalDate.of(2024, 2, 29))
+        assertEquals(listOf(WorkoutGroup.CARDIO), cardioOnly.groups)
+        assertEquals(listOf(run), cardioOnly.cardio)
+        assertEquals(1, cardioOnly.workoutCount)
+        val mixed = days.getValue(LocalDate.of(2024, 3, 1))
+        assertEquals(listOf(WorkoutGroup.LEGS, WorkoutGroup.CARDIO), mixed.groups)
+        assertEquals(listOf(stairs, walk), mixed.cardio)
+        assertEquals(3, mixed.workoutCount)
     }
 
     @Test

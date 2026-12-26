@@ -64,26 +64,8 @@ internal fun CardioScreen(modifier: Modifier, viewModel: CardioViewModel) {
     val scroll = rememberLazyListState()
     var chartKind by rememberSaveable { mutableStateOf<CardioKind?>(null) }
     val selected = chartKind
-    BackHandler(enabled = selected != null) { chartKind = null }
     if (selected != null) {
-        Column(
-            modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TextButton(onClick = { chartKind = null }) { Text("Back to cardio history") }
-            Text(selected.label(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            when {
-                state.historyUnavailable -> {
-                    Text("Could not load cardio history.")
-                    TextButton(onClick = viewModel::refresh) { Text("Retry history") }
-                }
-                !state.historyReady -> Text("Loading cardio history…")
-                else -> {
-                    val metrics = remember(state.entries, selected) { cardioProgressMetrics(state.entries, selected) }
-                    if (metrics.isEmpty()) Text("No saved sessions to chart.") else ProgressChart(metrics)
-                }
-            }
-        }
+        CardioChartScreen(modifier, state, selected, "Back to cardio history", viewModel::refresh) { chartKind = null }
         return
     }
 
@@ -208,22 +190,63 @@ private fun CardioFieldInput(
 }
 
 @Composable
-private fun CardioHistoryRecord(entry: CardioEntryEntity, onChart: (CardioKind) -> Unit) {
+internal fun CardioChartScreen(
+    modifier: Modifier,
+    state: CardioState,
+    selected: CardioKind,
+    backLabel: String,
+    onRetry: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    Column(
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TextButton(onClick = onBack) { Text(backLabel) }
+        Text(selected.label(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        when {
+            state.historyUnavailable -> {
+                Text("Could not load cardio history.")
+                if (onRetry != null) TextButton(onClick = onRetry) { Text("Retry history") }
+            }
+            !state.historyReady -> Text("Loading cardio history…")
+            else -> {
+                val metrics = remember(state.entries, selected) { cardioProgressMetrics(state.entries, selected) }
+                if (metrics.isEmpty()) Text("No saved sessions to chart.") else ProgressChart(metrics)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CardioHistoryRecord(
+    entry: CardioEntryEntity,
+    inCalendar: Boolean = false,
+    onChart: (CardioKind) -> Unit,
+) {
     val kind = CardioKind.entries.firstOrNull { it.name == entry.kind }
     val details = cardioDetails(entry, kind)
     Card(Modifier.fillMaxWidth().testTag("cardio-${entry.id}")) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(if (inCalendar) 16.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val title = kind?.label() ?: "Cardio"
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (details == null) title else "$title · ${clock(entry.durationSeconds)}",
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (inCalendar) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                 )
                 if (kind != null && entry.canChart(kind)) ProgressButton(title) { onChart(kind) }
             }
-            Text(details ?: "Details unavailable. The saved entry is unchanged.")
-            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.recordedAt)))
+            val time = Date(entry.recordedAt)
+            val summary = details ?: "Details unavailable. The saved entry is unchanged."
+            if (inCalendar) {
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
+                Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(time), style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(summary)
+                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(time))
+            }
         }
     }
 }
