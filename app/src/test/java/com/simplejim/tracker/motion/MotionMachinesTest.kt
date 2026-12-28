@@ -38,6 +38,20 @@ class MotionMachinesTest {
     }
 
     @Test
+    fun aStretchedModelKeepsItsLight() {
+        val slope = Vec(1.0, 1.0, 0.0).unit()
+        val part = ReadyPart(floatArrayOf(0f, 0f, 0f, slope.x.toFloat(), slope.y.toFloat(), 0f, 0f, 0f), intArrayOf(0, 0, 0))
+        // Two times as long, and once more as its mirror picture. Along the surface runs the way (1, -1).
+        for (z in listOf(1.0, -1.0)) {
+            val mesh = MeshBuilder()
+            mesh.model(part, Axes(Vec(0.0, 0.0, 0.0), Vec(2.0, 0.0, 0.0), Vec(0.0, 1.0, 0.0), Vec(0.0, 0.0, z)))
+            val (x, y) = mesh.corners[3] to mesh.corners[4]
+            assertEquals(0.0, x * 2.0 - y, 1e-6)
+            assertTrue(x > 0 && y > 0)
+        }
+    }
+
+    @Test
     fun everyMachineIsUsed() {
         val used = catalog.motions.flatMap { motion -> motion.machines.map { it.machine.name } + motion.gear.mapNotNull { it.skin?.name } }
         assertEquals(machines.keys, used.toSet())

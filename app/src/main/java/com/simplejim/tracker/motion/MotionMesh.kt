@@ -194,6 +194,8 @@ internal class MeshBuilder {
         val first = size / CORNER
         var last = -1f
         var at = a
+        // A stretched part turns its surfaces by other directions than its points, or its light would be wrong.
+        val still = if (b == null) a.facing() else null
         for (i in g.indices step ReadyPart.CORNER) {
             val weight = if (b == null) 0f else g[i + 7]
             if (weight != last) {
@@ -206,11 +208,20 @@ internal class MeshBuilder {
             val nx = g[i + 3].toDouble()
             val ny = g[i + 4].toDouble()
             val nz = g[i + 5].toDouble()
+            val turn = still ?: at
+            var fx = turn.x.x * nx + turn.y.x * ny + turn.z.x * nz
+            var fy = turn.x.y * nx + turn.y.y * ny + turn.z.y * nz
+            var fz = turn.x.z * nx + turn.y.z * ny + turn.z.z * nz
+            if (still != null) {
+                val l = sqrt(fx * fx + fy * fy + fz * fz).let { if (it == 0.0) 1.0 else it }
+                fx /= l
+                fy /= l
+                fz /= l
+            }
             put(
                 at.origin.x + at.x.x * x + at.y.x * y + at.z.x * z, at.origin.y + at.x.y * x + at.y.y * y + at.z.y * z,
                 at.origin.z + at.x.z * x + at.y.z * y + at.z.z * z,
-                at.x.x * nx + at.y.x * ny + at.z.x * nz, at.x.y * nx + at.y.y * ny + at.z.y * nz,
-                at.x.z * nx + at.y.z * ny + at.z.z * nz, g[i + 6],
+                fx, fy, fz, g[i + 6],
             )
         }
         val places = part.order
@@ -407,6 +418,12 @@ internal class RingPoints {
 /** A place with three directions. */
 internal class Axes(val origin: Vec, val x: Vec, val y: Vec, val z: Vec) {
     fun mix(o: Axes, t: Double) = Axes(origin.mix(o.origin, t), x.mix(o.x, t), y.mix(o.y, t), z.mix(o.z, t))
+
+    /** The directions that keep the ways a surface faces at right angles to it when this place stretches or mirrors it. */
+    fun facing(): Axes {
+        val side = sign(x dot (y cross z))
+        return Axes(origin, (y cross z) * side, (z cross x) * side, (x cross y) * side)
+    }
 }
 
 /** A part made once: x, y, z, normal, colour and weight of each corner, and the corners of each triangle. */
