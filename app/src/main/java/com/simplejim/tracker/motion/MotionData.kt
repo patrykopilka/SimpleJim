@@ -99,6 +99,8 @@ internal class Gear(
     val both: Boolean,
     val held: Boolean,
     val ride: Boolean,
+    /** The model of a cushion that is drawn in place of a box, as big as the box. */
+    val skin: Machine?,
 )
 
 internal class Feet(
@@ -113,12 +115,16 @@ internal class DumbbellSize(val half: Double, val radius: Double, val width: Dou
 internal class CloseUp(val turn: Double, val height: Double, val size: Double)
 
 /** One exercise: its poses, equipment, worked muscles and best viewing angle. Read from exercise-motions.json. */
-internal class Motion(json: JSONObject) {
+internal class Motion(json: JSONObject, models: Map<String, Machine> = emptyMap()) {
     val id: String = json.getString("id")
     val name: String = json.getString("name")
     val turn: Double
     val height: Double
     val view: Vec = json.getJSONArray("view").vec()
+
+    /** With a machine beside the lifter the picture turns round this point between them, so that neither leaves it. */
+    private val middle: Vec? = json.getJSONArray("view")
+        .let { if (it.length() > 3) Vec(it.getDouble(3), it.getDouble(4), it.getDouble(5)) else null }
     val main: List<Muscle> = json.getJSONArray("main").strings().map(Muscle::of)
     val support: List<Muscle> = json.getJSONArray("support").strings().map(Muscle::of)
     private val props = json.getJSONArray("props").strings()
@@ -172,12 +178,16 @@ internal class Motion(json: JSONObject) {
     /** What an open hand rests on, when that is not the floor. */
     val palmOnChest = json.optString("face") == "chest"
     val palmFace: Vec? = json.optJSONArray("face")?.vec()
-    val gear: List<Gear> = json.optJSONArray("gear")?.objects()?.map(::gear).orEmpty()
+    val gear: List<Gear>
+    val machines: List<MachineGear>
     val steps: List<MotionStep>
     val duration: Double
     val closeUp: CloseUp
 
     init {
+        val (stands, plain) = json.optJSONArray("gear")?.objects().orEmpty().partition { it.has("mesh") }
+        machines = stands.map { machine(it, models) }
+        gear = plain.map { gear(it, models) }
         val cam = json.getJSONArray("cam")
         turn = cam.getDouble(0)
         height = cam.getDouble(1)
@@ -194,6 +204,10 @@ internal class Motion(json: JSONObject) {
         }
         duration = steps.sumOf { it.move + it.hold }
     }
+
+    /** What is in the middle of the picture, to the right and up, for a viewer with these two directions. */
+    fun center(right: Vec, up: Vec): Pair<Double, Double> =
+        (if (middle == null) view.x else middle dot right) to (if (middle == null) view.y else middle dot up) - rollHeight * up.y
 
     fun holdOf(side: Int) = if (side > 0) holdRight else holdLeft
     fun palmOf(side: Int) = if (side > 0) palmRight else palmLeft
@@ -251,7 +265,12 @@ internal class MotionCatalog(val motions: List<Motion>) {
     companion object {
         const val ASSET = "exercise-motions.json"
         private fun key(name: String) = strengthExerciseKey(newExerciseName(name))
-        fun parse(json: String) = MotionCatalog(JSONArray(json).objects().map(::Motion))
+        
+        /** [machines] is what the file [Machine.ASSET] holds. */
+        fun parse(json: String, machines: ByteArray): MotionCatalog {
+            val models = Machine.parse(machines)
+            return MotionCatalog(JSONArray(json).objects().map { Motion(it, models) })
+        }
     }
 }
 
@@ -302,7 +321,24 @@ private fun hold(value: Any?): Hold = when (value) {
 private fun palm(json: JSONObject, side: String): Vec =
     (json.optJSONArray(side) ?: json.optJSONArray("palm"))?.vec() ?: Vec(1.0, 0.0, 0.0)
 
-private fun gear(g: JSONObject): Gear {
+private fun Map<String, Machine>.model(name: String) = requireNotNull(this[name]) { "Unknown machine $name" }
+
+private fun machine(g: JSONObject, models: Map<String, Machine>) = MachineGear(
+    machine = models.model(g.getString("mesh")),
+    at = place(g.get("at")),
+    pivot = g.optJSONArray("pivot")?.vec() ?: Vec(0.0, 0.0, 0.0),
+    size = g.optDouble("k", 1.0),
+    long = g.optDouble("long", 1.0),
+    tall = g.optDouble("tall", 1.0),
+    wide = g.optDouble("wide", 1.0),
+    lean = g.optDouble("lean", 0.0),
+    tilt = g.optDouble("tilt", 0.0),
+    yaw = g.optDouble("yaw", 0.0),
+    on = g.optString("on").takeIf(String::isNotEmpty)?.let { anchor(it).first },
+    both = g.optBoolean("both"),
+)
+
+private fun gear(g: JSONObject, models: Map<String, Machine>): Gear {
     val axis = g.opt("axis")
     val disc = g.opt("disc")
     return Gear(
@@ -325,6 +361,7 @@ private fun gear(g: JSONObject): Gear {
         both = g.optBoolean("both"),
         held = g.optBoolean("held"),
         ride = g.optBoolean("ride"),
+        skin = g.optString("skin").takeIf(String::isNotEmpty)?.let(models::model),
     )
 }
 
@@ -335,6 +372,6 @@ internal object BodySize {
     const val UPPER = .295
     const val FORE = .325
     const val HIP = .095
-    const val SHOULDER = .2
+    const val SHOULDER = .227
 }
 

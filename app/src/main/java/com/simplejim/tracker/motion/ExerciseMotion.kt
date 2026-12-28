@@ -85,7 +85,8 @@ private object MotionStore {
     @Volatile var flat = false
 
     fun load(context: Context): MotionCatalog? = catalog ?: try {
-        context.assets.open(MotionCatalog.ASSET).bufferedReader().use { MotionCatalog.parse(it.readText()) }
+        val machines = context.assets.open(Machine.ASSET).use { it.readBytes() }
+        context.assets.open(MotionCatalog.ASSET).bufferedReader().use { MotionCatalog.parse(it.readText(), machines) }
             .also { catalog = it }
     } catch (e: Exception) {
         // The rest of the app works without the animations.

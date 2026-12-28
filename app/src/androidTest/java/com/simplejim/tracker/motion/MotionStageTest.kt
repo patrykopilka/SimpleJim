@@ -19,7 +19,9 @@ class MotionStageTest {
     @Test
     fun everyExerciseDrawsAFigureWithColouredMuscles() {
         val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
-        val catalog = MotionCatalog.parse(assets.open(MotionCatalog.ASSET).bufferedReader().use { it.readText() })
+        val catalog = MotionCatalog.parse(
+            assets.open(MotionCatalog.ASSET).bufferedReader().use { it.readText() }, assets.open(Machine.ASSET).use { it.readBytes() },
+        )
         val palette = MotionColors.of(Design.Kilo, Color(0xFF1B212C), Color(0xFFF1F5FC), dark = true).palette
         val stage = MotionStage(smoothEdges = false)
         val pixels = ByteBuffer.allocateDirect(SIZE * SIZE * 4)

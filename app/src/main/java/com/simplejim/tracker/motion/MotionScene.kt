@@ -108,8 +108,7 @@ internal class MotionScene {
         val right = rolled(eye.right)
         val up = rolled(eye.up)
         val toViewer = rolled(eye.toViewer)
-        var x = motion.view.x
-        var y = motion.view.y - motion.rollHeight * eye.up.y
+        var (x, y) = motion.center(eye.right, eye.up)
         across = motion.view.z
         if (shot.zoom > 0) {
             // Follow the muscle on the nearer side, and ease across as the other one comes nearer. The easing starts beyond
@@ -193,9 +192,14 @@ internal class MotionScene {
                 shadow(p, p, (p.y - size) * 1.7, size + .03, .6)
             }
         }
-        if (motion.bench) {
+        if (motion.bench && motion.machines.isEmpty()) {
             shadow(Vec(-.8, 0.0, 0.0), Vec(.15, 0.0, 0.0), motion.benchTop - .075, .1, .9)
             for (x in doubleArrayOf(-.72, .2)) shadow(Vec(x, 0.0, -.2), Vec(x, 0.0, .2), 0.0, .045, .7)
+        }
+        for (placed in lifter.machines) {
+            val axes = placed.axes
+            fun at(x: Double, z: Double) = axes.origin.plus(axes.x, x).plus(axes.z, z)
+            for (f in placed.machine.feet) shadow(at(f.x, f.z), at(f.toX, f.toZ), 0.0, f.reach * axes.x.length() + .02, .7)
         }
         for (part in lifter.gear) when (part) {
             is Rod -> {

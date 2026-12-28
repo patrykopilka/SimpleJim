@@ -353,7 +353,7 @@ internal class MotionRenderer(private val motion: Motion) {
         private val rollCos = cos(motion.rollDegrees * DEGREES)
         private val rollSin = sin(motion.rollDegrees * DEGREES)
         private val cam = if (motion.rollDegrees == 0.0) eye else eye.turned(::rolled)
-        private val centerY = motion.view.y - motion.rollHeight * eye.up.y
+        private val center = motion.center(eye.right, eye.up)
         private val k = min(width, height) / motion.view.z
         private val fine = k > 60
         private var hush = false
@@ -372,8 +372,8 @@ internal class MotionRenderer(private val motion: Motion) {
             else Vec(p.x, p.y * rollCos + p.z * rollSin, p.z * rollCos - p.y * rollSin)
 
         private fun inBody(p: Vec) = rolled(Vec(p.x, p.y - motion.rollHeight, p.z))
-        private fun px(p: Vec) = width / 2.0 + ((p dot cam.right) - motion.view.x) * k
-        private fun py(p: Vec) = height / 2.0 - ((p dot cam.up) - centerY) * k
+        private fun px(p: Vec) = width / 2.0 + ((p dot cam.right) - center.first) * k
+        private fun py(p: Vec) = height / 2.0 - ((p dot cam.up) - center.second) * k
         private fun depth(p: Vec) = p dot cam.toViewer
 
         private fun put(kind: Kind, side: Int, spots: List<Spot>, beside: Beside? = null, paint: () -> Unit) {

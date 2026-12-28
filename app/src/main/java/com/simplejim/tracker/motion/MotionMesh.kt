@@ -570,7 +570,7 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
         mesh.pill(
             o.shoulder.plus(body.chest.up, -.002),
             body.at(.486).mix(o.shoulder, .3).plus(body.chest.forward, -.026).plus(body.chest.up, -.026),
-            .036, .02, Material.Base, 18, 5,
+            .036 * BALL, .02 * BALL, Material.Base, 18, 5,
         )
         kneecap(side)
         collarbone(side)
@@ -596,7 +596,7 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
                 if (shift == null) p else p + shift
             }
         }
-        for (k in DOME) ring(BodyPart.Arm, 0.0, k, shift = side.arm.axis * (-.033 * sqrt(1 - k * k)))
+        for (k in DOME) ring(BodyPart.Arm, 0.0, k, shift = side.arm.axis * (-.033 * BALL * sqrt(1 - k * k)))
         for (i in 0 until 12) ring(BodyPart.Arm, i / 12.0)
         for (t in ELBOW) ring(BodyPart.Elbow, t, high = -.008 * t * (1 - t))
         for (i in 1..12) ring(BodyPart.Forearm, i / 12.0)
@@ -700,6 +700,7 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
     }
 
     private fun equipment() {
+        for (placed in lifter.machines) machine(placed)
         if (motion.barbell) barbell()
         for (part in gear) {
             val material = when (part.color) {
@@ -709,13 +710,10 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
                 GearColor.Frame -> Material.Frame
             }
             when (part) {
-                is Rod -> {
-                    val thick = part.radius > .03
-                    val around = if (thick) 24 else if (part.radius > .012) 14 else 8
-                    mesh.pill(lower(part.a), lower(part.b), part.radius, part.radius, material, around, if (thick) 5 else 3)
-                }
+                is Rod -> rod(part, material)
                 is Disc -> disc(part, material)
-                is Box -> mesh.box(lower(part.center), part.axes, part.size, material)
+                is Box -> if (part.skin == null) mesh.box(lower(part.center), part.axes, part.size, material)
+                    else cushion(part, part.skin)
             }
         }
         if (motion.pullBar) {
@@ -725,7 +723,7 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
                 mesh.pill(bar + Vec(0.0, 0.0, z), bar + Vec(0.0, .6, z), .024, .024, Material.Frame, 16, 3)
             }
         }
-        if (motion.bench) {
+        if (motion.bench && motion.machines.isEmpty()) {
             val top = motion.benchTop
             mesh.box(
                 Vec(-.325, top - .0375, 0.0), listOf(Vec(1.0, 0.0, 0.0), Vec(0.0, 1.0, 0.0), SIDEWAYS),
@@ -740,6 +738,66 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
 
     /** Equipment is placed as if a body rolled on its side stood on the ground. */
     private fun lower(p: Vec) = Vec(p.x, p.y - motion.rollHeight, p.z)
+
+    private fun machine(placed: PlacedMachine) {
+        val a = placed.axes
+        val home = placed.machine.cushion
+        // The model of a loose cushion lies flat, so here it goes back to its place on the machine.
+        val at = if (home == null) a else {
+            val c = cos(home.lean * DEGREES)
+            val s = sin(home.lean * DEGREES)
+            Axes(
+                a.origin.plus(a.x, home.x).plus(a.y, home.y).plus(a.z, home.z), (a.x * c).plus(a.y, s), (a.x * -s).plus(a.y, c), a.z,
+            )
+        }
+        mesh.model(placed.machine.part, Axes(lower(at.origin), at.x, at.y, at.z))
+    }
+
+    /** The cushion of a machine in place of a box: the thinnest side of the box is its depth, and it looks up. */
+    private fun cushion(box: Box, model: Machine) {
+        val home = checkNotNull(model.cushion) { "${model.name} is not a cushion" }
+        val flat = box.size.x >= box.size.y
+        val deep = if (flat) box.axes[1] else box.axes[0]
+        val up = if (deep.y < 0) deep * -1.0 else deep
+        val along = up cross box.axes[2]
+        mesh.model(
+            model.part,
+            Axes(
+                lower(box.center), along * ((if (flat) box.size.x else box.size.y) / home.length),
+                up * ((if (flat) box.size.y else box.size.x) / home.thick), box.axes[2] * (box.size.z / home.wide),
+            ),
+        )
+    }
+
+    private fun rod(rod: Rod, material: Material) {
+        val d = rod.b - rod.a
+        val r = rod.radius
+        if (rod.color == GearColor.Pad && r > .03) {
+            // A rolled cushion with rounded edges.
+            val axis = d.unit()
+            val l = d.length() + r
+            val e = r * .25
+            fun edge(along: Double, radius: Double) = MeshBuilder.Edge(along, radius, material)
+            mesh.turned(
+                lower(rod.a).plus(axis, -r / 2), axis,
+                listOf(
+                    edge(.004, .0005), edge(.004, r * .3), edge(0.0, r * .4), edge(0.0, r - e * 1.3), edge(e * .3, r - e * .3),
+                    edge(e, r), edge(l - e, r), edge(l - e * .3, r - e * .3), edge(l, r - e * 1.3), edge(l, r * .4),
+                    edge(l - .004, r * .3), edge(l - .004, .0005),
+                ),
+                28,
+            )
+        } else if (rod.color == GearColor.Frame && r > .0155 && !rod.held) {
+            // Frames are square steel tube, like those of the machines. Bars, handles and cables are round.
+            val x = d.unit()
+            val z = (if (abs(x.z) > .8) x cross Vec(0.0, 1.0, 0.0) else SIDEWAYS.plus(x, -x.z)).unit()
+            val w = r * 1.9
+            mesh.box(lower(rod.a.mix(rod.b, .5)), listOf(x, z cross x, z), Vec(d.length() + w * .9, w, w), material)
+        } else {
+            val thick = r > .03
+            mesh.pill(lower(rod.a), lower(rod.b), r, r, material, if (thick) 24 else if (r > .012) 14 else 8, if (thick) 5 else 3)
+        }
+    }
 
     private fun disc(d: Disc, material: Material) {
         val w = d.width
@@ -821,9 +879,9 @@ private class LifterMesh(private val mesh: MeshBuilder, private val lifter: Lift
         val ELBOW = doubleArrayOf(0.0, .17, .34, .5, .66, .83, 1.0)
         val COLLARBONE = listOf(
             SkinPoint(BodyPart.Trunk, .486, 6.0, .003), SkinPoint(BodyPart.Trunk, .489, 26.0, .008),
-            SkinPoint(BodyPart.Trunk, .492, 54.0, .007), SkinPoint(BodyPart.Blade, .046, 52.0, -.004),
+            SkinPoint(BodyPart.Trunk, .492, 54.0, .007), SkinPoint(BodyPart.Blade, .046 * BALL, 52.0, -.004),
         )
-        val BLADE_RIM = SkinPoint(BodyPart.Blade, .036, 116.0, -.016)
+        val BLADE_RIM = SkinPoint(BodyPart.Blade, .036 * BALL, 116.0, -.016)
 
         /** Where the tendon of the calf ends. */
         val ACHILLES = SkinPoint(BodyPart.Heel, .036, 180.0, 0.0)

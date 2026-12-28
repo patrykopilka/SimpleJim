@@ -253,10 +253,12 @@ internal class MotionRhythm(private val motion: Motion) {
 internal class MotionPlayer(val motion: Motion) {
     private val rhythm by lazy { MotionRhythm(motion) }
 
-    /** Works out the rhythm. That takes a moment, so do it before the first picture and away from the main thread. */
+    /** Works out the rhythm and unpacks the machines. That takes a moment, so do it before the first picture and away from the main thread. */
     fun prepare() {
         rhythm.at(0.0)
         Lifter.REST_LENGTHS
+        for (gear in motion.machines) gear.machine.part
+        for (gear in motion.gear) gear.skin?.part
     }
 
     private fun body(seconds: Double) = Body(motion, motion.sample(rhythm.at(seconds)).first)
