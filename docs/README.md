@@ -4,6 +4,7 @@
 | --- | --- |
 | Log a lift, repeat a set, or resume unfinished work | [Workout guide](workout-guide.md) |
 | Try a pull request on your phone | [Install SimpleJim Test](install-test-build.md) |
+| Run the app for the first time and change one word | [First steps in Android Studio](first-steps-in-android-studio.md) |
 | Build, install, or update without uninstalling | [Build and update](build-and-update.md) |
 | Understand today's Room tables, draft ordering, migration, or privacy | [Architecture and data](architecture-and-data.md) |
 | Run checks or decide what remains unverified | [Testing and evidence](testing.md) |
