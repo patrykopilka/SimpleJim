@@ -102,14 +102,16 @@ class ReviewStore(private val database: WorkoutDatabase) {
         transaction { db ->
             val now = System.currentTimeMillis()
             db.query(
-                """SELECT e.recorded_name, e.legacy_paused_bench, s.load_thousandths, s.load_exact_text, s.reps
+                """SELECT ${inlineText("e.recorded_name")}, e.legacy_paused_bench, e.id,
+                          s.load_thousandths, s.load_exact_text, s.reps
                    $COMPLETED_SETS AND s.id=? AND w.session_key=? AND w.session_key>0
                    AND w.performed_at BETWEEN 1 AND ?""",
                 arrayOf(setId, session, now),
             ).use { row ->
                 check(row.moveToFirst()) { "The reviewed set is no longer available" }
-                val weight = storedLoad(if (row.isNull(2)) null else row.getLong(2), row.getString(3))
-                checkNotNull(reviewableMovement(row.getString(0), row.getInt(1) == 1, weight, row.getInt(4)))
+                val name = db.requiredText(row, 0, "workout_exercise", "recorded_name", row.getString(2))
+                val weight = storedLoad(if (row.isNull(3)) null else row.getLong(3), row.getString(4))
+                checkNotNull(reviewableMovement(name, row.getInt(1) == 1, weight, row.getInt(5)))
             }
             db.compileStatement("UPDATE set_entry SET technique_ok=?, to_failure=?, updated_at=? WHERE id=?").use { write ->
                 val met = value.standardMet

@@ -4,8 +4,8 @@ import android.content.Context
 import android.util.Xml
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.simplejim.tracker.scoring.isLegacyBenchName
-import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
@@ -14,6 +14,8 @@ private const val RUNS = "run_reviews"
 private const val BENCH = "bench_rollout"
 private const val BENCH_IDS = "bench_session_ids"
 private val runFlags = setOf("all_out", "confirmed", "excluded")
+
+class ReviewInputFailure(cause: Exception) : IllegalStateException("Cannot preserve legacy reviews", cause)
 
 /**
  * Only used in 3 → 4. Calling getSharedPreferences can restore .bak and change
@@ -27,11 +29,17 @@ internal class LegacyReviews private constructor(
 ) {
     companion object {
         fun capture(context: Context): LegacyReviews {
-            val directory = File(context.dataDir, "shared_prefs")
-            fun freeze(name: String): Input {
-                fun bytes(file: String) = File(directory, file).takeIf { it.exists() }?.readBytes()
-                return Input(name, bytes("$name.xml"), bytes("$name.xml.bak"))
+            val directory = context.dataDir.toPath().resolve("shared_prefs")
+            fun bytes(file: String): ByteArray? = try {
+                val path = directory.resolve(file)
+                // If the status is indeterminate, attempt the read. Only definite absence is harmless.
+                if (Files.notExists(path)) null else Files.readAllBytes(path)
+            } catch (failure: IOException) {
+                throw ReviewInputFailure(failure)
+            } catch (failure: SecurityException) {
+                throw ReviewInputFailure(failure)
             }
+            fun freeze(name: String) = Input(name, bytes("$name.xml"), bytes("$name.xml.bak"))
             return LegacyReviews(freeze(SETS), freeze(RUNS), freeze(BENCH))
         }
 
@@ -40,27 +48,31 @@ internal class LegacyReviews private constructor(
 
     /** All writes are in Room's upgrade transaction. No mutable state survives a retry. */
     fun apply(db: SupportSQLiteDatabase, now: Long) {
-        val assumed = bench.values[BENCH_IDS]
-        val ids = (assumed as? Set<*>)?.mapNotNull { (it as? String)?.toLongOrNull() }?.toSet()
-        val captureInitial = !bench.malformed && !bench.values.containsKey(BENCH_IDS)
+        val assumed = bench.values[BENCH_IDS] as? Set<*>
+        val ids = assumed?.mapNotNull { (it as? String)?.toLongOrNull() }?.toSet()?.takeIf {
+            it.size == assumed.size && bench.values.size == 1
+        }
+        val captureInitial = !bench.malformed && bench.values.isEmpty()
         val unmatched = ids.orEmpty().toMutableSet()
         db.compileStatement("UPDATE workout_exercise SET legacy_paused_bench=1 WHERE id=?").use { update ->
             db.query(
-                """SELECT e.id, w.session_key, e.recorded_name FROM workout_exercise e
+                """SELECT e.id, w.session_key, ${inlineText("e.recorded_name")} FROM workout_exercise e
                    JOIN workout w ON w.id=e.workout_id WHERE w.status='done' AND w.from_v3=1""",
             ).use { cursor ->
                 while (cursor.moveToNext()) {
                     val key = cursor.getLong(1)
-                    if ((captureInitial || ids?.contains(key) == true) && isLegacyBenchName(cursor.getString(2))) {
-                        update.bindString(1, cursor.getString(0))
+                    if (!captureInitial && ids?.contains(key) != true) continue
+                    val id = cursor.getString(0)
+                    val name = db.requiredText(cursor, 2, "workout_exercise", "recorded_name", id)
+                    if (isLegacyBenchName(name)) {
+                        update.bindString(1, id)
                         check(update.executeUpdateDelete() == 1)
                         unmatched.remove(key)
                     }
                 }
             }
         }
-        val validBench = captureInitial || (ids != null && ids.size == (assumed as Set<*>).size && unmatched.isEmpty())
-        bench.retain(db, now, validBench && bench.values.keys.all { it == BENCH_IDS })
+        bench.retain(db, now, captureInitial || (ids != null && unmatched.isEmpty()))
         sets.retain(db, now, importSets(db) == sets.values.size)
         runs.retain(db, now, importRuns(db) == runs.values.size)
     }
@@ -72,7 +84,7 @@ internal class LegacyReviews private constructor(
             // Use original array positions. An incomplete session was never reviewable in v3.
             db.query(
                 """SELECT s.id, w.session_key, e.original_position, s.original_position,
-                          w.performed_at, s.load_thousandths, s.load_exact_text, s.reps, e.recorded_name
+                          w.performed_at, s.load_thousandths, s.load_exact_text, s.reps, ${inlineText("e.recorded_name")}, e.id
                    FROM set_entry s JOIN workout_exercise e ON s.workout_exercise_id=e.id
                    JOIN workout w ON e.workout_id=w.id
                    WHERE w.status='done' AND w.from_v3=1 AND w.details_incomplete=0
@@ -80,8 +92,9 @@ internal class LegacyReviews private constructor(
             ).use { c ->
                 while (c.moveToNext()) {
                     val bits = storedLoad(if (c.isNull(5)) null else c.getLong(5), c.getString(6)).toBits()
+                    val name = db.requiredText(c, 8, "workout_exercise", "recorded_name", c.getString(9))
                     val key = "${c.getLong(1)}/${c.getInt(2)}/${c.getInt(3)}/" +
-                        "${c.getLong(4)}/$bits/${c.getInt(7)}/${c.getString(8)}"
+                        "${c.getLong(4)}/$bits/${c.getInt(7)}/$name"
                     val value = sets.values[key]
                     if (value != "tested" && value != "met" && value != "excluded") continue
                     update.bindLong(1, if (value == "excluded") 0 else 1)
@@ -132,6 +145,7 @@ private class Input(
             malformed -> "unreadable"
             !complete -> "unmatched"
             backup != null -> "backup"
+            values.isEmpty() -> "empty"
             else -> "present"
         }
         db.preserve(

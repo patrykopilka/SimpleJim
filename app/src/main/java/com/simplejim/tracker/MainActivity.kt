@@ -1,5 +1,6 @@
 package com.simplejim.tracker
 
+import android.database.sqlite.SQLiteFullException
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,34 +10,35 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.simplejim.tracker.data.WorkoutStorage
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.AppearancePreferences
+import com.simplejim.tracker.data.ReviewInputFailure
 import com.simplejim.tracker.data.ReviewStore
+import com.simplejim.tracker.data.WorkoutStorage
 import com.simplejim.tracker.ui.ReviewViewModel
 import com.simplejim.tracker.ui.SimpleJimApp
 import com.simplejim.tracker.ui.theme.AppearanceSettings
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val viewModel: SimpleJimViewModel by viewModels {
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity() {
             }
             SimpleJimTheme(darkTheme = dark, design = appearance.design) {
                 val unavailable by WorkoutStorage.unavailable.collectAsState()
+                var failureMessage by remember { mutableStateOf(R.string.open_failed) }
                 var ready by remember { mutableStateOf<Boolean?>(null) }
                 LaunchedEffect(ready, unavailable) {
                     if (unavailable) {
@@ -77,7 +80,8 @@ class MainActivity : ComponentActivity() {
                             true
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: Exception) {
+                        } catch (failure: Exception) {
+                            failureMessage = openFailureMessage(failure)
                             false
                         }
                     }
@@ -86,7 +90,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.safeDrawingPadding().padding(24.dp)) {
                         Text(stringResource(when {
                             unavailable -> R.string.storage_blocked
-                            ready == false -> R.string.open_failed
+                            ready == false -> failureMessage
                             else -> R.string.opening_history
                         }))
                         if (ready == false && !unavailable) {
@@ -105,5 +109,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+}
+
+internal fun openFailureMessage(failure: Exception): Int {
+    val causes = generateSequence<Throwable>(failure) { it.cause }
+    return when {
+        causes.any { it is SQLiteFullException } -> R.string.storage_full
+        causes.any { it is ReviewInputFailure } -> R.string.review_input_failed
+        else -> R.string.open_failed
     }
 }

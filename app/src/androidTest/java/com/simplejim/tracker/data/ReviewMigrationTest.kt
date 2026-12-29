@@ -1,6 +1,9 @@
 package com.simplejim.tracker.data
 
+import android.database.sqlite.SQLiteFullException
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.simplejim.tracker.R
+import com.simplejim.tracker.openFailureMessage
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.scoring.SetKey
@@ -100,6 +103,68 @@ class ReviewMigrationTest {
                 assertTrue(suspect.readBytes().contentEquals(cursor.getBlob(0)))
             }
             assertTrue(ReviewStore(f.open()).read().runWarning)
+        }
+    }
+
+    @Test
+    fun suspectBenchInputNeverCreatesAnAssumedPauseAndWarningsRequireResolution() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(3, bench)
+            f.preference("bench_rollout") { putStringSet("bench_session_ids", setOf("3", "unknown")) }
+            val db = f.open()
+            assertFalse(WorkoutRepository(db).loadWorkouts().single().legacyBench)
+            assertTrue(ReviewStore(db).read().setWarning)
+            val reopened = f.open()
+            assertTrue(ReviewStore(reopened).read().setWarning)
+            reopened.openHelper.writableDatabase.execSQL(
+                "UPDATE legacy_unreadable SET resolved_at=1700000000010 WHERE source='prefs_bench_rollout'",
+            )
+            val resolved = ReviewStore(f.open()).read()
+            assertFalse(resolved.setWarning)
+            assertFalse(resolved.historyWarning)
+        }
+    }
+
+    @Test
+    fun truncatedBenchAndWrongSetChoicesArePreservedTogetherWithoutGrantingCredit() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(3, bench)
+            val broken = File(f.prefs, "bench_rollout.xml")
+            broken.writeText("""<map><set name="bench_session_ids"><string>3</string>""")
+            f.preference("set_reviews") { putString(key(3, 0, "Bench Press"), "unknown") }
+            val db = f.open()
+            val history = WorkoutRepository(db).loadWorkouts()
+            assertFalse(history.single().legacyBench)
+            val snapshot = ReviewStore(db).read()
+            assertTrue(snapshot.setWarning)
+            assertTrue(snapshot.confirmations(history).isEmpty())
+            val retained = mutableMapOf<String, String>()
+            db.openHelper.readableDatabase.query(
+                "SELECT original_key,reason FROM legacy_unreadable WHERE source='recovery_review_inputs' AND part=0",
+            ).use { cursor ->
+                while (cursor.moveToNext()) retained[cursor.getString(0)] = cursor.getString(1)
+            }
+            assertEquals(
+                mapOf("set_reviews" to "unmatched", "run_reviews" to "absent", "bench_rollout" to "unreadable"),
+                retained,
+            )
+        }
+    }
+
+    @Test
+    fun unsafeSourceAccessStopsUpgradeAndOffersAnActionableMessage() {
+        ReviewFixture().use { f ->
+            f.session(3, bench)
+            val blocked = File(f.prefs, "set_reviews.xml")
+            check(blocked.mkdir())
+            val error = assertThrows(Exception::class.java) { f.open().openHelper.writableDatabase }
+            assertTrue(blocked.isDirectory)
+            assertEquals(R.string.review_input_failed, openFailureMessage(error))
+            assertEquals(R.string.storage_full, openFailureMessage(IllegalStateException(SQLiteFullException())))
+            assertEquals(R.string.open_failed, openFailureMessage(IllegalStateException()))
+            check(blocked.delete())
+            val loaded = runBlocking { WorkoutRepository(f.open()).loadWorkouts() }
+            assertTrue(loaded.single().legacyBench)
         }
     }
 
