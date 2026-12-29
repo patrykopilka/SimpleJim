@@ -49,14 +49,16 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 
 ## Stage 1: safe storage
 
-- [ ] **1.1 New database.** Areas: `storage`. Needs: 0.6. **Highest care.**
+- [x] **1.1 New database.** Areas: `storage`. Needs: 0.6. **Highest care.**
   Build the tables in [section 4](architecture.md#4-data-model) and convert existing test data, including drafts, set reviews and run reviews.
   *Done when:* a version 3 database with every kind of data upgrades with nothing lost, unreadable data is kept, half-typed drafts survive closing the app, and today's screens still work on the new tables.
 - [ ] **1.2 Edit, delete and undo workouts.** Areas: `storage`, `history-ui`, `log-ui`. Needs: 1.1.
+  Start with [recovery cleanup](work/1.1.md#before-real-history-or-later-features). Gate editing and deletion on success.
   *Done when:* any saved workout can be edited on the normal logging screen, closing without saving changes nothing, delete and edit can be undone, and scores, charts and the calendar update at once.
 - [ ] **1.3 Edit, delete and undo runs and cardio.** Areas: `storage`, `history-ui`, `log-ui`. Needs: 1.2.
   *Done when:* the same rules hold for all four activity types.
 - [ ] **1.4 Backup and restore.** Areas: `backup`, `shell-ui`. Needs: 1.1.
+  Require [successful recovery cleanup](work/1.1.md#before-real-history-or-later-features) before enabling backup or restore, even if 1.2 has not shipped.
   Automatic files, chosen folder, "Send a copy", optional password. See [section 6](architecture.md#6-backup-export-and-privacy).
   *Done when:* a full backup restores onto a freshly installed app with identical data, a wrong password or damaged file changes nothing, a failed backup shows on Home, and Google backup happens only when encrypted.
 - [ ] **1.5 Spreadsheet export.** Areas: `backup`. Needs: 1.4.

@@ -61,7 +61,7 @@ For maintainers, the GitHub environment `simplejim-test` allows only the `main` 
 
 ## Safe in-place update
 
-The original 1.2.0 release used Room schema 2. The current app uses schema 3 with both the 1 → 2 draft migration and the 2 → 3 cardio migration. Release metadata still specifies code 4.
+The original 1.2.0 release used Room schema 2. The current app uses schema 4 with the 1 → 2 draft, 2 → 3 cardio and [3 → 4 structured history](architecture-and-data.md#upgrade-from-version-3) migrations. Release metadata still specifies code 4.
 
 No external tables are needed to build or test the app. The optional debug catalog uses `templates.tsv` and `standards.tsv` in the ignored `app/src/debug/assets/private-standards/` directory. The optional `browse.txt` in that folder lists one exact template name per line for the default picker. A missing, empty, duplicate or unknown-name list falls back to the full catalog. The app still uses every table for Compare. Keep all three files and any APK containing them private. Without catalog assets, Home, Quick add and browsing previously logged exercises still work.
 
