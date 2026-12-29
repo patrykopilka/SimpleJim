@@ -8,6 +8,7 @@ import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.scoring.SetKey
 import java.io.File
+import java.io.RandomAccessFile
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,6 +166,75 @@ class ReviewMigrationTest {
             check(blocked.delete())
             val loaded = runBlocking { WorkoutRepository(f.open()).loadWorkouts() }
             assertTrue(loaded.single().legacyBench)
+        }
+    }
+
+    @Test
+    fun badTypedValuesAndDuplicateKeysCannotHideOrOverrideGoodSiblings() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            listOf("before", "mixed", "duplicate", "nested", "empty", "after").forEach(f::run)
+            val runs = File(f.prefs, "run_reviews.xml")
+            runs.writeText(
+                """<map>
+                    <set name="before"><string>all_out</string></set>
+                    <set name="mixed"><string>confirmed</string><int value="1"/></set>
+                    <set name="duplicate"><string>confirmed</string></set>
+                    <set><string>all_out</string></set>
+                    <set name="nested"><string>confirmed<int value="1"/></string></set>
+                    <set name="duplicate"><string>excluded</string></set>
+                    <set name="empty"/>
+                    <set name="missing-id"><string>confirmed</string></set>
+                    <set name="after"><string>excluded</string></set>
+                </map>""",
+            )
+            f.session(3, bench)
+            f.session(4, bench)
+            val sets = File(f.prefs, "set_reviews.xml")
+            sets.writeText(
+                """<map>
+                    <string name="${key(3, 0, "Bench Press")}">met<int value="1"/></string>
+                    <string name="${key(4, 0, "Bench Press")}">tested</string>
+                </map>""",
+            )
+            repeat(2) {
+                val db = f.open()
+                val snapshot = ReviewStore(db).read()
+                val history = WorkoutRepository(db).loadWorkouts()
+                assertTrue(snapshot.setWarning)
+                assertTrue(snapshot.runWarning)
+                assertEquals(
+                    mapOf("before" to RunReview(allOut = true), "after" to RunReview(excluded = true)),
+                    snapshot.runs,
+                )
+                assertEquals(mapOf(SetKey(4, 0, 0) to Confirmation(true, true)), snapshot.confirmations(history))
+                db.openHelper.readableDatabase.query(
+                    "SELECT source,payload FROM legacy_unreadable WHERE source IN ('prefs_run_reviews','prefs_set_reviews')",
+                ).use { rows ->
+                    val originals = buildMap {
+                        while (rows.moveToNext()) put(rows.getString(0), String(rows.getBlob(1), Charsets.UTF_8))
+                    }
+                    assertEquals(mapOf("prefs_run_reviews" to runs.readText(), "prefs_set_reviews" to sets.readText()), originals)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun allThreeFilesAndTheirBackupsShareASinglePreflightBudget() {
+        ReviewFixture().use { f ->
+            f.session(3, bench)
+            val files = listOf("set_reviews", "run_reviews", "bench_rollout").flatMap { name ->
+                listOf(File(f.prefs, "$name.xml"), File(f.prefs, "$name.xml.bak"))
+            }
+            // Each file fits alone, and five fit together. Only the sixth exceeds 8 MiB.
+            val size = 1_500_000L
+            for (file in files) RandomAccessFile(file, "rw").use { it.setLength(size) }
+            val error = assertThrows(Exception::class.java) { f.open().openHelper.writableDatabase }
+            assertEquals(R.string.review_input_failed, openFailureMessage(error))
+            assertTrue(files.all { it.length() == size })
+            for (file in files) check(file.delete())
+            val history = runBlocking { WorkoutRepository(f.open()).loadWorkouts() }
+            assertEquals(3L, history.single().id)
         }
     }
 

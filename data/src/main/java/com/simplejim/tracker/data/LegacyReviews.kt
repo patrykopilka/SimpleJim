@@ -4,11 +4,13 @@ import android.content.Context
 import android.util.Xml
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.simplejim.tracker.scoring.isLegacyBenchName
+import java.io.DataInputStream
 import java.io.IOException
 import java.nio.file.Files
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
+private const val MAX_REVIEW_INPUT_BYTES = 8 * 1024 * 1024
 private const val SETS = "set_reviews"
 private const val RUNS = "run_reviews"
 private const val BENCH = "bench_rollout"
@@ -29,17 +31,14 @@ internal class LegacyReviews private constructor(
 ) {
     companion object {
         fun capture(context: Context): LegacyReviews {
-            val directory = context.dataDir.toPath().resolve("shared_prefs")
-            fun bytes(file: String): ByteArray? = try {
-                val path = directory.resolve(file)
-                // If the status is indeterminate, attempt the read. Only definite absence is harmless.
-                if (Files.notExists(path)) null else Files.readAllBytes(path)
+            val files = try {
+                readInputs(context)
             } catch (failure: IOException) {
                 throw ReviewInputFailure(failure)
             } catch (failure: SecurityException) {
                 throw ReviewInputFailure(failure)
             }
-            fun freeze(name: String) = Input(name, bytes("$name.xml"), bytes("$name.xml.bak"))
+            fun freeze(name: String) = Input(name, files["$name.xml"], files["$name.xml.bak"])
             return LegacyReviews(freeze(SETS), freeze(RUNS), freeze(BENCH))
         }
 
@@ -127,6 +126,32 @@ internal class LegacyReviews private constructor(
     }
 }
 
+/** Budget all six files before allocating any source array. A size change must abort the snapshot. */
+private fun readInputs(context: Context): Map<String, ByteArray> {
+    val directory = context.dataDir.toPath().resolve("shared_prefs")
+    var remaining = MAX_REVIEW_INPUT_BYTES
+    val sizes = mutableMapOf<String, Int>()
+    for (name in listOf(SETS, RUNS, BENCH)) {
+        for (file in listOf("$name.xml", "$name.xml.bak")) {
+            val path = directory.resolve(file)
+            if (Files.notExists(path)) continue
+            if (!Files.isRegularFile(path)) throw IOException("Unavailable review input")
+            val size = Files.size(path)
+            if (size !in 0L..remaining.toLong()) throw IOException("Review snapshot exceeds memory budget")
+            sizes[file] = size.toInt()
+            remaining -= size.toInt()
+        }
+    }
+    return sizes.mapValues { (file, size) ->
+        val bytes = ByteArray(size)
+        DataInputStream(Files.newInputStream(directory.resolve(file))).use { input ->
+            input.readFully(bytes)
+            if (input.read() != -1) throw IOException("Review input changed during migration")
+        }
+        bytes
+    }
+}
+
 private class Input(
     private val name: String,
     private val main: ByteArray? = null,
@@ -170,26 +195,10 @@ private fun readTypedMap(bytes: ByteArray): Map<String, Any>? = try {
     parser.require(XmlPullParser.START_TAG, null, "map")
     buildMap {
         while (parser.nextTag() == XmlPullParser.START_TAG) {
-            val key = requireNotNull(parser.getAttributeValue(null, "name"))
-            require(key !in this)
-            val value: Any = when (parser.name) {
-                "string" -> parser.nextText()
-                "set" -> buildSet {
-                    while (parser.nextTag() == XmlPullParser.START_TAG) {
-                        parser.require(XmlPullParser.START_TAG, null, "string")
-                        add(parser.nextText())
-                    }
-                    parser.require(XmlPullParser.END_TAG, null, "set")
-                }
-                else -> {
-                    val start = parser.depth
-                    while (parser.next() != XmlPullParser.END_TAG || parser.depth != start) {
-                        require(parser.eventType != XmlPullParser.END_DOCUMENT)
-                    }
-                    Unit
-                }
-            }
-            put(key, value)
+            val key = parser.getAttributeValue(null, "name").orEmpty()
+            val value = parser.readChoice()
+            // Keep one invalid marker for an ambiguous key. Never choose a winner by XML order.
+            put(key, if (key.isBlank() || key in this) InvalidChoice else value)
         }
         parser.require(XmlPullParser.END_TAG, null, "map")
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
@@ -202,4 +211,37 @@ private fun readTypedMap(bytes: ByteArray): Map<String, Any>? = try {
     null
 } catch (_: IllegalArgumentException) {
     null
+}
+
+private object InvalidChoice
+
+/** Consume one complete value, including unsupported children, so a bad type cannot hide its siblings. */
+private fun XmlPullParser.readChoice(): Any {
+    if (name != "set") return readStringValue() ?: InvalidChoice
+    val result = mutableSetOf<String>()
+    var valid = true
+    while (true) {
+        when (next()) {
+            XmlPullParser.START_TAG -> {
+                val item = readStringValue()
+                if (item == null) valid = false else result.add(item)
+            }
+            XmlPullParser.TEXT -> if (!isWhitespace) valid = false
+            XmlPullParser.END_TAG -> return if (valid) result else InvalidChoice
+            XmlPullParser.END_DOCUMENT -> throw XmlPullParserException("Unclosed set")
+        }
+    }
+}
+
+private fun XmlPullParser.readStringValue(): String? {
+    val level = depth
+    var value = if (name == "string") "" else null
+    while (true) {
+        when (next()) {
+            XmlPullParser.START_TAG -> value = null
+            XmlPullParser.TEXT -> if (value != null) value = text
+            XmlPullParser.END_TAG -> if (depth == level) return value
+            XmlPullParser.END_DOCUMENT -> throw XmlPullParserException("Unclosed preference value")
+        }
+    }
 }
