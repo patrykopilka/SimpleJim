@@ -116,7 +116,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
   *Done when:* adding today's weight leaves scores from earlier days unchanged, correcting an old entry updates only the lifts that use it, and scores without a recent earlier entry are labelled.
 - [ ] **3.4 Score fixes.** Areas: `scoring`, `home-ui`. Needs: 3.3.
   The 95% rule for close variations, and touch-and-go bench at a labelled discount. See [section 8](architecture.md#8-strength-scores).
-  *Done when:* the worked example in section 8 passes, the discount cites its source, and `strength-history.md` matches the code.
+  *Done when:* both examples in section 8 pass, a light direct set never makes the overall score disappear, an expired calibration never lowers an all-time best, scores from sets of 6 to 10 reps show "Low confidence", the discount cites its source, and `strength-history.md` matches the code.
 - [ ] **3.5 Import past runs.** Areas: `import`. Needs: 3.2.
   TCX first, then FIT and GPX, including zip files with many runs from COROS and Strava.
   *Done when:* the owner's past runs import once even if both sources are used, and walks and other sports are not counted as runs.

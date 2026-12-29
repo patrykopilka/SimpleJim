@@ -200,6 +200,14 @@ Sending workouts to other health apps comes later and is off by default. Importe
 2. **Touch-and-go bench** counts toward Chest at a small discount and is labelled. **Open:** the factor, from published data, item 3.4.
 3. **Bodyweight and age at the time of the lift** (section 5).
 
+*Builder's calls for change 1.* Without these details the 95% rule can cause new problems:
+
+- **Overall score.** It allows at most two stand-ins (converted variations). Count a stand-in toward that limit only when its lift has no eligible direct set in the same period. Otherwise a strong variation that beats a light direct set could make the overall score disappear.
+- **Conversion ratio.** Convert each stand-in with the ratio that was valid on the day of that set, not today's. Personal ratios expire after 365 days, and an expiry must not lower an all-time best. As a result, a variation that needs calibration can't score from sets logged before its first calibration.
+- **Low confidence.** Label a score "Low confidence" when it comes from a set of 6 to 10 reps, since those estimates are less certain. The label was in the app before and was removed.
+
+Test example, for an invented 30-year-old man weighing 85 kg: dumbbell bench at 80 lb per hand × 5 gives a Chest score of about 76.2. Adding a paused bench of 95 lb × 5, worth about 38.0 alone, must leave Chest at 76.2.
+
 **New:**
 
 - **Comeback.** After at least 21 days without a lift, show the best estimated max since returning as a percentage of the all-time best, per lift. *(21 days is a builder's call.)*
