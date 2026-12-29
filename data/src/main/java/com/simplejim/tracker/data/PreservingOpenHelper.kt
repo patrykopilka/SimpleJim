@@ -37,6 +37,12 @@ class PreservingOpenHelper : SupportSQLiteOpenHelper.Factory {
             }
             override fun onCreate(db: SupportSQLiteDatabase) {
                 checkAvailable()
+                // A truncated version field can make a populated database look brand new.
+                if (marker.exists() || db.query(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' " +
+                            "AND name!='android_metadata' LIMIT 1",
+                    ).use { it.moveToFirst() }
+                ) stop()
                 delegate.onCreate(db)
             }
             override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
