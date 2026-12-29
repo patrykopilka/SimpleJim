@@ -70,7 +70,7 @@ class RunningHistory(
             if (entry.id.isBlank() || entry.recordedAt !in 1L..through || entry.durationSeconds <= 0) continue
             val km = entry.eligibleKm() ?: continue
             val t5 = equivalent5kSeconds(entry.durationSeconds, km)
-            val day = Instant.ofEpochMilli(entry.recordedAt).atZone(zone).toLocalDate()
+            val day = entry.day(zone)
             val run = RunPerformance(
                 entry, day, km, t5, reviews[entry.id] ?: RunReview(),
                 athlete?.let { runningLevel(it, t5) }, best,
@@ -83,7 +83,8 @@ class RunningHistory(
     fun bestAsOf(day: LocalDate = today): RunningBests {
         require(day <= today)
         val earliest = day.minusDays(RECENT_DAYS)
-        val scored = runs.asSequence().filter { it.day <= day && it.rating != null }
+        // Only historical cutoffs need an upper date bound. All runs already occurred.
+        val scored = runs.asSequence().filter { (day == today || it.day <= day) && it.rating != null }
         return RunningBests(
             allTime = scored.maxWithOrNull(byScore),
             recent = scored.filter { it.day >= earliest }.maxWithOrNull(byScore),

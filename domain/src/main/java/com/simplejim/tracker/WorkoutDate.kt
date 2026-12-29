@@ -22,6 +22,5 @@ fun workoutPerformedAt(date: LocalDate?, now: Instant, zone: ZoneId): Long? {
     return instant.toEpochMilli().takeIf { it > 0 }
 }
 
-// SimpleJim session IDs are the save instant in milliseconds. Live sessions have
-// matching timestamps. Only backfilled sessions were saved after their workout day.
-fun isBackdatedWorkout(sessionId: Long, performedAt: Long): Boolean = sessionId > performedAt
+// The session key can advance past the save instant when two saves collide.
+fun isBackdatedWorkout(savedAt: Long, performedAt: Long): Boolean = savedAt > performedAt

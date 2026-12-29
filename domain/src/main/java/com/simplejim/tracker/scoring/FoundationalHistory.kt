@@ -77,26 +77,30 @@ internal class FoundationalHistory(
     // A workout belongs to one day. Direct winners can be reused at every cutoff,
     // while stand-ins need the calibration available on the requested date.
     private val direct = Lift.entries.associateWith { lift ->
-        candidates(lift, lift, LocalDate.MIN..today).workoutWinners()
+        candidates(lift, lift, LocalDate.MIN..LocalDate.MAX).workoutWinners()
     }
 
-    /** Best eligible performances through this date, with no expiry. */
-    fun asOf(day: LocalDate = today): ScoresOnDate = snapshot(LocalDate.MIN..day)
+    // readPerformances has already filtered by the instant. A completed workout east
+    // of the current zone can belong to tomorrow. Keep its actual day for grouping.
+    private fun through(day: LocalDate): LocalDate {
+        require(day <= today)
+        return if (day == today) LocalDate.MAX else day
+    }
+
+    fun asOf(day: LocalDate = today): ScoresOnDate = snapshot(day, LocalDate.MIN..through(day))
 
     /** Select direct lifts and eligible stand-ins independently in each window. */
     fun bestAsOf(day: LocalDate = today) = StrengthBests(
         allTime = asOf(day),
-        recent = snapshot(day.minusDays(RECENT_DAYS)..day),
+        recent = snapshot(day, day.minusDays(RECENT_DAYS)..through(day)),
     )
 
     fun matchedWork(source: Performance) =
         matchedWorkByRange(source, performances[source.movement].orEmpty(), today)
 
-    private fun snapshot(days: ClosedRange<LocalDate>): ScoresOnDate {
-        val day = days.endInclusive
-        require(day <= today)
+    private fun snapshot(day: LocalDate, days: ClosedRange<LocalDate>): ScoresOnDate {
         val lifts = Lift.entries.mapNotNull { lift ->
-            bestScore(lift, days)?.let { lift to it }
+            bestScore(lift, day, days)?.let { lift to it }
         }.toMap()
         val ratings = groupScores(
             lifts.mapValues { it.value.score },
@@ -118,13 +122,14 @@ internal class FoundationalHistory(
                     is Variation -> !movement.requiresCalibration && movement.target in group.lifts
                 }
             }.values.minOrNull() ?: return@mapNotNull null
-            val snapshot = snapshots.getOrPut(day) { asOf(day) }
+            // First-day comparisons always end on the actual recorded day, even across zones.
+            val snapshot = snapshots.getOrPut(day) { snapshot(day, LocalDate.MIN..day) }
             val score = snapshot.ratings.groups[group] ?: return@mapNotNull null
             group to FirstRating(day, score, group.lifts.mapNotNull(snapshot.lifts::get))
         }.toMap()
     }
 
-    private fun bestScore(lift: Lift, days: ClosedRange<LocalDate>): LiftScore? {
+    private fun bestScore(lift: Lift, day: LocalDate, days: ClosedRange<LocalDate>): LiftScore? {
         direct.getValue(lift).asSequence()
             .filter { it.source.day in days }
             .maxWithOrNull(preference)?.let { return it }
@@ -133,7 +138,9 @@ internal class FoundationalHistory(
             .filter { it.target == lift && it in performances }
             .flatMap { variation ->
                 val listed = variation.listedRatio(athlete.sex)
-                val personal = calibrate(tests[lift].orEmpty(), tests[variation].orEmpty(), listed, days.endInclusive)
+                val personal = calibrate(
+                    tests[lift].orEmpty(), tests[variation].orEmpty(), listed, day, days.endInclusive,
+                )
                 if (personal == null && variation.requiresCalibration) return@flatMap emptySequence()
                 candidates(lift, variation, days, Conversion(personal?.ratio ?: listed, personal?.pairs ?: 0))
             }.workoutWinners().maxWithOrNull(preference)
@@ -181,8 +188,8 @@ private fun readPerformances(
     val through = now.toEpochMilli()
     for (session in history) {
         if (session.hasUnreadableDetails || session.id <= 0 || session.performedAt !in 1L..through) continue
-        val day = Instant.ofEpochMilli(session.performedAt).atZone(zone).toLocalDate()
-        val legacyBench = session.id in legacyBenchSessionIds
+        val day = session.day(zone)
+        val legacyBench = session.legacyBench || session.id in legacyBenchSessionIds
         for ((exerciseIndex, exercise) in session.exercises.withIndex()) {
             for ((setIndex, set) in exercise.sets.withIndex()) {
                 val key = SetKey(session.id, exerciseIndex, setIndex)

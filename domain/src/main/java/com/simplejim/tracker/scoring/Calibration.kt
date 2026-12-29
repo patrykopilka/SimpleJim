@@ -27,10 +27,11 @@ internal fun calibrate(
     variation: List<TestedMax>,
     listedRatio: Double,
     asOf: LocalDate,
+    through: LocalDate = asOf,
 ): Calibration? {
     if (!listedRatio.isFinite() || listedRatio <= 0.0) return null
-    val base = direct.dailyBests(asOf)
-    val alternative = variation.dailyBests(asOf)
+    val base = direct.dailyBests(through)
+    val alternative = variation.dailyBests(through)
     val ratios = mutableListOf<Double>()
     var i = 0
     var j = 0
@@ -46,7 +47,7 @@ internal fun calibrate(
             else -> {
                 i++
                 j++
-                val age = asOf.toEpochDay() - maxOf(a.day, b.day).toEpochDay()
+                val age = (asOf.toEpochDay() - maxOf(a.day, b.day).toEpochDay()).coerceAtLeast(0L)
                 val ratio = b.kg / a.kg
                 if (age <= EXPIRY_DAYS && ratio.isFinite() && ratio > 0.0) ratios.add(ratio)
             }

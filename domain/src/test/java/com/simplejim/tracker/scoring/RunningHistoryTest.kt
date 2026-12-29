@@ -160,4 +160,16 @@ class RunningHistoryTest {
         assertEquals(56.2, scores.recent!!.rating!!.score, 0.1)
         assertNull(history(old).bestAsOf().recent)
     }
+
+    @Test
+    fun elapsedRunAheadOfLocalDateScoresImmediatelyButFutureTimestampWaits() {
+        val away = run.copy(localDate = today.plusDays(1), zoneId = "Asia/Tokyo")
+        val pending = run.copy(id = "later", recordedAt = run.recordedAt + 1, localDate = today, zoneId = zone.id)
+        val result = history(away, pending)
+        assertEquals(away, result.runs.single().entry)
+        assertEquals(pending.recordedAt, result.nextEntryAt)
+        assertEquals(away.localDate, result.bestAsOf().recent?.day)
+        assertEquals(away, result.bestAsOf().allTime?.entry)
+        assertNull(result.bestAsOf(today.minusDays(1)).allTime)
+    }
 }

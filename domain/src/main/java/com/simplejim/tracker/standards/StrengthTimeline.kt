@@ -24,7 +24,7 @@ data class StrengthTimeline(
 )
 
 /**
- * Replay completed sessions once in performance order. Each snapshot keeps the
+ * Replay elapsed sessions by the local day recorded for each workout. Each snapshot keeps the
  * best ratings earned through that local date using the same profile as today.
  */
 fun strengthTimeline(
@@ -37,23 +37,20 @@ fun strengthTimeline(
 ): StrengthTimeline {
     val today = now.atZone(zone).toLocalDate()
     val cutoffs = StrengthRange.entries.mapNotNull { range ->
-        range.cutoff(today)?.let { date -> range to date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() }
+        range.cutoff(today)?.let { date -> range to date }
     }.sortedBy { it.second }
     val accumulator = DashboardAccumulator(catalog, referenceSex, lifter)
     val snapshots = mutableMapOf<StrengthRange, StrengthDashboard>()
     val firstDays = mutableMapOf<Muscle, LocalDate>()
     val through = now.toEpochMilli()
-    var nextSessionAt: Long? = null
+    val nextSessionAt = history.asSequence().map { it.performedAt }.filter { it > through }.minOrNull()
+    val elapsed = history.filter { it.performedAt <= through }.sortedWith(compareBy({ it.day(zone) }, { it.performedAt }))
     var next = 0
-    for (session in history.sortedBy { it.performedAt }) {
-        if (session.performedAt > through) {
-            nextSessionAt = session.performedAt
-            break
-        }
-        while (next < cutoffs.size && session.performedAt >= cutoffs[next].second) {
+    for (session in elapsed) {
+        val day = session.day(zone)
+        while (next < cutoffs.size && day > cutoffs[next].second) {
             snapshots[cutoffs[next++].first] = accumulator.snapshot()
         }
-        val day = Instant.ofEpochMilli(session.performedAt).atZone(zone).toLocalDate()
         // The first day starts with a valid rating in either table. Include all
         // lifts from that day, even when a different exercise leads the other table.
         accumulator.add(session) { muscle -> firstDays.getOrPut(muscle) { day } == day }

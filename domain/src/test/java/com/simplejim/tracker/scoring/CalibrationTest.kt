@@ -157,4 +157,17 @@ class CalibrationTest {
             assertCalibration(1, listed, calibrate(base + test(0, bad), variation, listed, today))
         }
     }
+
+    @Test
+    fun elapsedAheadOfLocalDateTestsKeepTheirRealDayForPairingAndDailyBests() {
+        val away = test(-1, 80.0)
+        fun current(gap: Long) = calibrate(listOf(test(gap)), listOf(away), listed, today, LocalDate.MAX)
+        assertCalibration(1, listed, current(27)) // 28 days apart.
+        assertNull(current(28))
+        assertNull(calibrate(listOf(test(27)), listOf(away), listed, today))
+        val twoDays = calibrate(
+            listOf(test(0), test(-1)), listOf(test(0, 80.0), away), listed, today, LocalDate.MAX,
+        )
+        assertCalibration(2, listed, twoDays)
+    }
 }
