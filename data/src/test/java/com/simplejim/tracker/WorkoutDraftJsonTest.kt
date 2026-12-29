@@ -102,6 +102,16 @@ class WorkoutDraftJsonTest {
     }
 
     @Test
+    fun escapedNullAndWhitespaceSurviveButExtraContentIsNotPartOfADraft() {
+        val draft = WorkoutDraft("A\u0000B", listOf(DraftExercise(1)))
+        val valid = WorkoutDraftJson.encode(draft)
+        assertEquals(draft, WorkoutDraftJson.decode(" \n$valid\r\n\t "))
+        for (invalid in listOf(valid + valid, "$valid /* trailing */", "$valid\u0000", valid.replace("A", "A\u0000"))) {
+            assertTrue(runCatching { WorkoutDraftJson.decode(invalid) }.isFailure)
+        }
+    }
+
+    @Test
     fun unreadableFutureOrMalformedPayloadsAreRejected() {
         val valid = WorkoutDraftJson.encode(WorkoutDraft("", listOf(DraftExercise(19))))
         for (invalid in listOf("not json", valid.replace("\"version\":1", "\"version\":2"), valid.replace("\"id\":19", "\"id\":0"))) {

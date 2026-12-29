@@ -3,6 +3,7 @@ package com.simplejim.tracker
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 object WorkoutDraftJson {
     private const val VERSION = 1
@@ -32,7 +33,12 @@ object WorkoutDraftJson {
     }.toString()
 
     fun decode(payload: String): WorkoutDraft {
-        val json = JSONObject(payload)
+        // JSONObject alone stops at the first closing brace. A literal NUL may also
+        // look like EOF. Escaped NULs are valid and must survive draft restoration.
+        require('\u0000' !in payload) { "Unexpected NUL in workout draft" }
+        val tokens = JSONTokener(payload.trimEnd(' ', '\t', '\r', '\n'))
+        val json = JSONObject(tokens)
+        require(!tokens.more()) { "Unexpected content after workout draft" }
         require(json.getInt("version") == VERSION) { "Unsupported workout draft version" }
         val rows = json.getJSONArray("exercises")
         val ids = mutableSetOf<Long>()

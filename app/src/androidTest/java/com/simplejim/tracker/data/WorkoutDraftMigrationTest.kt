@@ -10,6 +10,7 @@ import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftSet
 import com.simplejim.tracker.DraftValidation
 import com.simplejim.tracker.WorkoutDraft
+import com.simplejim.tracker.WorkoutDraftJson
 import com.simplejim.tracker.editSet
 import com.simplejim.tracker.isBackdatedWorkout
 import com.simplejim.tracker.model.WorkoutSession
@@ -337,6 +338,36 @@ class WorkoutDraftMigrationTest {
             val oversized = original.copy(notes = "測".repeat(1_400_000))
             assertTrue(runCatching { repository.writeDraft(token, oversized) }.isFailure)
             assertEquals(StoredDraft(token, original), repository.readDraft())
+        }
+    }
+
+    @Test
+    fun trailingContentBlocksBothUpgradeRestoreAndRetryWithoutDiscardingBytes() = runBlocking<Unit> {
+        val original = entered("A\u0000B")
+        val payload = WorkoutDraftJson.encode(original)
+        for (suffix in listOf(" \t\r\n", "{}", "\u0000")) {
+            val name = "draft-boundary-" + UUID.randomUUID()
+            try {
+                seedDraft(name, payload + suffix)
+                open(name).useDb { database ->
+                    val repository = WorkoutRepository(database)
+                    val stored = repository.readDraft()
+                    if (suffix.isBlank()) {
+                        assertEquals(original, stored.draft)
+                    } else {
+                        assertTrue(stored.blocked)
+                        assertEquals(stored, repository.readDraft(retryBlocked = true))
+                        database.openHelper.readableDatabase.query(
+                            "SELECT payload FROM legacy_unreadable WHERE source='workout_draft' AND part=0",
+                        ).use {
+                            assertTrue(it.moveToFirst())
+                            assertEquals(payload + suffix, it.getBlob(0).decodeToString())
+                        }
+                    }
+                }
+            } finally {
+                context.deleteDatabase(name)
+            }
         }
     }
 
