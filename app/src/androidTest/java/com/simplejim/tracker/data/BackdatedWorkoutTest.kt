@@ -9,7 +9,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftSet
 import com.simplejim.tracker.WorkoutDraft
-import com.simplejim.tracker.WorkoutDraftJson
 import com.simplejim.tracker.workoutPerformedAt
 import java.time.Instant
 import java.time.LocalDate
@@ -35,28 +34,32 @@ class BackdatedWorkoutTest {
                 now.toEpochMilli(), now.toEpochMilli(), "Recent",
                 listOf(WorkoutExercise("Squat", listOf(WorkoutSet(200.0, 5)))),
             )
-            var revision = repository.commitWorkout(recent, repository.readDraft().revision)
-            val original = database.workoutDao().getAllSessions().single()
+            val recentDraft = WorkoutDraft(
+                "Recent", listOf(DraftExercise(1, "Squat", listOf(DraftSet("200", "5")))),
+            )
+            var token = repository.commitWorkout(recent, repository.readDraft().token, recentDraft).token
+            val original = repository.loadWorkouts().single()
             for (i in 1..2) {
                 val draft = WorkoutDraft(
                     "Older $i",
                     listOf(DraftExercise(1, "Squat", listOf(DraftSet("120", "5")))),
                     date,
                 )
-                revision = repository.writeDraft(revision, WorkoutDraftJson.encode(draft))
-                val restored = WorkoutDraftJson.decode(requireNotNull(repository.readDraft().payloadJson))
+                token = repository.writeDraft(token, draft)
+                val restored = requireNotNull(repository.readDraft().draft)
                 assertEquals(draft, restored)
                 assertEquals(i, repository.loadWorkouts().size)
                 val time = now.plusSeconds(i.toLong())
                 val workout = WorkoutSession(
                     time.toEpochMilli(), requireNotNull(workoutPerformedAt(restored.performedDate, time, zone)),
                     restored.notes, listOf(WorkoutExercise("Squat", listOf(WorkoutSet(120.0, 5)))),
+                    localDate = date, zoneId = zone.id,
                 )
-                revision = repository.commitWorkout(workout, revision)
+                token = repository.commitWorkout(workout, token, restored).token
                 assertNull(repository.readDraft().payloadJson)
             }
             val history = repository.loadWorkouts()
-            assertEquals(original, database.workoutDao().getAllSessions().first())
+            assertEquals(original, repository.loadWorkouts().first())
             assertEquals(listOf("Recent", "Older 2", "Older 1"), history.map { it.notes })
             val trend = repository.loadStrengthHistory().getValue("squat")
             assertEquals(history.map { it.id }.reversed(), trend.sessions.map { it.sessionId })
