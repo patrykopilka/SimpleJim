@@ -106,7 +106,7 @@ class ReviewStore(private val database: WorkoutDatabase) {
                           s.load_thousandths, s.load_exact_text, s.reps
                    $COMPLETED_SETS AND s.id=? AND w.session_key=? AND w.session_key>0
                    AND w.performed_at BETWEEN 1 AND ?""",
-                arrayOf(setId, session, now),
+                arrayOf<Any>(setId, session, now),
             ).use { row ->
                 check(row.moveToFirst()) { "The reviewed set is no longer available" }
                 val name = db.requiredText(row, 0, "workout_exercise", "recorded_name", row.getString(2))
