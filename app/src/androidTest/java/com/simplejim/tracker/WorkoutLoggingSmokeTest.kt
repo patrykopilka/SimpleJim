@@ -106,8 +106,10 @@ class WorkoutLoggingSmokeTest {
                 repository.loadWorkouts().filter { workout -> workout.exercises.any { it.name == name } }
             }
             assertEquals(1, saved.size)
-            assertNull(runBlocking { repository.readDraft().payloadJson })
-            assertEquals(listOf(WorkoutSet(95.0, 8), WorkoutSet(95.0, 6)), saved.single().exercises.single().sets)
+            assertNull(runBlocking { repository.readDraft().draft })
+            val sets = saved.single().exercises.single().sets
+            assertEquals(listOf(WorkoutSet(95.0, 8), WorkoutSet(95.0, 6)), sets.map { it.copy(setId = null) })
+            assertEquals(2, sets.mapNotNull { it.setId }.distinct().size)
             assertHistoryCard(name)
             compose.onNode(hasContentDescription("View $name chart")).performClick()
             compose.waitUntil(5000) { compose.onAllNodesWithText("Personal record").fetchSemanticsNodes().isNotEmpty() }

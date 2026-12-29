@@ -29,7 +29,13 @@ internal fun List<WorkoutExercise>.toJsonString(): String {
     return exercises.toString()
 }
 
-internal data class DecodedExercises(val exercises: List<WorkoutExercise>, val incomplete: Boolean)
+internal data class OriginalPositions(val exercise: Int, val sets: List<Int>)
+
+internal data class DecodedExercises(
+    val exercises: List<WorkoutExercise>,
+    val incomplete: Boolean,
+    val positions: List<OriginalPositions> = emptyList(),
+)
 
 // Both org.json implementations can stop at the first complete array. Only JSON
 // whitespace may follow it. A literal NUL can look like EOF to the JVM tokenizer.
@@ -43,6 +49,7 @@ internal fun readExerciseArray(rawJson: String): JSONArray {
 
 internal fun exercisesFromJson(rawJson: String): DecodedExercises {
     val rows = readExerciseArray(rawJson)
+    val positions = mutableListOf<OriginalPositions>()
     var incomplete = false
     val exercises = mutableListOf<WorkoutExercise>()
     for (i in 0 until rows.length()) {
@@ -53,6 +60,7 @@ internal fun exercisesFromJson(rawJson: String): DecodedExercises {
             incomplete = true
             continue
         }
+        val indices = mutableListOf<Int>()
         val valid = (0 until sets.length()).mapNotNull { index ->
             val set = sets.optJSONObject(index) ?: return@mapNotNull null
             val weight = (set.opt("weight") as? Number)?.toDouble() ?: return@mapNotNull null
@@ -60,10 +68,14 @@ internal fun exercisesFromJson(rawJson: String): DecodedExercises {
             if (!weight.isFinite() || weight < 0.0 ||
                 reps !in 1.0..Int.MAX_VALUE.toDouble() || reps % 1 != 0.0
             ) return@mapNotNull null
+            indices += index
             WorkoutSet(weight, reps.toInt())
         }
         if (valid.size != sets.length()) incomplete = true
-        if (valid.isNotEmpty()) exercises.add(WorkoutExercise(name, valid))
+        if (valid.isNotEmpty()) {
+            exercises.add(WorkoutExercise(name, valid))
+            positions += OriginalPositions(i, indices)
+        }
     }
-    return DecodedExercises(exercises, incomplete)
+    return DecodedExercises(exercises, incomplete, positions)
 }

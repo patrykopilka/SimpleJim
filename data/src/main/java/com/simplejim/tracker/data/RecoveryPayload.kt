@@ -5,7 +5,7 @@ import java.nio.charset.Charset
 import java.util.UUID
 
 internal const val MAX_FIELD_BYTES = 4 * 1024 * 1024
-private const val CHUNK_BYTES = 512 * 1024
+internal const val CHUNK_BYTES = 512 * 1024
 
 /** Select only bounded BLOBs. TEXT substr counts code points and stops at a literal NUL. */
 internal fun SupportSQLiteDatabase.largeText(
@@ -65,7 +65,7 @@ internal fun SupportSQLiteDatabase.preserve(
     }
 }
 
-private fun SupportSQLiteDatabase.parts(
+internal fun SupportSQLiteDatabase.parts(
     source: String, key: String, size: Int, reason: String, now: Long,
     workoutId: String?, cardioId: String?, encoding: String, read: (Int) -> ByteArray,
 ) {
