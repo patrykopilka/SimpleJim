@@ -41,6 +41,8 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
         @Volatile
         private var instance: WorkoutDatabase? = null
+        private val safeOpen = PreservingOpenHelper()
+        val unavailable = safeOpen.unavailable
 
         fun getInstance(context: Context): WorkoutDatabase {
             return instance ?: synchronized(this) {
@@ -48,8 +50,21 @@ abstract class WorkoutDatabase : RoomDatabase() {
                     context.applicationContext,
                     WorkoutDatabase::class.java,
                     "simple_jim.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).openHelperFactory(safeOpen).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
         }
+    }
+}
+
+/** Complete the open, including any upgrade, before constructing a screen that can save. */
+object WorkoutStorage {
+    val unavailable = WorkoutDatabase.unavailable
+
+    fun prepare(context: Context) {
+        WorkoutDatabase.getInstance(context).openHelper.writableDatabase
+    }
+
+    fun close(context: Context) {
+        WorkoutDatabase.getInstance(context).close()
     }
 }

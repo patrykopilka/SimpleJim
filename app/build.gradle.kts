@@ -22,7 +22,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    sourceSets.getByName("androidTest").assets.srcDir(project(":data").file("schemas"))
+    sourceSets.getByName("androidTest").assets.directories.add("../data/schemas")
 
     buildTypes {
         debug {
