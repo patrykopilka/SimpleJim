@@ -33,7 +33,7 @@ An optional local catalog adds exercise templates and the original table compari
 
 ## Get started
 
-Open this repository root in Android Studio with JDK 17 and Android SDK 34. The pinned Gradle wrapper is at the root. The app requires Android 8.0 (API 26) or newer.
+Open this repository root in Android Studio Quail 4 or newer with JDK 17, Android SDK Platform 37.1 and Build-Tools 36.0.0. The pinned Gradle wrapper is at the root. The app requires Android 8.0 (API 26) or newer.
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:assembleDebug

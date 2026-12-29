@@ -44,7 +44,7 @@ adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
 
 At [`2aba66d`](https://github.com/patrykopilka/SimpleJim/commit/2aba66d24fd738041dc76661a9c53d9df8020132), the local command `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed all 31 JVM tests and built the debug app APK. The JVM suite covers set validation and draft handling (10), strength calculations (9), labels (4), charts (5), and stale strength reads (3).
 
-[Android verification](../.github/workflows/android-verification.yml) runs manually or on pull requests targeting `main` that touch the configured app, build, or workflow paths. It runs the following command on Ubuntu with JDK 17, SDK 34, and Build-Tools 34.0.0.
+[Android verification](../.github/workflows/android-verification.yml) runs manually or on pull requests targeting `main` that touch the configured app, build, or workflow paths. It installs SDK Platform 37.1 and Build-Tools 36.0.0, then runs the following command on Ubuntu with JDK 17.
 
 ```sh
 ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
