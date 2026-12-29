@@ -151,7 +151,7 @@ class HistoryFidelityTest {
                 val draft = WorkoutDraft(
                     "", source.exercises.mapIndexed { i, exercise -> exercise.repeatAsDraft(i + 1L) }, day,
                 )
-                val token = repository.writeDraft(repository.readDraft().token, draft).token
+                val token = repository.writeDraft(repository.readDraft().token, draft)
                 val validated = draft.validateForSave() as DraftValidation.Ready
                 val session = WorkoutSession(
                     tap.toEpochMilli(), requireNotNull(workoutPerformedAt(day, tap, zone)), "", validated.exercises,
