@@ -114,4 +114,82 @@ class SchemaMigrationTest {
             assertEquals(listOf("original"), it.column("SELECT notes FROM workout WHERE status='done'"))
         }
     }
+
+    @Test fun foreignKeyCheckRejectsAnOrphanBeforeCommit() = fixture { name, migration ->
+        helper.createDatabase(name, 3).close()
+        var rejected = false
+        val inject = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val fault = object : SupportSQLiteDatabase by db {
+                    override fun query(query: String): android.database.Cursor {
+                        if (query == "PRAGMA foreign_key_check") {
+                            db.execSQL("PRAGMA defer_foreign_keys=ON")
+                            db.execSQL("INSERT INTO exercise_alias VALUES ('a','bench','missing',1,1,NULL)")
+                        }
+                        return db.query(query)
+                    }
+                }
+                try {
+                    migration.migrate(fault)
+                } catch (failure: IllegalStateException) {
+                    rejected = failure.message == "Unlinked history"
+                    throw failure
+                }
+            }
+        }
+        assertTrue(runCatching { helper.runMigrationsAndValidate(name, 4, false, inject).close() }.isFailure)
+        assertTrue(rejected)
+        helper.runMigrationsAndValidate(name, 4, false, migration).use {
+            assertEquals(listOf("0"), it.column("SELECT count(*) FROM exercise_alias"))
+        }
+    }
+
+    @Test fun sqliteFullRollsBackAndUpgradeRetriesWithMoreSpace() = fixture { name, migration ->
+        helper.createDatabase(name, 3).use {
+            it.execSQL("INSERT INTO workout_sessions VALUES(12,9,'keep','[]')")
+        }
+        var full = false
+        val constrained = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Constrain only this connection. Never fill the test device's filesystem.
+                val pages = db.column("PRAGMA page_count").single().toLong()
+                check(db.column("PRAGMA max_page_count=$pages").single().toLong() == pages)
+                try {
+                    migration.migrate(db)
+                } catch (failure: android.database.sqlite.SQLiteFullException) {
+                    full = true
+                    throw failure
+                }
+            }
+        }
+        assertTrue(runCatching { helper.runMigrationsAndValidate(name, 4, false, constrained).close() }.isFailure)
+        assertTrue(full)
+        helper.runMigrationsAndValidate(name, 4, false, migration).use {
+            assertEquals(listOf("keep"), it.column("SELECT notes FROM workout WHERE session_key=12"))
+        }
+    }
+
+    @Test fun concurrentFreshOpenCreatesOneSlotAndEnforcesForeignKeys() = fixture { name, _ ->
+        val db = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
+            .openHelperFactory(PreservingOpenHelper()).addCallback(WorkoutDatabase.INITIALIZE).build()
+        val threads = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val start = java.util.concurrent.CyclicBarrier(2)
+        try {
+            val attempts = List(2) {
+                threads.submit<List<String>> {
+                    start.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    db.openHelper.writableDatabase.column("SELECT id FROM workout WHERE draft_slot=1")
+                }
+            }
+            assertEquals(1, attempts.map { it.get(20, java.util.concurrent.TimeUnit.SECONDS).single() }.distinct().size)
+            val active = db.openHelper.writableDatabase
+            assertEquals(listOf("1"), active.column("PRAGMA foreign_keys"))
+            val orphan = runCatching { active.execSQL("INSERT INTO exercise_alias VALUES ('a','bench','missing',1,1,NULL)") }
+            assertTrue(orphan.exceptionOrNull() is android.database.sqlite.SQLiteConstraintException)
+        } finally {
+            threads.shutdownNow()
+            db.close()
+            File(context.noBackupFilesDir, "$name.opened").delete()
+        }
+    }
 }
