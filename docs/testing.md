@@ -16,7 +16,7 @@ The scoring tests cover per-workout selection, all-time and recent results, dire
 
 ## Test build checks
 
-Use two consecutive [GitHub APKs](install-test-build.md) on a dedicated device. Confirm the blue and gold launcher icon, **SimpleJim Test** name, package `com.simplejim.tracker.preview` and increasing version codes. With the first APK, save an invented strength session and a cardio entry, then leave a partial weight in Track. Install the second APK as an update. Reopen History, Cardio and Track and check the same entries and exact draft text. Keep any real app and local debug build separate.
+Use two [GitHub APKs](install-test-build.md) with matching database versions and schema IDs on a dedicated device. Confirm the blue and gold launcher icon, **SimpleJim Test** name, package `com.simplejim.tracker.preview` and increasing version codes. With the first APK, save an invented strength session and a cardio entry, then leave a partial weight in Track. Install the second APK as an update. Reopen History, Cardio and Track and check the same entries and exact draft text. Keep any real app and local debug build separate.
 
 Run `python3 -B .github/scripts/test_preview.py` for the signing checks. To test the Gradle guard in a disposable copy, add `<uses-permission android:name="android.permission.INTERNET" />` under the root of the main manifest. All three app builds must fail. Repeat with `uses-permission-sdk-23`.
 

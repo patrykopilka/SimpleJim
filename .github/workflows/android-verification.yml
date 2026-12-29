@@ -38,8 +38,18 @@ jobs:
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
             :app:checkReleaseOffline :app:assemblePreview -PtestBuildNumber="$GITHUB_RUN_NUMBER"
           python3 -B .github/scripts/test_preview.py
-          python3 .github/scripts/check_preview.py app/build/outputs/apk/preview/app-preview-unsigned.apk "$GITHUB_RUN_NUMBER"
-      - name: Pass only the unsigned preview to the signer
+          python3 .github/scripts/check_preview.py app/build/outputs/apk/preview/app-preview-unsigned.apk "$GITHUB_RUN_NUMBER" \
+            app/build/generated/ksp/preview/kotlin/com/simplejim/tracker/data/WorkoutDatabase_Impl.kt > room-schema.txt
+      - name: Publish the database version and schema ID
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-schema.txt
+          path: room-schema.txt
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 2
+      - name: Pass the unsigned preview to the signer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-preview-unsigned.apk

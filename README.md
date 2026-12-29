@@ -4,7 +4,7 @@ SimpleJim is a simple Android gym log. Enter a lift, weight and reps, copy a set
 
 ## Try a test build
 
-[Install SimpleJim Test on Android](docs/install-test-build.md) from the download link on a pull request. Each new test build updates the previous one. Use invented workouts. The old **Standards Dev** app keeps its own data.
+[Install SimpleJim Test on Android](docs/install-test-build.md) from the download link on a pull request. Before updating, check that the build number is higher and the database version and schema ID match your installed build. Use invented workouts. The old **Standards Dev** app keeps its own data.
 
 Android Studio's **app** debug configuration runs **SimpleJim Local** on a development device or emulator. It has separate storage and signing from the GitHub build.
 
