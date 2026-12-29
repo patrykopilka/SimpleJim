@@ -11,3 +11,9 @@ local.properties
 
 # Locally licensed screenshot extracts. Keep out of version control.
 /app/src/debug/assets/private-standards/
+
+# Keep signing material out of every source set.
+*.jks
+*.keystore
+*.p12
+*.pkcs12
