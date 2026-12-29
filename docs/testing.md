@@ -14,9 +14,15 @@ Use synthetic workouts on an isolated emulator. Check that Home opens without ca
 
 The scoring tests cover per-workout selection, all-time and recent results, direct and substituted lifts, calibration, unscored groups, local calendar cutoffs, future sessions and first rated days. Check that a 90-day-old set appears in both periods and that an older record remains on the radar when the recent score disappears. Expand a group to verify the sets and dates for both periods.
 
+## Test build checks
+
+Use two [GitHub APKs](install-test-build.md) with matching database versions and schema IDs on a dedicated device. Confirm the blue and gold launcher icon, **SimpleJim Test** name, package `com.simplejim.tracker.preview` and increasing version codes. With the first APK, save an invented strength session and a cardio entry, then leave a partial weight in Track. Install the second APK as an update. Reopen History, Cardio and Track and check the same entries and exact draft text. Keep any real app and local debug build separate.
+
+Run `python3 -B .github/scripts/test_preview.py` for the signing checks. To test the Gradle guard in a disposable copy, add `<uses-permission android:name="android.permission.INTERNET" />` under the root of the main manifest. All three app builds must fail. Repeat with `uses-permission-sdk-23`.
+
 ## Android 16 upgrade checks
 
-This example uses two disposable API 36 emulators to keep the test suite separate from the upgrade fixture.
+This example uses two disposable API 36 emulators to keep the test suite separate from the upgrade fixture. Use matching package IDs and signing keys on both sides of an update. The old Standards Dev package cannot update to a different package.
 
 1. On the first emulator, disable backup and restore. Install the previous debug APK, save a strength workout and all four cardio types, then leave a weight such as `102.` unfinished in a new draft. Close and reopen the app.
 2. Confirm the new APK has the same package and signing certificate. Install it with `adb -s "$FIXTURE_SERIAL" install -r app-debug.apk` from the APK folder. Reopen History, Cardio and Track. Compare the saved rows and draft, including IDs, units and revision, and confirm the installation identity is unchanged.
@@ -46,7 +52,7 @@ Use the dedicated emulator after verifying its serial and the app and test packa
 ```sh
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
 adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
-  com.simplejim.tracker.standardsqa.test/androidx.test.runner.AndroidJUnitRunner
+  com.simplejim.tracker.local.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 ## SimpleJim 1.2.0 baseline
@@ -59,7 +65,7 @@ At [`2aba66d`](https://github.com/patrykopilka/SimpleJim/commit/2aba66d24fd73804
 ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-The [successful strength history job for PR #9](https://github.com/patrykopilka/SimpleJim/actions/runs/43777919142/job/137141765774) packaged both APKs. CI does not execute Android tests or publish APKs.
+The [successful strength history job for PR #9](https://github.com/patrykopilka/SimpleJim/actions/runs/43777919142/job/137141765774) packaged both APKs. That earlier workflow did not run Android tests or publish APKs. Today's [build workflow](build-and-update.md#github-builds) publishes SimpleJim Test after verification. Device tests still run separately.
 
 ## Android checks
 

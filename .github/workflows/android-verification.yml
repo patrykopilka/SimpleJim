@@ -3,14 +3,10 @@ name: Android verification
 on:
   pull_request:
     branches: [main]
-    paths:
-      - '.github/workflows/android-verification.yml'
-      - 'app/**'
-      - 'gradle/**'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'gradlew.bat'
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
@@ -26,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Validate the pinned Android toolchain and compile
@@ -34,9 +30,31 @@ jobs:
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          export PATH="$JAVA_HOME/bin:$PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
           test -r "$ANDROID_HOME/platforms/android-37.1/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
           java -version
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
+            :app:checkReleaseOffline :app:assemblePreview -PtestBuildNumber="$GITHUB_RUN_NUMBER"
+          python3 -B .github/scripts/test_preview.py
+          python3 .github/scripts/check_preview.py app/build/outputs/apk/preview/app-preview-unsigned.apk "$GITHUB_RUN_NUMBER" \
+            app/build/generated/ksp/preview/kotlin/com/simplejim/tracker/data/WorkoutDatabase_Impl.kt > room-schema.txt
+      - name: Publish the database version and schema ID
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-schema.txt
+          path: room-schema.txt
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 2
+      - name: Pass the unsigned preview to the signer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-preview-unsigned.apk
+          path: app/build/outputs/apk/preview/app-preview-unsigned.apk
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 2

@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A flask cut into the front plate stays visible when the launcher tints the icon. -->
+    <path
+        android:fillColor="#142F64"
+        android:fillType="evenOdd"
+        android:pathData="M44,29 C20,29 20,79 44,79 C68,79 68,29 44,29 Z
+            M48,29 C72,29 72,79 48,79 H54 C78,79 78,29 54,29 Z
+            M58,29 C82,29 82,79 58,79 H64 C88,79 88,29 64,29 Z
+            M38,42 Q38,40 40,40 H48 Q50,40 50,42 Q50,44 48,44 V50 L54.5,62
+            Q56.5,66 52,66 H36 Q31.5,66 33.5,62 L40,50 V44 Q38,44 38,42 Z
+            M38,62 L41,56 Q44,58 47,56 L50,62 Z" />
+</vector>
