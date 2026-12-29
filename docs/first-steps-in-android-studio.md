@@ -18,7 +18,7 @@ Open Android Studio and finish the **Standard** setup wizard. Let it download th
 
 1. On [SimpleJim’s main branch](https://github.com/patrykopilka/SimpleJim/tree/main), click **Code → Download ZIP**. Extract the whole ZIP into a fresh folder.
 2. In Studio, click **Open** on the welcome screen or **File → Open** in an open window.
-3. Select the folder where you see `settings.gradle.kts`, `gradlew`, `app`, `data` and `domain` together. There’s another folder called `SimpleJim-main` inside the project. Stay at the level with those five entries.
+3. Select the folder where you see `settings.gradle.kts`, `gradlew`, `app`, `data` and `domain` together.
 4. Open the folder. If Studio asks whether to trust the project, confirm only if you recognise the source.
 
 Studio starts a **Gradle sync**. This is how it learns to build the app. The project includes Gradle. If the first sync reports missing tools, install them in step 3 and try again.

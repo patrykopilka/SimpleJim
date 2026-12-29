@@ -26,9 +26,9 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 
 ## Stage 0: groundwork
 
-- [ ] **0.1 Tidy the repository.** Areas: `docs`. Needs: nothing.
-  Close the old draft pull requests 6, 7 and 8, whose work has since been merged another way, and remove the leftover `SimpleJim-main/` folder.
-  *Done when:* the old pull requests are closed with a short note, and no document links to the removed folder. **Owner:** confirm before anything is closed.
+- [x] **0.1 Tidy the repository.** Areas: `docs`. Needs: nothing.
+  With the owner’s confirmation, we closed [#6](https://github.com/patrykopilka/SimpleJim/pull/6#issuecomment-8195891463), [#7](https://github.com/patrykopilka/SimpleJim/pull/7#issuecomment-8195892905) and [#8](https://github.com/patrykopilka/SimpleJim/pull/8#issuecomment-8195890244) after checking where their work was merged. We removed the redundant folder and updated the [Android Studio guide](first-steps-in-android-studio.md).
+  *Done when:* the old pull requests are closed with a short note, and no document links to the removed folder.
 - [x] **0.2 Add the GPL 3.0 licence.** Areas: `docs`. Needs: nothing.
   *Done when:* `LICENSE` holds the full official text, the README names it, and bundled fonts and gym machines are listed with their own licences.
 - [x] **0.3 Upgrade the build tools.** Areas: `build`. Needs: nothing.
