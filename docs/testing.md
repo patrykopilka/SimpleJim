@@ -43,6 +43,24 @@ Debug code 8 passed 62 JVM tests on the build host and 19 instrumentation tests 
 
 The regression tests cover a treadmill retry after a stair save for both a rejected insert and a lost result after commit. They check that a changed measurement receives a new ID and that two intentional saves of the same measurement remain distinct. Other tests edit a legacy draft containing Arabic-Indic reps across database reopens and reject trailing exercise data for Repeat and strength calculations.
 
+## Automatic Android tests
+
+[Android verification](../.github/workflows/android-verification.yml) runs on pull requests to `main` and on manual runs. Changes limited to `docs/`, root Markdown files and `LICENSE` skip the automatic build.
+
+The Ubuntu runner installs the Android 16 (API 36) x86_64 image and grants its own user access to hardware acceleration through `/dev/kvm`. The [test script](../.github/scripts/run_device_tests.sh) starts an empty Pixel 6 emulator, checks its name and Android version, installs both debug APKs and runs every Android test. This includes Room migrations, database transactions, workout logging, navigation and exercise graphics. The emulator uses software graphics and is discarded after the run.
+
+Open **Checks → Unit tests, APKs and Android 16 device tests** on the pull request. Look for the test count in the run summary. If a test fails, open the emulator step and search for the failing test name. The raw test report, when available, is also saved as **android-test-logs** for seven days. For startup failures, check SDK installation, KVM access and the emulator warnings in that step.
+
+A crash, timeout, skipped test, empty suite or incomplete result fails verification and prevents the signed download. Run `python3 -B .github/scripts/test_device_tests.py` to test the result checker.
+
+To repeat the full check on Linux with KVM and the Android SDK configured, use a clean checkout and run the following commands. The script reserves port 5582 and stops if an emulator is already using it. It targets only its own emulator.
+
+```sh
+sdkmanager "platform-tools" "emulator" "system-images;android-36;default;x86_64"
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+bash .github/scripts/run_device_tests.sh
+```
+
 ## Run the current debug suite
 
 **Run the full suite with an empty strength draft on a dedicated test package.** The logging smoke test replaces fields and commits the current draft. The suite adds one synthetic workout and four cardio entries. When checking a restored draft, finish the save and reset checks first or run only the database tests with `-e package com.simplejim.tracker.data`.
@@ -65,7 +83,7 @@ At [`2aba66d`](https://github.com/patrykopilka/SimpleJim/commit/2aba66d24fd73804
 ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-The [successful strength history job for PR #9](https://github.com/patrykopilka/SimpleJim/actions/runs/43777919142/job/137141765774) packaged both APKs. That earlier workflow did not run Android tests or publish APKs. Today's [build workflow](build-and-update.md#github-builds) publishes SimpleJim Test after verification. Device tests still run separately.
+The [successful strength history job for PR #9](https://github.com/patrykopilka/SimpleJim/actions/runs/43777919142/job/137141765774) packaged both APKs. That earlier workflow did not run Android tests or publish APKs. Today's [build workflow](build-and-update.md#github-builds) requires the device suite to pass before publishing SimpleJim Test.
 
 ## Android checks
 
