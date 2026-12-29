@@ -37,8 +37,8 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 - [x] **0.4 Installable test builds.** Areas: `build`. Needs: 0.3.
   Every pull request that changes the app produces an installable **SimpleJim Test** file from GitHub, signed with one shared test key. It replaces the current Standards Dev build. Add the automatic check that the app has no internet permission.
   *Done when:* a build installs over the previous one without losing data, the pull request links to it, and `docs/install-test-build.md` explains the steps for someone new to Android.
-- [ ] **0.5 Run the on-device tests automatically.** Areas: `build`. Needs: 0.3.
-  They compile on GitHub today but never run there.
+- [x] **0.5 Run the on-device tests automatically.** Areas: `build`. Needs: 0.3.
+  [Android verification](testing.md#automatic-android-tests) runs the full device suite before GitHub signs a test build.
   *Done when:* database, migration and screen tests run in an emulator on every pull request that changes the app, or the item records why that isn't practical and what replaces it.
 - [ ] **0.6 Split the code into `:domain`, `:data` and `:app`.** Areas: all except `docs`. Needs: 0.3, 0.4. Runs alone.
   Move files only. No behaviour changes.

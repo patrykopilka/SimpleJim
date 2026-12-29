@@ -47,7 +47,7 @@ On Windows, use `gradlew.bat`. The app APK is `app/build/outputs/apk/debug/app-d
 
 ## GitHub builds
 
-[Android verification](../.github/workflows/android-verification.yml) builds the app and runs the unit tests on pull requests targeting `main`. Gradle checks every app variant's merged manifest, including permissions from libraries. GitHub also inspects the compiled preview APK. The preview uses the verification run number as its Android version code. Use a new run for a higher number.
+[Android verification](../.github/workflows/android-verification.yml) builds the app, runs the unit tests and runs [all device tests on a new Android 16 emulator](testing.md#automatic-android-tests) for app pull requests targeting `main`. Gradle checks every app variant's merged manifest, including permissions from libraries. GitHub also inspects the compiled preview APK. The preview uses the verification run number as its Android version code. Use a new run for a higher number.
 
 [SimpleJim Test](../.github/workflows/sign-test.yml) runs separately after a successful build from this repository. It checks the APK’s package, build number, resources and permissions again before signing and verifying the certificate. The only allowed permission is the app’s own AndroidX receiver permission. The signer runs the workflow and checker from the default branch, without running the contributor’s code.
 
