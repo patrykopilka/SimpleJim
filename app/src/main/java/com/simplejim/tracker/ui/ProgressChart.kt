@@ -90,7 +90,8 @@ internal fun ProgressChart(metrics: List<ProgressMetric>, onOpenWorkout: ((Chart
     val current = cursor?.takeIf { it in indices } ?: lastMeasurement ?: indices.last
     val point = metric.points[current]
     val date = remember(rememberClockRevision()) { DateFormat.getDateInstance(DateFormat.MEDIUM) }
-    fun dateAt(index: Int) = date.format(Date(metric.points[index].timestamp))
+    fun dateAt(index: Int) = metric.points[index].workout.localDate?.display()
+        ?: date.format(Date(metric.points[index].timestamp))
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
 

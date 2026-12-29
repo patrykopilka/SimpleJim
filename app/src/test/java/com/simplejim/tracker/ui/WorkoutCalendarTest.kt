@@ -3,6 +3,7 @@ package com.simplejim.tracker.ui
 import androidx.compose.ui.graphics.luminance
 import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
+import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.model.WorkoutExercise
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.model.WorkoutSet
@@ -28,6 +29,28 @@ class WorkoutCalendarTest {
     private fun session(time: Long, vararg names: String) = WorkoutSession(
         time, time, "", names.map { WorkoutExercise(it, listOf(WorkoutSet(95.0, 5))) },
     )
+
+    @Test
+    fun travelKeepsEachSavedDayAndAFutureNumericKeyDoesNotOverrideANewerActivity() {
+        val time = Instant.parse("2026-12-31T18:00:00Z").toEpochMilli()
+        val dec = LocalDate.of(2026, 12, 31)
+        val jan = dec.plusDays(1)
+        val away = session(time, "Squat").copy(id = time + 10, localDate = jan, zoneId = "Asia/Tokyo")
+        val home = session(time - 1, "Squat").copy(localDate = dec, zoneId = zone.id)
+        val run = CardioEntryEntity("run", time + 1, "OUTDOOR_RUN", 900, 3000, "KILOMETER")
+            .copy(localDate = dec, zoneId = zone.id)
+        val awayRun = run.copy(id = "away", recordedAt = time - 2, localDate = jan, zoneId = "Asia/Tokyo")
+        val days = workoutDays(listOf(away, home), zone, motions, ExerciseCatalog(), listOf(run, awayRun))
+        assertEquals(setOf(dec, jan), days.keys)
+        assertEquals(listOf(away), days.getValue(jan).sessions)
+        assertEquals(listOf(awayRun), days.getValue(jan).cardio)
+        assertEquals(dec, calendarStart(away, away, run, zone))
+        assertEquals(jan, calendarStart(away, home, awayRun, zone))
+        assertEquals(jan, calendarStart(null, away, null, zone))
+        assertEquals(jan, calendarStart(null, null, awayRun, zone))
+        val metric = cardioProgressMetrics(listOf(awayRun), CardioKind.OUTDOOR_RUN).first()
+        assertEquals(jan, metric.points.single().workout.localDate)
+    }
 
     @Test
     fun localDayUsesPerformanceTimeAndKeepsAllSessionsInHistoryOrder() {

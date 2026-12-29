@@ -121,7 +121,7 @@ private fun RunChoice(run: RunPerformance, enabled: Boolean, update: (RunReview)
     val review = run.review
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(run.description(), Modifier.semantics { heading() }, style = type.titleMedium)
-        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).inZone(run.entry.zoneId)
         Text(date.format(Date(run.entry.recordedAt)), style = type.bodySmall, color = colors.onSurfaceVariant)
         Text(run.metrics(), style = type.bodyMedium)
         run.rating?.let {

@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.data.DraftRevisionConflict
+import com.simplejim.tracker.data.DraftToken
 import com.simplejim.tracker.data.WorkoutRepository
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.standards.LifterProfile
@@ -19,11 +20,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val DEFAULT_PRESET_EXERCISES = listOf(
     "Squat",
@@ -137,14 +136,15 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     private var strengthLoadJob: Job? = null
     private val strengthSnapshotGate = StrengthSnapshotGate()
 
-    private var draftRevision: Long? = null
+    private var draftToken: DraftToken? = null
+    private val pendingSave = PendingWorkoutSave()
     private val draftCommands = Channel<DraftCommand>(Channel.UNLIMITED)
 
     private sealed interface DraftCommand {
         data object Restore : DraftCommand
         data class Persist(val draft: WorkoutDraft) : DraftCommand
         data object Reset : DraftCommand
-        data class Save(val workout: WorkoutSession) : DraftCommand
+        data class Save(val workout: WorkoutSession, val draft: WorkoutDraft) : DraftCommand
     }
 
     var uiState by mutableStateOf(
@@ -161,14 +161,14 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
                     when (command) {
                         DraftCommand.Restore -> restoreDraft()
                         is DraftCommand.Persist -> {
-                            draftRevision = repository.writeDraft(
-                                requireNotNull(draftRevision),
-                                WorkoutDraftJson.encode(command.draft),
+                            draftToken = repository.writeDraft(
+                                requireNotNull(draftToken),
+                                command.draft,
                             )
                             uiState = uiState.copy(draftStorageError = null)
                         }
                         DraftCommand.Reset -> {
-                            draftRevision = repository.writeDraft(requireNotNull(draftRevision), null)
+                            draftToken = repository.writeDraft(requireNotNull(draftToken), null)
                             uiState = uiState.copy(
                                 draftReady = true,
                                 draftBusy = false,
@@ -181,7 +181,11 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
                             )
                         }
                         is DraftCommand.Save -> {
-                            draftRevision = repository.commitWorkout(command.workout, requireNotNull(draftRevision))
+                            val saved = repository.commitWorkout(
+                                command.workout, requireNotNull(draftToken), command.draft,
+                            )
+                            draftToken = saved.token
+                            pendingSave.clear()
                             uiState = uiState.copy(
                                 draftBusy = false,
                                 draftStorageError = null,
@@ -189,11 +193,11 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
                                 draftNotes = "",
                                 draftDate = null,
                                 draftExercises = listOf(newDraftExercise()),
-                                history = (listOf(command.workout) + uiState.history).sortedWith(
+                                history = (listOf(saved.workout) + uiState.history).sortedWith(
                                     compareByDescending<WorkoutSession> { it.performedAt }.thenByDescending { it.id },
                                 ),
                                 validationMessage = null,
-                                lastSavedId = command.workout.id,
+                                lastSavedId = saved.workout.id,
                             )
                         }
                     }
@@ -229,16 +233,12 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun restoreDraft() {
         val history = repository.loadWorkouts()
-        // Take the snapshot before any editor can save a new session, even on a fresh install.
-        val legacyBench = withContext(Dispatchers.IO) {
-            legacyBenchSessions(getApplication<Application>(), history)
-        }
+        val legacyBench = history.filter { it.legacyBench }.mapTo(mutableSetOf()) { it.id }
         uiState = uiState.copy(history = history, historyReady = true, legacyBenchSessionIds = legacyBench)
-        val stored = repository.readDraft()
-        draftRevision = stored.revision
-        val draft = try {
-            stored.payloadJson?.let(WorkoutDraftJson::decode)
-        } catch (_: Exception) {
+        val stored = repository.readDraft(retryBlocked = uiState.canDiscardUnreadableDraft)
+        draftToken = stored.token
+        val draft = stored.draft
+        if (stored.blocked) {
             uiState = uiState.copy(
                 draftBusy = false,
                 draftStorageError = "This draft could not be read. It has not been overwritten.",
@@ -431,6 +431,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     private fun performDraftReplacement(action: DraftReplacementAction) {
         when (action) {
             DraftReplacementAction.Reset -> {
+                pendingSave.clear()
                 uiState = uiState.copy(draftBusy = true, draftStorageError = null)
                 draftCommands.trySend(DraftCommand.Reset)
             }
@@ -452,32 +453,14 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun saveWorkout() {
         if (!uiState.draftReady || uiState.draftBusy || uiState.pendingDraftReplacement != null) return
-        val validation = currentDraft().validateForSave()
-        val cleanedExercises = when (validation) {
-            is DraftValidation.Ready -> validation.exercises
-            is DraftValidation.Invalid -> {
-                uiState = uiState.copy(validationMessage = validation.message)
-                return
-            }
-        }
-
-        val now = Instant.now()
-        val performedAt = workoutPerformedAt(uiState.draftDate, now, ZoneId.systemDefault())
-        if (performedAt == null) {
-            uiState = uiState.copy(validationMessage = INVALID_WORKOUT_DATE)
-            return
-        }
-        val session = WorkoutSession(
-            // Separate saves on the same past date must remain distinct sessions.
-            id = now.toEpochMilli(),
-            performedAt = performedAt,
-            notes = uiState.draftNotes.trim(),
-            exercises = cleanedExercises,
-        )
+        val draft = currentDraft()
+        val session = pendingSave.prepare(draft) { message ->
+            uiState = uiState.copy(validationMessage = message)
+        } ?: return
         uiState = uiState.copy(draftBusy = true, draftStorageError = null, validationMessage = null)
         strengthSnapshotGate.beginWorkoutSave()
         reloadStrengthHistory()
-        draftCommands.trySend(DraftCommand.Save(session))
+        draftCommands.trySend(DraftCommand.Save(session, draft))
     }
 
     private fun updateExercise(exerciseId: Long, transform: (DraftExercise) -> DraftExercise) {
@@ -493,7 +476,10 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         val previous = currentDraft()
         uiState = uiState.update().copy(validationMessage = null)
         val next = currentDraft()
-        if (next != previous) persistDraft(next)
+        if (next != previous) {
+            pendingSave.clear()
+            persistDraft(next)
+        }
     }
 
     private fun persistDraft(draft: WorkoutDraft) {
@@ -512,8 +498,6 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     companion object {
-        private const val INVALID_WORKOUT_DATE = "Choose today or an earlier valid workout date."
-
         fun factory(application: Application): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {

@@ -257,10 +257,10 @@ internal fun CardioHistoryRecord(
             val summary = details ?: "Details unavailable. The saved entry is unchanged."
             if (inCalendar) {
                 Text(summary, style = MaterialTheme.typography.bodyMedium)
-                Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(time), style = MaterialTheme.typography.bodySmall)
+                Text(DateFormat.getTimeInstance(DateFormat.SHORT).inZone(entry.zoneId).format(time), style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(summary)
-                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(time))
+                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).inZone(entry.zoneId).format(time))
             }
         }
     }

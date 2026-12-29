@@ -165,7 +165,7 @@ private fun StrengthSessionItem(row: StrengthSessionRow) {
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            StrengthHeading("Session ${row.ordinal} · ${strengthDateTime(point.performedAt, sessionId = point.sessionId)}")
+            StrengthHeading("Session ${row.ordinal} · ${strengthDateTime(point.heaviestActual)}")
             if (point.heaviestActual.load.value == 0.0) {
                 Text("Most reps: ${setSummary(point.mostReps)}")
                 return@Column

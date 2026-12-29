@@ -35,7 +35,7 @@ internal fun cardioProgressMetrics(entries: List<CardioEntry>, kind: CardioKind)
         }.orEmpty()
         val time = clock(entry.durationSeconds)
         val converted = unit != null && unit.name != entry.distanceUnit
-        val workout = ChartWorkout.Cardio(entry.id, entry.recordedAt)
+        val workout = ChartWorkout.Cardio(entry.id, entry.recordedAt, entry.localDate)
         amounts += ProgressPoint(workout, amount, if (converted) "$original · $time$extra" else "$time$extra")
         rates += ProgressPoint(workout, rate, "$original · $time$extra")
         durations += ProgressPoint(workout, seconds, "$original$extra")

@@ -56,6 +56,8 @@ internal data class ReviewSet(
     val name: String,
     val set: WorkoutSet,
     val movement: Movement,
+    val savedAt: Long,
+    val zoneId: String?,
 )
 
 internal fun reviewableSets(
@@ -72,7 +74,12 @@ internal fun reviewableSets(
             for ((position, set) in exercise.sets.withIndex()) {
                 if (set.reps !in 1..10 || !set.weight.isFinite() || set.weight < 0) continue
                 if (set.weight == 0.0 && !bodyweight) continue
-                add(ReviewSet(SetKey(session.id, index, position), session.performedAt, exercise.name, set, movement))
+                add(
+                    ReviewSet(
+                        SetKey(session.id, index, position), session.performedAt, exercise.name,
+                        set, movement, session.savedAt, session.zoneId,
+                    ),
+                )
             }
         }
     }
@@ -143,12 +150,12 @@ internal fun SetReviewDialog(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReviewChoice(row: ReviewSet, current: Confirmation, update: (Confirmation) -> Unit) {
-    val formatter = if (isBackdatedWorkout(row.key.sessionId, row.performedAt)) {
+    val formatter = if (isBackdatedWorkout(row.savedAt, row.performedAt)) {
         DateFormat.getDateInstance(DateFormat.MEDIUM)
     } else {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
     }
-    val date = formatter.format(Date(row.performedAt))
+    val date = formatter.inZone(row.zoneId).format(Date(row.performedAt))
     val description = "Set ${row.key.setIndex + 1} · ${standardNumber(row.set.weight)} lb × ${row.set.reps}"
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(row.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)

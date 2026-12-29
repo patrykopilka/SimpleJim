@@ -86,7 +86,6 @@ import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.model.WorkoutExercise
 import com.simplejim.tracker.model.WorkoutSession
-import com.simplejim.tracker.isBackdatedWorkout
 import com.simplejim.tracker.motion.HowToButton
 import com.simplejim.tracker.scoring.isLegacyBenchName
 import com.simplejim.tracker.standards.ExerciseCatalog
@@ -107,13 +106,9 @@ import com.simplejim.tracker.ui.theme.Masthead
 import com.simplejim.tracker.ui.theme.SetLine
 import com.simplejim.tracker.ui.theme.logBorder
 import com.simplejim.tracker.ui.theme.logEdge
-import java.text.DateFormat
-import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -1022,11 +1017,4 @@ private fun StatusCard(
             }
         }
     }
-}
-
-private fun formatSessionDate(session: WorkoutSession): String {
-    val format = if (isBackdatedWorkout(session.id, session.performedAt)) {
-        DateFormat.getDateInstance(DateFormat.MEDIUM)
-    } else SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault())
-    return format.format(Date(session.performedAt))
 }
