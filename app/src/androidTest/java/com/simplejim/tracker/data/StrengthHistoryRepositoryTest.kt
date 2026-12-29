@@ -70,7 +70,7 @@ class StrengthHistoryRepositoryTest {
                 // Compare complete rows, including the exact original JSON of invalid sets.
                 assertEquals(originalSessions, database.originalSessions())
                 assertEquals(token, repository.readDraft().token)
-                assertEquals(payload, repository.readDraft().payloadJson)
+                assertEquals(payload, WorkoutDraftJson.encode(requireNotNull(repository.readDraft().draft)))
             }
         }
     }

@@ -56,7 +56,7 @@ class BackdatedWorkoutTest {
                     localDate = date, zoneId = zone.id,
                 )
                 token = repository.commitWorkout(workout, token, restored).token
-                assertNull(repository.readDraft().payloadJson)
+                assertNull(repository.readDraft().draft)
             }
             val history = repository.loadWorkouts()
             assertEquals(original, repository.loadWorkouts().first())
