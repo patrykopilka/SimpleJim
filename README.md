@@ -52,3 +52,21 @@ The resulting debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Use only
 - [Rules for AI agents](AGENTS.md) and [prompts](docs/ai-prompts.md)
 
 SimpleJim does not send workouts to a SimpleJim service. Workouts and drafts are stored in local Room/SQLite. Android's own backup or device transfer may apply depending on device settings; see [data and privacy](docs/architecture-and-data.md#data-and-privacy).
+
+## Licence
+
+SimpleJim is licensed under the [GNU General Public License version 3 (GPL 3.0)](LICENSE).
+
+The bundled fonts and 3D gym equipment keep their own licences.
+
+| Font | Credit | Licence |
+| --- | --- | --- |
+| Bangers | The Bangers Project Authors | [SIL Open Font License 1.1](app/src/main/assets/licenses/bangers.txt) |
+| Permanent Marker | Font Diner, Inc. | [Apache License 2.0](app/src/main/assets/licenses/permanentmarker.txt) |
+| Uncial Antiqua | Brian J. Bonislawsky (Astigmatic) | [SIL Open Font License 1.1](app/src/main/assets/licenses/uncialantiqua.txt) |
+
+SimpleJim adapts 3D models from devteamdrew’s gym3d via Mustafa Cihat Aykaş’s TalkToFit 3D Exercises. The [MIT licence notices for both projects](app/src/main/assets/licenses/gym-machines.txt) cover the following equipment.
+
+- **Benches** for flat, incline and military presses and preacher curls
+- **Upper body and general equipment** including the Smith machine, cable tower, lat pulldown, shoulder press and pads for the chest press and row
+- **Leg machines** for leg presses, hack squats, leg extensions, and seated and lying leg curls

@@ -29,7 +29,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 - [ ] **0.1 Tidy the repository.** Areas: `docs`. Needs: nothing.
   Close the old draft pull requests 6, 7 and 8, whose work has since been merged another way, and remove the leftover `SimpleJim-main/` folder.
   *Done when:* the old pull requests are closed with a short note, and no document links to the removed folder. **Owner:** confirm before anything is closed.
-- [ ] **0.2 Add the GPL 3.0 licence.** Areas: `docs`. Needs: nothing.
+- [x] **0.2 Add the GPL 3.0 licence.** Areas: `docs`. Needs: nothing.
   *Done when:* `LICENSE` holds the full official text, the README names it, and bundled fonts and gym machines are listed with their own licences.
 - [ ] **0.3 Upgrade the build tools.** Areas: `build`. Needs: nothing.
   Target Android 16 (API 36), current stable Kotlin, Compose, Room, and KSP instead of kapt. Move versions to one catalog file.
