@@ -25,6 +25,10 @@ android {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", file("schemas").absolutePath)
+}
+
 dependencies {
     implementation(project(":domain"))
     implementation(libs.room.runtime)

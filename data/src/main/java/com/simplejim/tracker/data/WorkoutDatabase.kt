@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [WorkoutSessionEntity::class, WorkoutDraftEntity::class, CardioEntryEntity::class],
     version = 3,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun workoutDao(): WorkoutDao
