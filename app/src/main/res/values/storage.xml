@@ -1,7 +1,7 @@
 <resources>
     <string name="opening_history">Opening workout history…</string>
-    <string name="open_failed">Could not open workout history. Check free space and try again. Do not uninstall or clear app data.</string>
-    <string name="storage_blocked">Workout storage may be damaged. SimpleJim stopped to protect your history. Do not uninstall or clear app data.</string>
+    <string name="open_failed">Could not open workout history. Try again. If the problem continues, keep the app installed and report the error. Do not clear app data.</string>
+    <string name="storage_blocked">SimpleJim could not verify your workout storage. It stopped to protect your history. Do not uninstall or clear app data.</string>
     <string name="storage_retry">Try again</string>
     <string name="storage_full">There is not enough space to upgrade workout history. Free up space and try again. Do not clear SimpleJim data or uninstall the app.</string>
     <string name="review_input_failed">SimpleJim could not preserve your saved reviews. The upgrade stopped to protect your history. Try again without clearing app data or uninstalling.</string>

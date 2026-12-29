@@ -99,6 +99,27 @@ class StorageProtectionTest {
         }
     }
 
+    @Test fun emptyMainWithRollbackJournalIsAmbiguousEvenWithoutAnOpenMarker() {
+        for (previouslyOpened in listOf(false, true)) fixture { name, file ->
+            val marker = File(context.noBackupFilesDir, "$name.opened")
+            if (previouslyOpened) check(marker.createNewFile())
+            check(file.createNewFile())
+            val journal = File(file.path + "-journal")
+            val evidence = "invented journal".encodeToByteArray()
+            journal.writeBytes(evidence)
+            repeat(2) {
+                val factory = PreservingOpenHelper()
+                val attempt = runCatching { open(name, factory) {} }
+                assertTrue(attempt.exceptionOrNull() is android.database.sqlite.SQLiteDatabaseCorruptException)
+                assertTrue(factory.unavailable.value)
+                assertEquals(previouslyOpened, marker.exists())
+                assertTrue(file.exists())
+                assertEquals(0L, file.length())
+                assertArrayEquals(evidence, journal.readBytes())
+            }
+        }
+    }
+
     @Test fun missingDatabaseWithTransactionEvidenceIsPreserved() = fixture { name, file ->
         val wal = File(file.path + "-wal")
         val evidence = "invented sidecar".toByteArray()

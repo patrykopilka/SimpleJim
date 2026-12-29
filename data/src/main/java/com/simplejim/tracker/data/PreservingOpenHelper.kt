@@ -68,6 +68,9 @@ class PreservingOpenHelper : SupportSQLiteOpenHelper.Factory {
             @Synchronized
             private fun open(writable: Boolean): SupportSQLiteDatabase {
                 checkAvailable()
+                // Missing markers are possible on upgrades or restores. Even on the
+                // first open, preserve a journal beside an empty file before SQLite
+                // gets a chance to discard it. See docs/architecture-and-data.md.
                 if (!checked && file.length() == 0L && (
                     marker.exists() || listOf("-wal", "-shm", "-journal").any { File(file.path + it).length() > 0 }
                 )) stop()
