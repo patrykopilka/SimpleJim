@@ -6,6 +6,7 @@ import com.simplejim.tracker.data.CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutExercise
 import com.simplejim.tracker.data.WorkoutSession
 import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.motion.Machine
 import com.simplejim.tracker.motion.MotionCatalog
 import com.simplejim.tracker.standards.ExerciseCatalog
 import com.simplejim.tracker.standards.ExerciseTemplate
@@ -125,6 +126,8 @@ class WorkoutCalendarTest {
     }
 
     private companion object {
-        val motions = MotionCatalog.parse(File("src/main/assets/${MotionCatalog.ASSET}").readText())
+        val motions = MotionCatalog.parse(
+            File("src/main/assets/${MotionCatalog.ASSET}").readText(), File("src/main/assets/${Machine.ASSET}").readBytes(),
+        )
     }
 }

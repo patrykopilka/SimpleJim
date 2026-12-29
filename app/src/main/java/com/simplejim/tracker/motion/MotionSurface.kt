@@ -51,6 +51,17 @@ internal class MotionSurface(context: Context, private val onFailure: () -> Unit
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = resize(texture, width, height)
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = resize(texture, width, height)
 
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        // TextureView can restore the layer at full view size without a size callback.
+        // Reapply the drawing limit after that traversal, including when paused.
+        if (visibility == VISIBLE && isAvailable && min(width, height) > MAX_PIXELS) {
+            post {
+                if (windowVisibility == VISIBLE) surfaceTexture?.let { resize(it, width, height) }
+            }
+        }
+    }
+
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         // The texture must stay until the drawing thread has let go of it. If that thread has stopped, it already has.
         return !worker.post {

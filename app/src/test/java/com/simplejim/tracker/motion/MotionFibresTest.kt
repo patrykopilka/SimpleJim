@@ -1,7 +1,6 @@
 package com.simplejim.tracker.motion
 
 import androidx.compose.ui.graphics.Color
-import java.io.File
 import kotlin.math.abs
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
@@ -9,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionFibresTest {
-    private val catalog = MotionCatalog.parse(File("src/main/assets/${MotionCatalog.ASSET}").readText())
+    private val catalog = readCatalog()
 
     @Test
     fun everyPictureHasOnlyGoodNumbers() {

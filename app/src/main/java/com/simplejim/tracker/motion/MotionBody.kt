@@ -277,8 +277,9 @@ internal class Body(val motion: Motion, val pose: Pose) {
 internal sealed class Part(val color: GearColor, val held: Boolean, val ride: Boolean)
 internal class Rod(val a: Vec, val b: Vec, val radius: Double, color: GearColor, held: Boolean, ride: Boolean) :
     Part(color, held, ride)
-internal class Box(val center: Vec, val axes: List<Vec>, val size: Vec, color: GearColor, held: Boolean, ride: Boolean) :
-    Part(color, held, ride)
+internal class Box(
+    val center: Vec, val axes: List<Vec>, val size: Vec, val skin: Machine?, color: GearColor, held: Boolean, ride: Boolean,
+) : Part(color, held, ride)
 internal class Disc(val center: Vec, val axis: Vec, val radius: Double, val width: Double, color: GearColor, held: Boolean, ride: Boolean) :
     Part(color, held, ride)
 
@@ -292,7 +293,7 @@ internal fun Body.equipment(): List<Part> {
             val yaw = g.yaw * DEGREES * flip
             val x = Vec(cos(tilt) * cos(yaw), sin(tilt), -sin(yaw) * cos(tilt))
             val z = Vec(sin(yaw), 0.0, cos(yaw))
-            out += Box(find(g.box, flip), listOf(x, z cross x, z), g.size!!, g.color ?: GearColor.Pad, g.held, g.ride)
+            out += Box(find(g.box, flip), listOf(x, z cross x, z), g.size!!, g.skin, g.color ?: GearColor.Pad, g.held, g.ride)
         } else if (g.disc != null) {
             val axis = g.axisHand?.let { side(it, flip).axis } ?: Vec(g.axis.x, g.axis.y, g.axis.z * flip).unit()
             out += Disc(find(g.disc, flip).plus(axis, g.shift), axis, g.radius, g.width, g.color ?: GearColor.Plate, g.held, g.ride)

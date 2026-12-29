@@ -233,7 +233,7 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
             val middle = clear(c.plus(n, r).mix(a.mix(b, .5), max(s.cut, fore * (1 - j / 4.0))), way, r, more(j))
             even(
                 arrayOf(
-                    clear(a, p, .054), clear(a.mix(middle, .5), (p + n).unit(), r + .004, more(j)), middle,
+                    clear(a, p, .054 * BALL), clear(a.mix(middle, .5), (p + n).unit(), r + .004 * BALL, more(j)), middle,
                     clear(middle.mix(b, .5), (q + n).plus((b - c).square(arm.axis), outward).unit(), r, more(j)), b,
                 ),
                 0, .6 + .4 * lift,
@@ -320,7 +320,7 @@ internal class Net(private val strip: Strip, private val side: LifterSide, priva
                     val c = arm.start.plus(arm.axis, ((q - arm.start) dot arm.axis).coerceIn(0.0, over.down * arm.length * w))
                     val d = q - c
                     val z = d.length()
-                    val r = .054 + (over.ball - .054) * w - (if (i < N - 1) 0.0 else .006) -
+                    val r = .054 * BALL + (over.ball - .054 * BALL) * w - (if (i < N - 1) 0.0 else .006) -
                         nearer[j] * w * if (i < N - 1) 1.0 else .3
                     points[i * N + j] = if (z < r) c.plus(d.plus(to, (r - z) * .65).unit(), r) else q
                 }

@@ -17,7 +17,9 @@ class MotionRendererTest {
     @Test
     fun everyExerciseDrawsAFigure() {
         val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
-        val catalog = MotionCatalog.parse(assets.open(MotionCatalog.ASSET).bufferedReader().use { it.readText() })
+        val catalog = MotionCatalog.parse(
+            assets.open(MotionCatalog.ASSET).bufferedReader().use { it.readText() }, assets.open(Machine.ASSET).use { it.readBytes() },
+        )
         val ink = Color(0xFFF1F5FC)
         val colors = MotionColors.of(Design.Kilo, Color(0xFF1B212C), ink, dark = true)
         var nanos = 0L

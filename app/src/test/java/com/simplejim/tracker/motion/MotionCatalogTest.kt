@@ -7,8 +7,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+internal fun readCatalog() =
+    MotionCatalog.parse(File("src/main/assets/${MotionCatalog.ASSET}").readText(), File("src/main/assets/${Machine.ASSET}").readBytes())
+
 class MotionCatalogTest {
-    private val catalog = MotionCatalog.parse(File("src/main/assets/${MotionCatalog.ASSET}").readText())
+    private val catalog = readCatalog()
 
     @Test
     fun everyExerciseIsReadOnce() {
