@@ -1,5 +1,7 @@
 package com.simplejim.tracker.data
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,6 +16,7 @@ import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.validateForSave
 import com.simplejim.tracker.withRepsInput
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -26,6 +29,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+
+/** A migration fixture must not inspect the installed application's preference files. */
+internal fun isolatedMigration(context: Context, name: String) =
+    WorkoutDatabase.MIGRATION_3_4(object : ContextWrapper(context) {
+        override fun getDataDir() = File(context.cacheDir, name)
+    })
 
 @RunWith(AndroidJUnit4::class)
 class WorkoutDraftMigrationTest {
@@ -270,6 +279,55 @@ class WorkoutDraftMigrationTest {
         }
     }
 
+    @Test
+    fun sessionKeyOverflowEvenOnDeletedHistoryDoesNotChangeTheEditor() = runBlocking<Unit> {
+        memory().useDb { database ->
+            val repository = WorkoutRepository(database)
+            val first = entered("first")
+            val saved = repository.commitWorkout(first.sessionAt(1), repository.readDraft().token, first)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE workout SET session_key=9223372036854775807, deleted_at=2 WHERE status='done'",
+            )
+            val draft = entered("second")
+            val token = repository.writeDraft(saved.token, draft)
+            val result = runCatching { repository.commitWorkout(draft.sessionAt(3), token, draft) }
+            assertTrue(result.exceptionOrNull() is ArithmeticException)
+            assertEquals(StoredDraft(token, draft), repository.readDraft())
+            assertTrue(repository.loadWorkouts().isEmpty())
+        }
+    }
+
+    @Test
+    fun exhaustedRevisionFailsEveryTransitionWithoutLosingTheDraft() = runBlocking<Unit> {
+        memory().useDb { database ->
+            val repository = WorkoutRepository(database)
+            val draft = entered("keep")
+            repository.writeDraft(repository.readDraft().token, draft)
+            val db = database.openHelper.writableDatabase
+            db.execSQL("UPDATE workout SET revision=9223372036854775807 WHERE draft_slot=1")
+            val before = repository.readDraft()
+            assertEquals(Long.MAX_VALUE, before.revision)
+            assertTrue(runCatching { repository.writeDraft(before.token, entered("edit")) }.isFailure)
+            assertTrue(runCatching { repository.writeDraft(before.token, null) }.isFailure)
+            assertTrue(runCatching { repository.commitWorkout(draft.sessionAt(1), before.token, draft) }.isFailure)
+            assertEquals(before, repository.readDraft())
+            assertTrue(repository.loadWorkouts().isEmpty())
+        }
+    }
+
+    @Test
+    fun missingSlotIsAnIntegrityFailureAndCannotRestartTheRevision() = runBlocking<Unit> {
+        memory().useDb { database ->
+            val repository = WorkoutRepository(database)
+            val token = repository.readDraft().token
+            val db = database.openHelper.writableDatabase
+            db.execSQL("DELETE FROM workout WHERE draft_slot=1")
+            assertTrue(runCatching { repository.readDraft() }.isFailure)
+            assertTrue(runCatching { repository.writeDraft(token, entered("lost slot")) }.isFailure)
+            db.query("SELECT id FROM workout").use { assertEquals(0, it.count) }
+        }
+    }
+
     private fun WorkoutDatabase.enteredIds(): List<String> = openHelper.readableDatabase.query(
         "SELECT s.id FROM workout_exercise e JOIN set_entry s ON s.workout_exercise_id = e.id " +
             "WHERE s.raw_load <> '' ORDER BY e.position, s.position",
@@ -315,6 +373,6 @@ class WorkoutDraftMigrationTest {
 
     private fun open(name: String) = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
         .addCallback(WorkoutDatabase.INITIALIZE)
-        .addMigrations(WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, WorkoutDatabase.MIGRATION_3_4(context))
+        .addMigrations(WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, isolatedMigration(context, name))
         .build()
 }

@@ -108,7 +108,7 @@ class StrengthHistoryRepositoryTest {
             }
             val database = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
                 .addMigrations(
-                    WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, WorkoutDatabase.MIGRATION_3_4(context),
+                    WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, isolatedMigration(context, name),
                 ).build()
             try {
                 test(database)
