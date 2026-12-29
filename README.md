@@ -48,6 +48,7 @@ The resulting debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Use only
 - [Build, install and upgrade](docs/build-and-update.md)
 - [Architecture and data](docs/architecture-and-data.md)
 - [Testing and migration fixtures](docs/testing.md)
-- [Roadmap](docs/roadmap.md)
+- [Overall plan](docs/architecture.md) and [roadmap](docs/roadmap.md)
+- [Rules for AI agents](AGENTS.md) and [prompts](docs/ai-prompts.md)
 
 SimpleJim does not send workouts to a SimpleJim service. Workouts and drafts are stored in local Room/SQLite. Android's own backup or device transfer may apply depending on device settings; see [data and privacy](docs/architecture-and-data.md#data-and-privacy).

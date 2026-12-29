@@ -4,11 +4,13 @@
 | --- | --- |
 | Log a lift, repeat a set, or resume unfinished work | [Workout guide](workout-guide.md) |
 | Build, install, or update without uninstalling | [Build and update](build-and-update.md) |
-| Understand Room, draft ordering, migration, or privacy | [Architecture and data](architecture-and-data.md) |
+| Understand today's Room tables, draft ordering, migration, or privacy | [Architecture and data](architecture-and-data.md) |
 | Run checks or decide what remains unverified | [Testing and evidence](testing.md) |
 | Rehearse an in-place upgrade with synthetic data | [Android smoke and migration protocol](android-smoke.md) |
 | Read per-exercise strength history and understand estimates | [Strength history calculations](strength-history.md) |
-| See what is intentionally not shipped | [Roadmap](roadmap.md) |
+| See the overall plan and every product decision | [Architecture](architecture.md) |
+| See what is being built next, and what is not planned | [Roadmap](roadmap.md) |
+| Start or prompt an AI agent | [AI prompts](ai-prompts.md) and [AGENTS.md](../AGENTS.md) |
 
 ## Keep this documentation accurate
 
