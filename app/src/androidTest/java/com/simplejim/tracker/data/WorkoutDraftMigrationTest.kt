@@ -328,6 +328,18 @@ class WorkoutDraftMigrationTest {
         }
     }
 
+    @Test
+    fun editAboveTheRestoreBudgetKeepsThePreviouslyReadableDraft() = runBlocking<Unit> {
+        memory().useDb { database ->
+            val repository = WorkoutRepository(database)
+            val original = entered("last readable draft")
+            val token = repository.writeDraft(repository.readDraft().token, original)
+            val oversized = original.copy(notes = "測".repeat(1_400_000))
+            assertTrue(runCatching { repository.writeDraft(token, oversized) }.isFailure)
+            assertEquals(StoredDraft(token, original), repository.readDraft())
+        }
+    }
+
     private fun WorkoutDatabase.enteredIds(): List<String> = openHelper.readableDatabase.query(
         "SELECT s.id FROM workout_exercise e JOIN set_entry s ON s.workout_exercise_id = e.id " +
             "WHERE s.raw_load <> '' ORDER BY e.position, s.position",

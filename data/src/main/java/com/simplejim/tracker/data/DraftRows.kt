@@ -64,8 +64,29 @@ internal fun SupportSQLiteDatabase.removeDraftRows(id: String) {
 }
 
 /** The migration and editor share the same representation of partial input. */
-internal fun SupportSQLiteDatabase.draftRows(id: String, draft: WorkoutDraft, now: Long) =
+internal fun SupportSQLiteDatabase.draftRows(id: String, draft: WorkoutDraft, now: Long) {
+    requireRestorable(draft.notes)
+    for (exercise in draft.exercises) {
+        requireRestorable(exercise.name)
+        for (set in exercise.sets) {
+            requireRestorable(set.id)
+            requireRestorable(set.weight)
+            requireRestorable(set.reps)
+        }
+    }
     syncRows(id, draft, now, completing = false)
+}
+
+// Do not acknowledge a new edit that the bounded reader could never reopen. A UTF-16
+// code unit costs at most three bytes in UTF-8, so ordinary edits need no extra query.
+private fun SupportSQLiteDatabase.requireRestorable(text: String) {
+    if (text.length <= MAX_FIELD_BYTES / 3) return
+    require(text.length <= MAX_FIELD_BYTES)
+    query("SELECT length(CAST(? AS BLOB))", arrayOf(text)).use {
+        check(it.moveToFirst())
+        require(it.getLong(0) <= MAX_FIELD_BYTES)
+    }
+}
 
 // validateForSave has already rejected partial placeholders and invalid completed values.
 internal fun SupportSQLiteDatabase.saveDraftRows(id: String, draft: WorkoutDraft, now: Long) =
