@@ -81,14 +81,14 @@ class CardioLoggingSmokeTest {
             CardioEntryEntity(
                 treadmill.id, treadmill.recordedAt, "TREADMILL", 1575L,
                 distanceThousandths = 2500L, distanceUnit = "MILE", inclineThousandths = -1500L,
-            ),
+            ).stamped(),
             treadmill,
         )
         assertEquals(
             CardioEntryEntity(
                 stairs.id, stairs.recordedAt, "STAIRS", 930L,
                 floorThousandths = 70500L, levelThousandths = 7000L,
-            ),
+            ).stamped(),
             stairs,
         )
 
@@ -104,15 +104,13 @@ class CardioLoggingSmokeTest {
             compose.waitUntil(5_000) { compose.onAllNodes(calendar).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(calendar).performClick()
 
-            fun day(entry: CardioEntryEntity) =
-                Instant.ofEpochMilli(entry.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-            val date = day(stairs).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+            val date = requireNotNull(stairs.localDate).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
             val cell = hasContentDescription("$date, ", substring = true) and
                 hasContentDescription("Cardio", substring = true)
             compose.waitUntil(5_000) { compose.onAllNodes(cell).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(cell).performScrollTo().performClick()
             assertStairs()
-            if (day(treadmill) == day(stairs)) assertTreadmill()
+            if (treadmill.localDate == stairs.localDate) assertTreadmill()
         }
 
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -179,14 +177,14 @@ class CardioLoggingSmokeTest {
             CardioEntryEntity(
                 run.id, run.recordedAt, "OUTDOOR_RUN", 1692L,
                 distanceThousandths = 4200L, distanceUnit = "KILOMETER",
-            ),
+            ).stamped(),
             run,
         )
         assertEquals(
             CardioEntryEntity(
                 walk.id, walk.recordedAt, "OUTDOOR_WALK", 3750L,
                 distanceThousandths = 3750L, distanceUnit = "MILE",
-            ),
+            ).stamped(),
             walk,
         )
 
@@ -195,6 +193,11 @@ class CardioLoggingSmokeTest {
             assertHistoryRow(walk.id, "Outdoor walk · 1:02:30", "3.75 mi · 16:40/mi average")
             assertHistoryRow(run.id, "Outdoor run · 28:12", "4.2 km · 6:43/km average")
         }
+    }
+
+    private fun CardioEntryEntity.stamped(): CardioEntryEntity {
+        val local = Instant.ofEpochMilli(recordedAt).atZone(ZoneId.systemDefault())
+        return copy(localDate = local.toLocalDate(), zoneId = local.zone.id)
     }
 
     private fun assertHistoryRow(id: String, title: String, details: String) {
