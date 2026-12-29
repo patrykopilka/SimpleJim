@@ -90,6 +90,7 @@ class LifterProfileDialogTest {
         compose.onNodeWithText("Under 18", substring = true).performScrollTo().assertIsDisplayed()
         enter("Age (years)", "32")
         enter("Bodyweight (lb)", "400")
+        field("Bodyweight (lb)").performImeAction()
         compose.onNodeWithText("use 135 kg", substring = true).performScrollTo().assertIsDisplayed()
         click("Cancel")
         compose.onNodeWithText("Lifter profile").assertDoesNotExist()
