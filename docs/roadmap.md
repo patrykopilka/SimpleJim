@@ -43,7 +43,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 - [x] **0.6 Split the code into `:domain`, `:data` and `:app`.** Areas: all except `docs`. Needs: 0.3, 0.4. Runs alone.
   Move files only. No behaviour changes.
   *Done when:* `:domain` has no Android imports, all tests pass unchanged apart from package names, the app behaves the same, and the automatic checks and the test command in AGENTS.md cover all three modules.
-- [ ] **0.7 First steps in Android Studio.** Areas: `docs`. Needs: 0.3.
+- [x] **0.7 First steps in Android Studio.** Areas: `docs`. Needs: 0.3.
   [Follow the guide](first-steps-in-android-studio.md) to install Android Studio, open the project, run on an emulator and a phone, then change one word and see it.
   *Done when:* the owner has followed it to the end.
 
