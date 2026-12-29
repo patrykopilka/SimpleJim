@@ -1,0 +1,111 @@
+package com.simplejim.tracker.data
+
+import androidx.sqlite.db.SupportSQLiteDatabase
+import java.nio.charset.Charset
+import java.util.UUID
+
+internal const val MAX_FIELD_BYTES = 4 * 1024 * 1024
+private const val CHUNK_BYTES = 512 * 1024
+
+/** Select only bounded BLOBs. TEXT substr counts code points and stops at a literal NUL. */
+internal fun SupportSQLiteDatabase.largeText(
+    table: String,
+    column: String,
+    key: Any,
+    maxBytes: Int = MAX_FIELD_BYTES,
+): String? {
+    val source = SqlText(this, table, column, key)
+    if (source.size > maxBytes) return null
+    val bytes = ByteArray(source.size)
+    for (offset in bytes.indices step CHUNK_BYTES) source.read(offset).copyInto(bytes, offset)
+    return String(bytes, Charset.forName(textEncoding()))
+}
+
+private fun SupportSQLiteDatabase.textEncoding() = query("PRAGMA encoding").use {
+    check(it.moveToFirst())
+    it.getString(0)
+}
+
+private class SqlText(
+    private val db: SupportSQLiteDatabase,
+    table: String,
+    column: String,
+    private val key: Any,
+) {
+    // Table and column come only from the schema, never from stored content.
+    private val value = "CAST($column AS BLOB)"
+    private val row = "FROM $table WHERE id=?"
+    val size = db.query("SELECT length($value) $row", arrayOf(key)).use {
+        check(it.moveToFirst() && !it.isNull(0))
+        it.getInt(0)
+    }
+
+    fun read(offset: Int) = db.query(
+        "SELECT substr($value,?,?) $row", arrayOf(offset + 1, CHUNK_BYTES, key),
+    ).use {
+        check(it.moveToFirst())
+        it.getBlob(0)
+    }
+}
+
+internal fun SupportSQLiteDatabase.preserveColumn(
+    table: String, column: String, key: Any, reason: String, now: Long,
+    workoutId: String? = null, cardioId: String? = null, source: String = table,
+) {
+    val text = SqlText(this, table, column, key)
+    parts(source, key.toString(), text.size, reason, now, workoutId, cardioId, textEncoding(), text::read)
+}
+
+internal fun SupportSQLiteDatabase.preserve(
+    source: String, key: String, payload: ByteArray, reason: String, now: Long,
+    workoutId: String? = null, cardioId: String? = null, encoding: String = "UTF-8",
+) {
+    parts(source, key, payload.size, reason, now, workoutId, cardioId, encoding) {
+        payload.copyOfRange(it, minOf(it + CHUNK_BYTES, payload.size))
+    }
+}
+
+private fun SupportSQLiteDatabase.parts(
+    source: String, key: String, size: Int, reason: String, now: Long,
+    workoutId: String?, cardioId: String?, encoding: String, read: (Int) -> ByteArray,
+) {
+    val count = maxOf(1, (size + CHUNK_BYTES - 1) / CHUNK_BYTES)
+    for (part in 0 until count) {
+        val bytes = if (size == 0) byteArrayOf() else read(part * CHUNK_BYTES)
+        check(bytes.size == minOf(CHUNK_BYTES, size - part * CHUNK_BYTES))
+        val id = UUID.randomUUID().toString()
+        execSQL(
+            """INSERT INTO legacy_unreadable
+               (id,source,original_key,part,part_count,byte_count,payload,encoding,reason,
+                workout_id,cardio_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            arrayOf(id, source, key, part, count, size, bytes, encoding, reason, workoutId, cardioId, now, now),
+        )
+        query("SELECT payload FROM legacy_unreadable WHERE id=?", arrayOf(id)).use {
+            check(it.moveToFirst() && it.getBlob(0).contentEquals(bytes))
+        }
+    }
+}
+
+internal fun SupportSQLiteDatabase.recoveryBytes(source: String, key: String, maxBytes: Int): ByteArray? {
+    query(
+        """SELECT part,part_count,byte_count,payload FROM legacy_unreadable
+           WHERE source=? AND original_key=? AND resolved_at IS NULL ORDER BY part""",
+        arrayOf(source, key),
+    ).use { cursor ->
+        if (!cursor.moveToFirst()) return null
+        val size = cursor.getInt(2)
+        if (size !in 0..maxBytes) return null
+        val result = ByteArray(size)
+        val count = cursor.getInt(1)
+        var next = 0
+        var offset = 0
+        do {
+            check(cursor.getInt(0) == next++ && cursor.getInt(1) == count && cursor.getInt(2) == size)
+            val bytes = cursor.getBlob(3)
+            bytes.copyInto(result, offset)
+            offset += bytes.size
+        } while (cursor.moveToNext())
+        check(next == count && offset == size)
+        return result
+    }
+}
