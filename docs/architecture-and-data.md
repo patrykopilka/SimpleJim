@@ -1,5 +1,7 @@
 # Architecture and data
 
+This page describes the app as it works today. The [architecture plan](architecture.md) describes where it is going.
+
 ## How a workout moves through the app
 
 ```text
