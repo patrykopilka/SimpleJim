@@ -9,14 +9,18 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +28,45 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CardioNavigationTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test
+    fun trackControlsStayInsideSystemBars() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            selectTab("Track")
+            val save = hasText("Save Workout", substring = true) and hasClickAction()
+            compose.waitUntil(5_000) { compose.onAllNodes(save).fetchSemanticsNodes().isNotEmpty() }
+            val controls = listOf(hasContentDescription("Appearance"), save).map {
+                compose.onNode(it).assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            }
+            scenario.onActivity { activity ->
+                val window = activity.window.decorView
+                val bars = requireNotNull(ViewCompat.getRootWindowInsets(window)).getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+                )
+                for (bounds in controls) {
+                    assertTrue(
+                        "Control $bounds overlaps $bars",
+                        bounds.top >= bars.top && bounds.bottom <= window.height - bars.bottom &&
+                            bounds.left >= bars.left && bounds.right <= window.width - bars.right,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun backFromCalendarReturnsToHistory() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            selectTab("History")
+            val calendar = hasText("Calendar") and isEnabled()
+            compose.waitUntil(5_000) { compose.onAllNodes(calendar).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(calendar).performClick()
+            compose.onNode(hasText("Workout calendar")).assertIsDisplayed()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNode(hasText("History") and isSelectable()).assertIsSelected()
+            compose.onNode(calendar).assertIsDisplayed()
+        }
+    }
 
     @Test
     fun strengthBackAndCardioKeepSeparateEditorsAcrossTabChanges() {

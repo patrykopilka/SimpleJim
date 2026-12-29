@@ -238,8 +238,10 @@ class StrengthHomeTest {
         scrollTo("Paused Bench Press · 212 lb × 1")
         compose.runOnIdle { confirmations.value = mapOf(SetKey(2, 0, 0) to Confirmation(false)) }
         scrollTo("No score in the last 90 days")
-        scrollTo("No recent score")
+        // Scrolling up to the last line can leave the all-time result above the viewport.
+        scrollTo("Overall strength · All-time best")
         find("99.97 · Advanced").assertIsDisplayed()
+        find("No recent score").assertIsDisplayed()
     }
 
     @Test

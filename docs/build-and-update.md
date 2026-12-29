@@ -4,20 +4,22 @@
 
 | Component | Requirement |
 | --- | --- |
-| Android | Android 8.0+ (API 26 minimum), compile and target SDK 34 |
-| Java | JDK 17; select it as Android Studio’s Gradle JDK |
-| Gradle | 8.7 via the **root** checked-in wrapper |
-| Android Gradle Plugin | 8.4.2 |
-| Kotlin / Compose compiler | Kotlin 1.9.24 / Compose compiler 1.5.14 |
-| Android SDK Build-Tools | 34.0.0 |
-| Compose BOM / Room | Compose BOM 2024.06.00 / Room 2.6.1 |
+| Android | Android 8.0+ (API 26 minimum), target Android 16 (API 36), compile SDK 37.1 |
+| Android Studio | [Quail 4 (2026.1.4) or newer](https://developer.android.com/build/releases/about-agp#api-level-support) |
+| Java | JDK 17 |
+| Gradle | 9.6.1 via the **root** checked-in wrapper |
+| Android Gradle Plugin | 9.4.1 with built-in Kotlin |
+| Kotlin and Compose compiler plugin | 2.5.0 |
+| Android SDK Build-Tools | 36.0.0 |
+| Compose BOM | 2026.12.00 |
+| Room and KSP | Room 2.8.5 with KSP 2.3.16 |
 
-Version pins live in the root and app Gradle files and the root wrapper properties. The first build normally needs network access to fetch the Gradle distribution and dependencies from configured official repositories. This is a developer build-time requirement, not an app runtime requirement.
+Compose needs SDK 37.1 to compile. You can still install the app on Android 8 and newer. Use [the version catalog](../gradle/libs.versions.toml) for plugin and library versions and [the wrapper properties](../gradle/wrapper/gradle-wrapper.properties) for Gradle. The first build downloads dependencies from the configured repositories. The app itself works offline.
 
 ## In Android Studio
 
 1. Open the repository root, not the legacy nested directory.
-2. Select JDK 17 for Gradle. Install Android SDK Platform 34 and Build-Tools 34.0.0 through SDK Manager if they are missing.
+2. Select JDK 17 for Gradle. In SDK Manager, select **Show Package Details** and install Android SDK Platform 37.1 and Build-Tools 36.0.0. For the Android 16 checks, use a separate API 36 emulator.
 3. Sync the Gradle project. Select the `app` run configuration and a test emulator or Android device.
 4. Use **Run** for a test installation when it will not overwrite real data with an incompatible build. For any update against existing history, follow the signing and migration guidance below.
 

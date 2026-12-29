@@ -34,7 +34,7 @@ If internet access or data collection is ever added, it stays off until a person
 - Android only until version 1.0 is right. iPhone is considered after that.
 - Native Kotlin with Jetpack Compose and Room. Android 8 (API 26) and newer.
 - Improve the existing app. The scoring and 3D exercise code stays. Storage is reworked first, then the screens.
-- Google Play requires apps to [target Android 16 (API 36)](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en). The app targets API 34 today, so the toolchain is upgraded first.
+- The app targets Android 16 (API 36). The [build guide](build-and-update.md#toolchain) lists the SDK and tools needed to compile it.
 
 **Builder's calls:** current stable Kotlin, KSP instead of kapt, one version catalog (`gradle/libs.versions.toml`), kotlinx.serialization for files, manual dependency wiring in one `AppContainer` instead of a framework. Avoid new libraries unless they remove real work. Every added library must be compatible with GPL 3.0 and must not add the internet permission.
 
