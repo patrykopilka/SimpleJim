@@ -13,7 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.CardioDao
-import com.simplejim.tracker.data.CardioEntryEntity
+import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule

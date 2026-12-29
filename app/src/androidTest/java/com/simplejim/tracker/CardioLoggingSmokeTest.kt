@@ -23,7 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.simplejim.tracker.data.CardioEntryEntity
+import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutDatabase
 import java.time.Instant
 import java.time.ZoneId

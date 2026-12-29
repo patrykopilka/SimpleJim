@@ -1,5 +1,7 @@
 package com.simplejim.tracker.data
 
+import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.strength.legacyStrengthSets
 import org.junit.Assert.assertEquals

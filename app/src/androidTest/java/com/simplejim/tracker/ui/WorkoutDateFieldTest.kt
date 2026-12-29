@@ -16,7 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import java.time.LocalDate
 import java.time.ZoneId

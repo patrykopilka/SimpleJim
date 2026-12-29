@@ -4,7 +4,6 @@ import javax.xml.parsers.DocumentBuilderFactory
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.ksp)
 }
 
 android {
@@ -104,6 +103,9 @@ androidComponents {
 }
 
 dependencies {
+    implementation(project(":domain"))
+    implementation(project(":data"))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -116,11 +118,9 @@ dependencies {
     implementation(libs.compose.icons)
     implementation(libs.material)
 
-    implementation(libs.room.runtime)
-    ksp(libs.room.compiler)
-
     testImplementation(libs.junit)
     testImplementation(libs.json)
+    androidTestImplementation(libs.room.runtime)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.junit)

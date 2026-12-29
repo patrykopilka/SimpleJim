@@ -38,7 +38,7 @@ An optional local catalog adds exercise templates and the original table compari
 Open this repository root in Android Studio Quail 4 or newer with JDK 17, Android SDK Platform 37.1 and Build-Tools 36.0.0. The pinned Gradle wrapper is at the root. The app requires Android 8.0 (API 26) or newer.
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :domain:test :data:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug
 ```
 
 The resulting debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Use this locally signed file on a disposable emulator. Never uninstall or clear data to bypass a signing mismatch. See [build and update](docs/build-and-update.md) for the full install and migration checklist. This repository documents source and debug builds, not a Play Store release.

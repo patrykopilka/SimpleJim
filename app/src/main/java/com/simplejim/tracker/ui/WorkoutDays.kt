@@ -1,8 +1,8 @@
 package com.simplejim.tracker.ui
 
 import com.simplejim.tracker.ChartWorkout
-import com.simplejim.tracker.data.CardioEntryEntity
-import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.cardio.CardioEntry
+import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.motion.MotionCatalog
 import com.simplejim.tracker.motion.Muscle
 import com.simplejim.tracker.scoring.Lift
@@ -24,7 +24,7 @@ internal enum class WorkoutGroup(val label: String) {
 
 internal data class WorkoutDay(
     val sessions: List<WorkoutSession>,
-    val cardio: List<CardioEntryEntity>,
+    val cardio: List<CardioEntry>,
     val groups: List<WorkoutGroup>,
 ) {
     val workoutCount get() = sessions.size + cardio.size
@@ -42,7 +42,7 @@ internal fun workoutDays(
     zone: ZoneId,
     motions: MotionCatalog?,
     catalog: ExerciseCatalog,
-    cardio: List<CardioEntryEntity> = emptyList(),
+    cardio: List<CardioEntry> = emptyList(),
 ): Map<LocalDate, WorkoutDay> {
     fun day(time: Long) = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
     val lifts = history.groupBy { day(it.performedAt) }

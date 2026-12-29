@@ -3,7 +3,7 @@
 Run on an isolated Android API 26+ emulator or a dedicated test phone. The automated test creates one synthetic workout; do not run it against a personal workout database.
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebugAndroidTest
+./gradlew :domain:test :data:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebugAndroidTest
 ./gradlew :app:connectedDebugAndroidTest
 ```
 

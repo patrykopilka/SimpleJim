@@ -1,26 +1,15 @@
 package com.simplejim.tracker.ui
 
 import com.simplejim.tracker.ChartWorkout
+import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.DistanceUnit
-import com.simplejim.tracker.data.CardioEntryEntity
+import com.simplejim.tracker.cardio.canChart
+import com.simplejim.tracker.cardio.progressIn
 import java.text.NumberFormat
 import kotlin.math.roundToLong
 
-// CardioInput allows six digits for hours and nine digits before the decimal point.
-private const val MAX_DURATION = 1_000_000L * 3600L - 1
-private const val MAX_QUANTITY = 999_999_999_999L
-
-internal fun CardioEntryEntity.canChart(activity: CardioKind): Boolean {
-    if (kind != activity.name || id.isBlank() || recordedAt <= 0 || durationSeconds !in 1..MAX_DURATION) return false
-    return if (activity == CardioKind.STAIRS) {
-        (floorThousandths ?: 0L) in 1..MAX_QUANTITY
-    } else {
-        (distanceThousandths ?: 0L) in 1..MAX_QUANTITY && DistanceUnit.entries.any { it.name == distanceUnit }
-    }
-}
-
-internal fun cardioProgressMetrics(entries: List<CardioEntryEntity>, kind: CardioKind): List<ProgressMetric> {
+internal fun cardioProgressMetrics(entries: List<CardioEntry>, kind: CardioKind): List<ProgressMetric> {
     val sessions = entries.filter { it.canChart(kind) }.sortedWith(compareBy({ it.recordedAt }, { it.id }))
     if (sessions.isEmpty()) return emptyList()
 
@@ -32,23 +21,12 @@ internal fun cardioProgressMetrics(entries: List<CardioEntryEntity>, kind: Cardi
     val durations = mutableListOf<ProgressPoint>()
     for (entry in sessions) {
         val seconds = entry.durationSeconds.toDouble()
-        val amount: Double
-        val rate: Double
-        val original: String
-        if (unit == null) {
-            val floors = requireNotNull(entry.floorThousandths)
-            amount = floors / 1000.0
-            rate = floors * 60.0 / (1000.0 * seconds)
-            original = "${decimal(floors)} floors"
+        val (amount, rate) = entry.progressIn(unit)
+        val original = if (unit == null) {
+            "${decimal(requireNotNull(entry.floorThousandths))} floors"
         } else {
             val source = DistanceUnit.valueOf(requireNotNull(entry.distanceUnit))
-            val distance = requireNotNull(entry.distanceThousandths)
-            // Divide once for each metric so a half-second pace still rounds as it does in history.
-            val micrometers = distance * source.millimetersPerUnit
-            val perUnit = 1000.0 * unit.millimetersPerUnit
-            amount = micrometers / perUnit
-            rate = seconds * perUnit / micrometers
-            original = "${decimal(distance)} ${source.shortLabel()}"
+            "${decimal(requireNotNull(entry.distanceThousandths))} ${source.shortLabel()}"
         }
         val extra = when (kind) {
             CardioKind.STAIRS -> entry.levelThousandths?.let { " · Level ${decimal(it)}" }

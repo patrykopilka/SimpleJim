@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.simplejim.tracker.data.AppearancePreferences
 
 internal enum class Appearance(val key: String, val label: String) {
     System("system", "Follow system"),
@@ -59,25 +60,27 @@ internal enum class Appearance(val key: String, val label: String) {
     }
 }
 
-internal class AppearanceSettings(private val preferences: SharedPreferences) {
+internal class AppearanceSettings(private val preferences: AppearancePreferences) {
+    constructor(preferences: SharedPreferences) : this(AppearancePreferences(preferences))
+
     var current by mutableStateOf(readAppearance())
         private set
 
-    var design by mutableStateOf(Design.fromKey(preferences.all["design"]))
+    var design by mutableStateOf(Design.fromKey(preferences.designKey))
         private set
 
     fun selectDesign(value: Design) {
-        preferences.edit().putString("design", value.key).apply()
+        preferences.saveDesign(value.key)
         design = value
     }
 
     private fun readAppearance(): Appearance {
-        val key = preferences.all["theme"]
+        val key = preferences.themeKey
         return Appearance.entries.firstOrNull { it.key == key } ?: Appearance.System
     }
 
     fun select(appearance: Appearance) {
-        preferences.edit().putString("theme", appearance.key).apply()
+        preferences.saveTheme(appearance.key)
         current = appearance
     }
 }

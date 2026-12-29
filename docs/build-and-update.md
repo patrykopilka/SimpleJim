@@ -36,7 +36,7 @@ Each has its own storage. The old Standards Dev (`com.simplejim.tracker.standard
 ## Command line
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :domain:test :data:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug
 # Optional: builds the instrumentation APK; it does not run its tests.
 ./gradlew :app:assembleDebugAndroidTest
 # Runs instrumentation on a connected disposable emulator or test phone.
@@ -47,11 +47,11 @@ On Windows, use `gradlew.bat`. The app APK is `app/build/outputs/apk/debug/app-d
 
 ## GitHub builds
 
-[Android verification](../.github/workflows/android-verification.yml) builds the app, runs the unit tests and runs [all device tests on a new Android 16 emulator](testing.md#automatic-android-tests) for app pull requests targeting `main`. Gradle checks every app variant's merged manifest, including permissions from libraries. GitHub also inspects the compiled preview APK. The preview uses the verification run number as its Android version code. Use a new run for a higher number.
+[Android verification](../.github/workflows/android-verification.yml) runs unit tests in all three modules, builds the app and runs [all device tests on a new Android 16 emulator](testing.md#automatic-android-tests) for app pull requests targeting `main`. Gradle checks every app variant's merged manifest, including permissions from libraries. GitHub also inspects the compiled preview APK. The preview uses the verification run number as its Android version code. Use a new run for a higher number.
 
 [SimpleJim Test](../.github/workflows/sign-test.yml) runs separately after a successful build from this repository. It checks the APK’s package, build number, resources and permissions again before signing and verifying the certificate. The only allowed permission is the app’s own AndroidX receiver permission. The signer runs the workflow and checker from the default branch, without running the contributor’s code.
 
-The bot links the download on the matching open pull request for 30 days. The database version and schema ID come from Room’s generated preview code. If Room changes that output format, verification stops until the reader is updated. Follow the [update checklist](install-test-build.md#update-without-losing-the-test-history) before switching builds. To build from `main`, use **Actions → Android verification → Run workflow** and download **SimpleJim-Test.apk** from the following **SimpleJim Test** run.
+The bot links the download on the matching open pull request for 30 days. The database version and schema ID come from Room’s generated preview code in `:data`. If Room changes that output format, verification stops until the reader is updated. Follow the [update checklist](install-test-build.md#update-without-losing-the-test-history) before switching builds. To build from `main`, use **Actions → Android verification → Run workflow** and download **SimpleJim-Test.apk** from the following **SimpleJim Test** run.
 
 Forks run verification only. To sign one, a maintainer must review the exact code and build workflow, then choose **Actions → SimpleJim Test → Run workflow** on `main`. Enter the successful verification run ID and the full reviewed head commit SHA. The signer checks both against GitHub. Recheck the changes if the commit moves.
 

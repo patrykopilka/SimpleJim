@@ -84,8 +84,8 @@ import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
 import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.cardio.CardioViewModel
-import com.simplejim.tracker.data.WorkoutExercise
-import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.model.WorkoutExercise
+import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.isBackdatedWorkout
 import com.simplejim.tracker.motion.HowToButton
 import com.simplejim.tracker.scoring.isLegacyBenchName

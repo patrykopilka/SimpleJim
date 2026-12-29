@@ -47,6 +47,8 @@ The regression tests cover a treadmill retry after a stair save for both a rejec
 
 [Android verification](../.github/workflows/android-verification.yml) runs on pull requests to `main` and on manual runs. Changes limited to `docs/`, root Markdown files and `LICENSE` skip the automatic build.
 
+The build runs `:domain:test` for plain Kotlin, `:data:testDebugUnitTest` for storage and `:app:testDebugUnitTest` for app behaviour. The device tests stay together in `app/src/androidTest` so migration, repository and screen tests run against the same build.
+
 The Ubuntu runner installs the Android 16 (API 36) x86_64 image and grants its own user access to hardware acceleration through `/dev/kvm`. The [test script](../.github/scripts/run_device_tests.sh) starts an empty Pixel 6 emulator, checks its name and Android version, installs both debug APKs and runs every Android test. This includes Room migrations, database transactions, workout logging, navigation and exercise graphics. The emulator uses software graphics and is discarded after the run.
 
 Open **Checks → Unit tests, APKs and Android 16 device tests** on the pull request. Look for the test count in the run summary. If a test fails, open the emulator step and search for the failing test name. The raw test report, when available, is also saved as **android-test-logs** for seven days. For startup failures, check SDK installation, KVM access and the emulator warnings in that step.
@@ -57,7 +59,7 @@ To repeat the full check on Linux with KVM and the Android SDK configured, use a
 
 ```sh
 sdkmanager "platform-tools" "emulator" "system-images;android-36;default;x86_64"
-./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+./gradlew :domain:test :data:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 bash .github/scripts/run_device_tests.sh
 ```
 
@@ -68,7 +70,7 @@ bash .github/scripts/run_device_tests.sh
 Use the dedicated emulator after verifying its serial and the app and test package IDs. The following commands build both APKs and exercise an already installed, matching debug pair.
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
+./gradlew :app:assembleDebug :domain:test :data:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
 adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
   com.simplejim.tracker.local.test/androidx.test.runner.AndroidJUnitRunner
 ```
@@ -77,10 +79,10 @@ adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
 
 At [`2aba66d`](https://github.com/patrykopilka/SimpleJim/commit/2aba66d24fd738041dc76661a9c53d9df8020132), the local command `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed all 31 JVM tests and built the debug app APK. The JVM suite covers set validation and draft handling (10), strength calculations (9), labels (4), charts (5), and stale strength reads (3).
 
-[Android verification](../.github/workflows/android-verification.yml) runs manually or on pull requests targeting `main` that touch the configured app, build, or workflow paths. It installs SDK Platform 37.1 and Build-Tools 36.0.0, then runs the following command on Ubuntu with JDK 17.
+[Android verification](../.github/workflows/android-verification.yml) runs manually or on pull requests targeting `main` that touch the configured app, build, or workflow paths. It installs SDK Platform 37.1 and Build-Tools 36.0.0 on Ubuntu with JDK 17. The unit tests and debug builds can be run locally with the same tasks.
 
 ```sh
-./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+./gradlew --no-daemon :domain:test :data:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
 The [successful strength history job for PR #9](https://github.com/patrykopilka/SimpleJim/actions/runs/43777919142/job/137141765774) packaged both APKs. That earlier workflow did not run Android tests or publish APKs. Today's [build workflow](build-and-update.md#github-builds) requires the device suite to pass before publishing SimpleJim Test.

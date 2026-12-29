@@ -31,7 +31,7 @@ Work on one item at a time. If a claimed item has had no activity for 7 days, as
 Run this before asking for a review, unless you only changed documents:
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+./gradlew :domain:test :data:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
 ## Never
