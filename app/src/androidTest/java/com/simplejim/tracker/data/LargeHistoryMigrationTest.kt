@@ -157,12 +157,12 @@ class LargeHistoryMigrationTest {
                     }
                     val id = BASE_TIME + i
                     db.execSQL("INSERT INTO workout_sessions VALUES(?,?,?,?)",
-                        arrayOf(id, id, if (i == 0) large else "", details))
+                        arrayOf<Any>(id, id, if (i == 0) large else "", details))
                 }
                 repeat(1_500) { i ->
                     db.execSQL(
                         "INSERT INTO cardio_entries VALUES(?,?,'OUTDOOR_RUN',1500,5000,'KILOMETER',NULL,NULL,NULL)",
-                        arrayOf("synthetic-$i", BASE_TIME + i),
+                        arrayOf<Any>("synthetic-$i", BASE_TIME + i),
                     )
                 }
                 db.setTransactionSuccessful()

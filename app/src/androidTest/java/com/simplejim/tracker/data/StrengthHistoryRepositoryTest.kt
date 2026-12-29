@@ -101,7 +101,7 @@ class StrengthHistoryRepositoryTest {
                 for (row in original) {
                     db.execSQL(
                         "INSERT INTO workout_sessions VALUES (?, ?, ?, ?)",
-                        arrayOf(row.id, row.performedAt, row.notes, row.exercisesJson),
+                        arrayOf<Any>(row.id, row.performedAt, row.notes, row.exercisesJson),
                     )
                 }
                 db.version = 1
