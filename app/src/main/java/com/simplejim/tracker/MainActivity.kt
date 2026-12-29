@@ -11,6 +11,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.core.view.WindowCompat
 import com.simplejim.tracker.cardio.CardioViewModel
+import com.simplejim.tracker.data.AppearancePreferences
 import com.simplejim.tracker.ui.SimpleJimApp
 import com.simplejim.tracker.ui.theme.AppearanceSettings
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
@@ -24,7 +25,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val appearance = AppearanceSettings(getSharedPreferences("appearance", MODE_PRIVATE))
+        val appearance = AppearanceSettings(AppearancePreferences(this))
         // Let the app's own background show through even in three-button navigation.
         val transparent = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = transparent, navigationBarStyle = transparent)

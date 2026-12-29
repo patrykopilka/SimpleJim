@@ -25,7 +25,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.data.WorkoutRepository
-import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.model.WorkoutSet
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

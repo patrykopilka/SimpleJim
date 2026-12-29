@@ -11,9 +11,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.simplejim.tracker.data.WorkoutExercise
-import com.simplejim.tracker.data.WorkoutSession
-import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.model.WorkoutExercise
+import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.legacyBenchSessions
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.SetKey

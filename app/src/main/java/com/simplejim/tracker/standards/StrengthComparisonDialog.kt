@@ -108,14 +108,6 @@ internal fun StrengthComparisonDialog(
     }
 }
 
-private fun LiftRating.valueFor(target: String): BigDecimal? = when {
-    unit == target -> value
-    unit == "lb" && target == "ratio" -> value
-    unit == "lb" && target == "kg" -> LifterProfile.convertWeight(value, "lb", "kg")
-    unit == "load-lb" && target == "load-kg" -> LifterProfile.convertWeight(value, "lb", "kg")
-    else -> null
-}
-
 private fun LiftRating.sourceLabel(): String {
     val kind = when {
         unit == "reps" -> "Logged reps"

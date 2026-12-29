@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SimpleJim"
-include(":app")
+include(":app", ":data", ":domain")

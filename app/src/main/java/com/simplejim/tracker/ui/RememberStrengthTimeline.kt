@@ -14,8 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import com.simplejim.tracker.data.CardioEntryEntity
-import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.cardio.CardioEntry
+import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.scoring.AthleteTimeline
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.FoundationalTimeline
@@ -49,7 +49,7 @@ internal fun rememberHomeTimeline(
     lifter: LifterProfile?,
     confirmations: Map<SetKey, Confirmation>,
     legacyBenchSessionIds: Set<Long>,
-    cardio: List<CardioEntryEntity>? = null,
+    cardio: List<CardioEntry>? = null,
     runReviews: Map<String, RunReview> = emptyMap(),
 ): HomeTimeline? = rememberProjection(
     history, lifter, confirmations, legacyBenchSessionIds, cardio, refresh = runReviews,

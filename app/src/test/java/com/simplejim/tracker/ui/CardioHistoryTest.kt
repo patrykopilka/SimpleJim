@@ -1,7 +1,7 @@
 package com.simplejim.tracker.ui
 
 import com.simplejim.tracker.cardio.CardioKind
-import com.simplejim.tracker.data.CardioEntryEntity
+import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

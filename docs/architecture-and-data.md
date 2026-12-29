@@ -14,16 +14,19 @@ WorkoutRepository (Room transactions)
 WorkoutDao → simple_jim.db (SQLite in the app sandbox)
 ```
 
-| Source | Responsibility |
-| --- | --- |
-| `MainActivity.kt`, `ui/SimpleJimApp.kt` | Activity, Compose screens, entry controls and feedback. |
-| `SimpleJimViewModel.kt` | Draft state, exercise IDs, validation, serial draft commands, restore and save. |
-| `ui/CardioScreen.kt`, `cardio/CardioViewModel.kt`, `cardio/CardioInput.kt` | Manual cardio entry, validation and history. |
-| `DraftSet.kt`, `WorkoutDraft.kt` | Raw typed draft values, validation for conversion to a completed set, versioned draft encoding. |
-| `data/WorkoutDatabase.kt`, `WorkoutDao.kt`, `WorkoutRepository.kt` | Storage, queries, migration, draft revision checks and transaction boundaries. |
-| `data/WorkoutModels.kt`, `WorkoutSessionEntity.kt` | Completed session domain model and mapping to stored history. |
+## Where the code lives
 
-All paths above are under `app/src/main/java/com/simplejim/tracker/`. The app is a single Android module using Kotlin, Compose, ViewModel, and Room.
+Open each module under `src/main/java/com/simplejim/tracker/`. The screen code uses both other modules. Storage depends on the workout model in `:domain`. The domain module can run on a plain JVM with no Android or database dependencies.
+
+| Module | Main files and responsibilities |
+| --- | --- |
+| [`:domain`](../domain/src/main/java/com/simplejim/tracker/) | `model/WorkoutModels.kt`, `DraftSet.kt`, `WorkoutDraft.kt` and `WorkoutDate.kt` hold completed workouts, typed drafts, input validation and date rules. |
+| `:domain` | `cardio/` holds activity records, unit conversions and input rules. `strength/`, `scoring/` and `standards/` calculate history, scores and comparisons. |
+| [`:data`](../data/src/main/java/com/simplejim/tracker/) | `data/WorkoutDatabase.kt`, `data/WorkoutDao.kt` and `data/WorkoutRepository.kt` own Room, migrations, draft revisions and transactions. `data/CardioDao.kt` gives callers plain cardio records. |
+| `:data` | `WorkoutDraftJson.kt`, `data/WorkoutJson.kt` and `strength/LegacyStrengthSets.kt` handle draft and workout formats. This module also reads the optional catalog and saves settings and reviews. |
+| [`:app`](../app/src/main/java/com/simplejim/tracker/) | `MainActivity.kt`, `ui/`, `motion/`, `SimpleJimViewModel.kt` and `cardio/CardioViewModel.kt` handle screens, navigation, exercise guides, editor state and the order of saves. |
+
+The app uses plain models for workouts, drafts and cardio. Integration tests in `app/src/androidTest` also open Room directly to check migrations and the original stored rows.
 
 ## Data model
 
@@ -37,7 +40,7 @@ Strength history, strength drafts and cardio history use separate tables. Derive
 
 The [strength dashboard](strength-history.md#strength-dashboard) computes ratings in memory using completed sessions, the current profile and set reviews. App-private preferences store the profile and comparison settings. Removing the profile hides scores and clears the profile fields. Appearance settings and set reviews remain separate.
 
-`ui/SetReviews.kt` stores explicit technique and effort choices in the private `set_reviews` preferences. The key includes the session ID and timestamp, exercise and set positions, name, weight and reps. A review applies only when the source still matches. **Reset** removes that review. These choices leave the saved workout and Room schema unchanged.
+`data/SetReviewStore.kt` stores explicit technique and effort choices in the private `set_reviews` preferences. The key includes the session ID and timestamp, exercise and set positions, name, weight and reps. A review applies only when the source still matches. **Reset** removes that review. These choices leave the saved workout and Room schema unchanged.
 
 On the first successful history load after exercise cleanup, `LegacyBenchSessions.kt` saves the existing Bench Press session IDs in app-private `bench_rollout` preferences before enabling workout entry. An empty set also counts as a completed snapshot. Using session IDs keeps later entries separate even if their workout dates are earlier. This assumes a pause for scoring only. It never infers a test to failure.
 

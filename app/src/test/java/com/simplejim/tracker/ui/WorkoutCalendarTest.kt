@@ -2,10 +2,10 @@ package com.simplejim.tracker.ui
 
 import androidx.compose.ui.graphics.luminance
 import com.simplejim.tracker.ChartWorkout
-import com.simplejim.tracker.data.CardioEntryEntity
-import com.simplejim.tracker.data.WorkoutExercise
-import com.simplejim.tracker.data.WorkoutSession
-import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
+import com.simplejim.tracker.model.WorkoutExercise
+import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.motion.Machine
 import com.simplejim.tracker.motion.MotionCatalog
 import com.simplejim.tracker.standards.ExerciseCatalog

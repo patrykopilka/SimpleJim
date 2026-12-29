@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.cardio.CardioState
-import com.simplejim.tracker.data.CardioEntryEntity
-import com.simplejim.tracker.data.WorkoutExercise
-import com.simplejim.tracker.data.WorkoutSession
-import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
+import com.simplejim.tracker.model.WorkoutExercise
+import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import java.time.LocalDate
 import java.time.ZoneId

@@ -9,9 +9,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftSet
 import com.simplejim.tracker.StrengthHistoryState
-import com.simplejim.tracker.data.WorkoutExercise
-import com.simplejim.tracker.data.WorkoutSession
-import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.model.WorkoutExercise
+import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 
 @Preview(name = "Repeated sets · narrow", widthDp = 288, fontScale = 1.5f)

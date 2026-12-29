@@ -35,6 +35,8 @@ import com.simplejim.tracker.scoring.CHECK_IMPROVEMENT
 import com.simplejim.tracker.scoring.CONFIRM_ABOVE_AGE_GRADE
 import com.simplejim.tracker.scoring.RunPerformance
 import com.simplejim.tracker.scoring.RunReview
+import com.simplejim.tracker.scoring.display
+import com.simplejim.tracker.scoring.scoreText
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale

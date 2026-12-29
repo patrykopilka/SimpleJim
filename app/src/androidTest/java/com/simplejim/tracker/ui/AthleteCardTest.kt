@@ -14,10 +14,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.simplejim.tracker.data.CardioEntryEntity
-import com.simplejim.tracker.data.WorkoutExercise
-import com.simplejim.tracker.data.WorkoutSession
-import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
+import com.simplejim.tracker.model.WorkoutExercise
+import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.scoring.RunningHistory
 import com.simplejim.tracker.scoring.foundationalTimeline

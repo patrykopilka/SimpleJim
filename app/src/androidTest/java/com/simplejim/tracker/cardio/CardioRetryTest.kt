@@ -6,7 +6,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.data.CardioDao
-import com.simplejim.tracker.data.CardioEntryEntity
+import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutDatabase
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers

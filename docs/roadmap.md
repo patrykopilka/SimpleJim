@@ -40,7 +40,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 - [x] **0.5 Run the on-device tests automatically.** Areas: `build`. Needs: 0.3.
   [Android verification](testing.md#automatic-android-tests) runs the full device suite before GitHub signs a test build.
   *Done when:* database, migration and screen tests run in an emulator on every pull request that changes the app, or the item records why that isn't practical and what replaces it.
-- [ ] **0.6 Split the code into `:domain`, `:data` and `:app`.** Areas: all except `docs`. Needs: 0.3, 0.4. Runs alone.
+- [x] **0.6 Split the code into `:domain`, `:data` and `:app`.** Areas: all except `docs`. Needs: 0.3, 0.4. Runs alone.
   Move files only. No behaviour changes.
   *Done when:* `:domain` has no Android imports, all tests pass unchanged apart from package names, the app behaves the same, and the automatic checks and the test command in AGENTS.md cover all three modules.
 - [ ] **0.7 First steps in Android Studio.** Areas: `docs`. Needs: 0.3.

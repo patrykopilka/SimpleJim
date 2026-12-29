@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.simplejim.tracker.ChartWorkout
+import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.cardio.CardioError
 import com.simplejim.tracker.cardio.CardioField
 import com.simplejim.tracker.cardio.CardioKind
@@ -49,7 +50,7 @@ import com.simplejim.tracker.cardio.DisplayedDistance
 import com.simplejim.tracker.cardio.DistanceUnit
 import com.simplejim.tracker.cardio.TimedDistanceEntry
 import com.simplejim.tracker.cardio.StairMachineEntry
-import com.simplejim.tracker.data.CardioEntryEntity
+import com.simplejim.tracker.cardio.canChart
 import java.math.BigDecimal
 import java.text.DateFormat
 import java.util.Date
@@ -230,7 +231,7 @@ internal fun CardioChartScreen(
 
 @Composable
 internal fun CardioHistoryRecord(
-    entry: CardioEntryEntity,
+    entry: CardioEntry,
     inCalendar: Boolean = false,
     highlighted: Boolean = false,
     onChart: (CardioKind) -> Unit,
@@ -265,7 +266,7 @@ internal fun CardioHistoryRecord(
     }
 }
 
-internal fun cardioDetails(entry: CardioEntryEntity, kind: CardioKind?): String? {
+internal fun cardioDetails(entry: CardioEntry, kind: CardioKind?): String? {
     if (kind == null || entry.durationSeconds <= 0) return null
     return when (kind) {
         CardioKind.TREADMILL, CardioKind.OUTDOOR_RUN, CardioKind.OUTDOOR_WALK -> {

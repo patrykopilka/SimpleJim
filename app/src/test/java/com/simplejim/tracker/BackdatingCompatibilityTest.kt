@@ -1,8 +1,8 @@
 package com.simplejim.tracker
 
-import com.simplejim.tracker.data.WorkoutExercise
-import com.simplejim.tracker.data.WorkoutSession
-import com.simplejim.tracker.data.WorkoutSet
+import com.simplejim.tracker.model.WorkoutExercise
+import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.scoring.Lift
 import com.simplejim.tracker.scoring.foundationalTimeline
 import com.simplejim.tracker.standards.LifterProfile

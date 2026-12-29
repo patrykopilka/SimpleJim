@@ -7,28 +7,16 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.data.CardioDao
-import com.simplejim.tracker.data.CardioEntryEntity
-import com.simplejim.tracker.data.WorkoutDatabase
+import com.simplejim.tracker.data.cardioDao
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-internal enum class CardioKind { TREADMILL, STAIRS, OUTDOOR_RUN, OUTDOOR_WALK }
-
-internal data class CardioDraft(
-    val duration: String = "",
-    val distance: String = "",
-    val unit: DistanceUnit = DistanceUnit.MILE,
-    val incline: String = "",
-    val floors: String = "",
-    val level: String = "",
-)
 
 internal data class CardioState(
     val kind: CardioKind = CardioKind.TREADMILL,
     val fieldValues: Map<CardioKind, CardioDraft> = emptyMap(),
     val issues: List<CardioValidationIssue> = emptyList(),
-    val entries: List<CardioEntryEntity> = emptyList(),
+    val entries: List<CardioEntry> = emptyList(),
     val saving: Boolean = false,
     val message: String? = null,
     val historyUnavailable: Boolean = false,
@@ -41,14 +29,14 @@ internal class CardioViewModel(
     application: Application,
     daoProvider: () -> CardioDao,
 ) : AndroidViewModel(application) {
-    constructor(application: Application) : this(application, { WorkoutDatabase.getInstance(application).cardioDao() })
+    constructor(application: Application) : this(application, { cardioDao(application) })
 
     private val dao by lazy(daoProvider)
     var state by mutableStateOf(CardioState())
         private set
 
     // Each form owns its retry ID until the normalized input changes or the save succeeds.
-    private val pendingEntries = mutableMapOf<CardioKind, CardioEntryEntity>()
+    private val pendingEntries = mutableMapOf<CardioKind, CardioEntry>()
     private var historyRequest = 0L
 
     fun select(kind: CardioKind) {
@@ -79,7 +67,7 @@ internal class CardioViewModel(
             ) {
                 is CardioInputResult.Invalid -> return showIssues(parsed.issues)
                 is CardioInputResult.Valid -> parsed.entry.let {
-                    CardioEntryEntity(
+                    CardioEntry(
                         "", 0, kind.name, it.durationSeconds,
                         distanceThousandths = it.distance.thousandths,
                         distanceUnit = it.distance.unit.name,
@@ -96,7 +84,7 @@ internal class CardioViewModel(
             CardioKind.STAIRS -> when (val parsed = CardioInput.stairs(draft.duration, draft.floors, draft.level)) {
                 is CardioInputResult.Invalid -> return showIssues(parsed.issues)
                 is CardioInputResult.Valid -> parsed.entry.let {
-                    CardioEntryEntity(
+                    CardioEntry(
                         "", 0, kind.name, it.durationSeconds,
                         floorThousandths = it.floorThousandths,
                         levelThousandths = it.displayedLevelThousandths,
@@ -140,22 +128,6 @@ internal class CardioViewModel(
             if (request == historyRequest) {
                 state = state.copy(historyUnavailable = true, historyReady = false)
             }
-        }
-    }
-}
-
-internal fun outdoorRecord(kind: CardioKind, draft: CardioDraft): CardioInputResult<CardioEntryEntity> {
-    require(kind == CardioKind.OUTDOOR_RUN || kind == CardioKind.OUTDOOR_WALK)
-    return when (val parsed = CardioInput.outdoor(draft.duration, draft.distance, draft.unit)) {
-        is CardioInputResult.Invalid -> parsed
-        is CardioInputResult.Valid -> parsed.entry.let {
-            CardioInputResult.Valid(
-                CardioEntryEntity(
-                    "", 0, kind.name, it.durationSeconds,
-                    distanceThousandths = it.distance.thousandths,
-                    distanceUnit = it.distance.unit.name,
-                ),
-            )
         }
     }
 }

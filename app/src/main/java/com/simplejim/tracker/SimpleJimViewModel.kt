@@ -10,7 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.data.DraftRevisionConflict
 import com.simplejim.tracker.data.WorkoutRepository
-import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
 import com.simplejim.tracker.strength.StrengthSnapshotGate
@@ -101,18 +101,9 @@ internal data class StrengthHistoryState(
 }
 
 class SimpleJimViewModel(application: Application) : AndroidViewModel(application) {
-    private val comparisons = application.getSharedPreferences("comparison", 0)
-    private var overallSex by mutableStateOf(
-        if (comparisons.getString("group", null) == "F") "F" else "M",
-    )
-    internal var lifter by mutableStateOf(
-        LifterProfile.parse(
-            comparisons.getString("sex", null).orEmpty(),
-            comparisons.getString("age", null).orEmpty(),
-            comparisons.getString("bodyweight", null).orEmpty(),
-            comparisons.getString("weightUnit", null).orEmpty(),
-        ),
-    )
+    private val comparisons = ComparisonPreferences(application)
+    private var overallSex by mutableStateOf(comparisons.readGroup())
+    internal var lifter by mutableStateOf(comparisons.readProfile())
         private set
     internal val referenceSex: String get() = lifter?.sex ?: overallSex
 
@@ -121,19 +112,12 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     internal fun saveVo2Reading(reading: Vo2Reading?) {
         if (reading != null && ((lifter?.age ?: 0) < 18 || !reading.isRecent(LocalDate.now()))) return
-        comparisons.edit().putVo2(reading).apply()
+        comparisons.saveVo2(reading)
         vo2Reading = reading
     }
 
     internal fun setLifterProfile(value: LifterProfile?) {
-        // A null string removes that key. Clearing a profile restores the pre-profile selection.
-        comparisons.edit()
-            .putString("sex", value?.sex)
-            .putString("age", value?.age?.toString())
-            .putString("bodyweight", value?.weight?.toPlainString())
-            .putString("weightUnit", value?.weightUnit)
-            .also { if (value == null) it.putVo2(null) }
-            .apply()
+        comparisons.saveProfile(value)
         if (value == null) vo2Reading = null
         lifter = value
     }
@@ -141,7 +125,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     internal fun selectReferenceSex(group: String) {
         require(group == "M" || group == "F")
         overallSex = group
-        comparisons.edit().putString("group", group).apply()
+        comparisons.saveGroup(group)
     }
 
     private var idCounter = 1L
@@ -247,7 +231,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         val history = repository.loadWorkouts()
         // Take the snapshot before any editor can save a new session, even on a fresh install.
         val legacyBench = withContext(Dispatchers.IO) {
-            legacyBenchSessions(getApplication<Application>().getSharedPreferences("bench_rollout", 0), history)
+            legacyBenchSessions(getApplication<Application>(), history)
         }
         uiState = uiState.copy(history = history, historyReady = true, legacyBenchSessionIds = legacyBench)
         val stored = repository.readDraft()

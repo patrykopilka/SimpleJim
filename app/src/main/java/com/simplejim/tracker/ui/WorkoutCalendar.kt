@@ -68,7 +68,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioState
-import com.simplejim.tracker.data.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.isBackdatedWorkout
 import com.simplejim.tracker.motion.loadMotionCatalog
 import com.simplejim.tracker.standards.ExerciseCatalog

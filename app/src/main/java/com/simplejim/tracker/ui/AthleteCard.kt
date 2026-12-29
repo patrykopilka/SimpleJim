@@ -38,6 +38,9 @@ import com.simplejim.tracker.scoring.RUN_DISTANCE_KM
 import com.simplejim.tracker.scoring.RunPerformance
 import com.simplejim.tracker.scoring.ScoresOnDate
 import com.simplejim.tracker.scoring.adultAthlete
+import com.simplejim.tracker.scoring.display
+import com.simplejim.tracker.scoring.overallReading
+import com.simplejim.tracker.scoring.scoreText
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.standards.StrengthRange
 import com.simplejim.tracker.ui.theme.LogRule
