@@ -50,10 +50,10 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 ## Stage 1: safe storage
 
 - [x] **1.1 New database.** Areas: `storage`. Needs: 0.6. **Highest care.**
-  Build the tables in [section 4](architecture.md#4-data-model) and convert existing test data, including drafts, set reviews and run reviews.
+  Build the [seven active tables](architecture-and-data.md#data-model) and convert existing test data, including drafts, set reviews and run reviews. Add the remaining tables from [section 4](architecture.md#4-data-model) with the features that use them.
   *Done when:* a version 3 database with every kind of data upgrades with nothing lost, unreadable data is kept, half-typed drafts survive closing the app, and today's screens still work on the new tables.
 - [ ] **1.2 Edit, delete and undo workouts.** Areas: `storage`, `history-ui`, `log-ui`. Needs: 1.1.
-  Start with [recovery cleanup](work/1.1.md#before-real-history-or-later-features). Gate editing and deletion on success.
+  Start with [recovery cleanup](work/1.1.md#before-real-history-or-later-features), including a way to resolve unreadable review warnings. Gate editing and deletion on success.
   *Done when:* any saved workout can be edited on the normal logging screen, closing without saving changes nothing, delete and edit can be undone, and scores, charts and the calendar update at once.
 - [ ] **1.3 Edit, delete and undo runs and cardio.** Areas: `storage`, `history-ui`, `log-ui`. Needs: 1.2.
   *Done when:* the same rules hold for all four activity types.
