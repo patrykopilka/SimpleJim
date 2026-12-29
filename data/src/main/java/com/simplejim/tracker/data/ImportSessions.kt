@@ -72,7 +72,7 @@ private fun SupportSQLiteDatabase.importExercises(
             """INSERT INTO workout_exercise (id,workout_id,exercise_id,position,original_position,
                    recorded_name,apply_name_merges,legacy_paused_bench,created_at,updated_at)
                VALUES(?,?,?,?,?,?,0,0,?,?)""",
-            arrayOf(occurrence, workoutId, exerciseFor(exercise.name, now), position,
+            arrayOf<Any>(occurrence, workoutId, exerciseFor(exercise.name, now), position,
                 original.exercise, exercise.name, now, now),
         )
         exercise.sets.forEachIndexed { index, set ->

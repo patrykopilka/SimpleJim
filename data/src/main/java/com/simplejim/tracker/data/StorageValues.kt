@@ -35,11 +35,11 @@ internal fun SupportSQLiteDatabase.exerciseFor(name: String, now: Long): String 
     val id = UUID.randomUUID().toString()
     execSQL(
         "INSERT INTO exercise(id,name,strength_key,archived,created_at,updated_at) VALUES(?,?,?,0,?,?)",
-        arrayOf(id, name, key, now, now),
+        arrayOf<Any>(id, name, key, now, now),
     )
     execSQL(
         "INSERT INTO exercise_alias(id,normalized_name,exercise_id,created_at,updated_at) VALUES(?,?,?,?,?)",
-        arrayOf(UUID.randomUUID().toString(), key, id, now, now),
+        arrayOf<Any>(UUID.randomUUID().toString(), key, id, now, now),
     )
     return id
 }

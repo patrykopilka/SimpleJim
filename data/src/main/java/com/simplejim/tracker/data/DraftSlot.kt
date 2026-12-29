@@ -140,7 +140,7 @@ internal fun SupportSQLiteDatabase.insertEmptySlot(revision: Long, now: Long): D
     execSQL(
         "INSERT INTO workout (id, created_at, updated_at, status, from_v3, zone_inferred, notes, " +
             "details_incomplete, draft_slot, draft_state, revision) VALUES (?, ?, ?, 'draft', 0, 0, '', 0, 1, 'empty', ?)",
-        arrayOf(id, now, now, revision),
+        arrayOf<Any>(id, now, now, revision),
     )
     return DraftToken(id, "empty", revision)
 }

@@ -53,7 +53,7 @@ internal fun SupportSQLiteDatabase.migrateCardio(zone: ZoneId, now: Long) {
                              local_date,zone,zone_inferred,counts,confirmed,all_out,source,
                              details_incomplete,created_at,updated_at)
                            VALUES(?,?,1,?,?,?,?,?,?,?,?,?,?,1,1,0,0,'manual',?,?,?)""",
-                        arrayOf(
+                        arrayOf<Any?>(
                             uuid, entry.id, entry.recordedAt, entry.kind, entry.durationSeconds,
                             entry.distanceThousandths, entry.distanceUnit, entry.inclineThousandths,
                             entry.floorThousandths, entry.levelThousandths, entry.day(zone).toString(),
@@ -137,7 +137,7 @@ private fun SupportSQLiteDatabase.preserveCardio(row: Long, id: String?, now: Lo
                     field.literal.copyInto(bytes, from - offset, from - start, until - start)
                 } else {
                     val sql = "SELECT substr(CAST(${field.column} AS BLOB),?,?) FROM cardio_entries WHERE rowid=?"
-                    query(sql, arrayOf(from - start + 1, until - from, row)).use {
+                    query(sql, arrayOf<Any>(from - start + 1, until - from, row)).use {
                         check(it.moveToFirst())
                         val slice = it.getBlob(0)
                         check(slice.size == until - from)
