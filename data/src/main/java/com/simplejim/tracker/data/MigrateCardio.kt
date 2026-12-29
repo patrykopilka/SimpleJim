@@ -4,6 +4,7 @@ import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.cardio.readableDetails
+import java.nio.charset.Charset
 import java.time.ZoneId
 import java.util.UUID
 
@@ -19,10 +20,19 @@ private fun readable(column: String, value: String = column): String = when (col
     else -> "typeof($value)='integer'"
 }
 
-private val projection = columns.joinToString(",") { "CASE WHEN ${readable(it)} THEN $it END" }
+private fun projected(column: String, value: String = column): String {
+    val field = when (column) {
+        "id", "kind", "distance_unit" -> "CAST($value AS BLOB)"
+        else -> value
+    }
+    return "CASE WHEN ${readable(column, value)} THEN $field END"
+}
+
+private val projection = columns.joinToString(",") { projected(it) }
 private val optionalDamage = columns.drop(4).joinToString(" OR ") { "($it IS NOT NULL AND NOT (${readable(it)}))" }
 
 internal fun SupportSQLiteDatabase.migrateCardio(zone: ZoneId, now: Long) {
+    val charset = textCharset()
     var after: Long? = null
     var copied = 0L
     var quarantined = 0L
@@ -36,13 +46,14 @@ internal fun SupportSQLiteDatabase.migrateCardio(zone: ZoneId, now: Long) {
                 batch++
                 val row = rows.getLong(0)
                 after = row
-                val entry = rows.readCardio()
+                val entry = rows.readCardio(charset)
                 if (entry == null) {
                     preserveCardio(row, null, now)
                     quarantined++
                 } else {
                     val uuid = UUID.randomUUID().toString()
-                    val damaged = rows.getInt(10) != 0 || !entry.readableDetails()
+                    val malformedUnit = !rows.isNull(6) && entry.distanceUnit == null
+                    val damaged = rows.getInt(10) != 0 || malformedUnit || !entry.readableDetails()
                     execSQL(
                         """INSERT INTO cardio_entry
                             (id,entry_key,from_v3,recorded_at,kind,duration_seconds,distance_thousandths,
@@ -67,19 +78,38 @@ internal fun SupportSQLiteDatabase.migrateCardio(zone: ZoneId, now: Long) {
     fun count(sql: String) = compileStatement("SELECT count(*) FROM $sql").use { it.simpleQueryForLong() }
     check(copied + quarantined == count("cardio_entries"))
     check(quarantined == count("legacy_unreadable WHERE source='cardio_entries' AND part=0 AND cardio_id IS NULL"))
-    val same = columns.drop(1).joinToString(" AND ") { column ->
+    check(copied == count("cardio_entry WHERE from_v3=1"))
+    val same = columns.drop(1).filterNot { it == "distance_unit" }.joinToString(" AND ") { column ->
         val valid = readable(column, "old.$column")
         "new.$column IS (CASE WHEN $valid THEN old.$column END)"
     }
-    check(copied == count("cardio_entry new JOIN cardio_entries old ON new.entry_key=old.id WHERE new.from_v3=1 AND $same"))
+    // A malformed optional unit is the only text field that can be omitted from a
+    // copied header. Verify it against the original bytes, even on incomplete rows.
+    query(
+        """SELECT ${projected("distance_unit", "old.distance_unit")}, CAST(new.distance_unit AS BLOB),
+                  new.details_incomplete FROM cardio_entry new JOIN cardio_entries old ON new.entry_key=old.id
+           WHERE new.from_v3=1 AND $same""",
+    ).use { rows ->
+        check(rows.count.toLong() == copied)
+        while (rows.moveToNext()) {
+            val unit = rows.getBlob(0)
+            if (unit != null && unit.exactText(charset) == null) {
+                check(rows.isNull(1) && rows.getInt(2) == 1)
+            } else {
+                check(unit.contentEquals(rows.getBlob(1)))
+            }
+        }
+    }
 }
 
-private fun Cursor.readCardio(): CardioEntry? {
-    if (getString(1).isNullOrBlank() || isNull(2) || isNull(3) || isNull(4)) return null
+private fun Cursor.readCardio(charset: Charset): CardioEntry? {
+    val id = getBlob(1)?.exactText(charset) ?: return null
+    val kind = getBlob(3)?.exactText(charset) ?: return null
+    if (id.isBlank() || isNull(2) || isNull(4)) return null
     fun number(index: Int) = if (isNull(index)) null else getLong(index)
     return CardioEntry(
-        getString(1), getLong(2), getString(3), getLong(4), number(5),
-        getString(6), number(7), number(8), number(9),
+        id, getLong(2), kind, getLong(4), number(5),
+        getBlob(6)?.exactText(charset), number(7), number(8), number(9),
     )
 }
 
@@ -102,10 +132,7 @@ private fun SupportSQLiteDatabase.preserveCardio(row: Long, id: String?, now: Lo
     }
     val header = fields.joinToString(",", postfix = "\n") { "${it.column}:${it.type}:${it.size}" }.encodeToByteArray()
     val data = listOf(Field("", "", header.size, header)) + fields
-    val encoding = query("PRAGMA encoding").use {
-        check(it.moveToFirst())
-        it.getString(0)
-    }
+    val encoding = textCharset().name()
     val reason = if (id == null) "unreadable header" else "unreadable details"
     val size = data.fold(0) { n, field -> Math.addExact(n, field.size) }
     parts("cardio_entries", "rowid:$row", size, reason, now, null, id, "cardio-v1-$encoding") { offset ->

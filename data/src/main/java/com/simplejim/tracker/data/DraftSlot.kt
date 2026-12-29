@@ -47,9 +47,9 @@ private fun SupportSQLiteDatabase.readBlocked(token: DraftToken, retry: Boolean)
         rows.getString(0) to rows.getString(1)
     }
     val blocked = StoredDraft(token, recoveryId = recoveryId)
-    if (!retry) return blocked
+    if (!retry || encoding == "binary") return blocked
     val bytes = recoveryBytes("workout_draft", "1", MAX_FIELD_BYTES) ?: return blocked
-    val decoded = decodeDraft(String(bytes, charset(encoding))) ?: return blocked
+    val decoded = bytes.exactText(charset(encoding))?.let(::decodeDraft) ?: return blocked
     return StoredDraft(storeEditingSlot(token, decoded), decoded)
 }
 

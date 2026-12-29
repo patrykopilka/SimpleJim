@@ -15,15 +15,20 @@ internal fun SupportSQLiteDatabase.largeText(
     maxBytes: Int = MAX_FIELD_BYTES,
 ): String? {
     val source = SqlText(this, table, column, key)
-    if (source.size > maxBytes) return null
+    if (!source.isText || source.size > maxBytes) return null
     val bytes = ByteArray(source.size)
     for (offset in bytes.indices step CHUNK_BYTES) source.read(offset).copyInto(bytes, offset)
-    return String(bytes, Charset.forName(textEncoding()))
+    return bytes.exactText(textCharset())
 }
 
-private fun SupportSQLiteDatabase.textEncoding() = query("PRAGMA encoding").use {
+// Android's TEXT cursor can replace malformed bytes. Decode the raw SQLite bytes and
+// accept only an exact round trip, including when the source really contains U+FFFD.
+internal fun ByteArray.exactText(charset: Charset): String? =
+    String(this, charset).takeIf { it.toByteArray(charset).contentEquals(this) }
+
+internal fun SupportSQLiteDatabase.textCharset(): Charset = query("PRAGMA encoding").use {
     check(it.moveToFirst())
-    it.getString(0)
+    Charset.forName(it.getString(0))
 }
 
 private class SqlText(
@@ -35,9 +40,15 @@ private class SqlText(
     // Table and column come only from the schema, never from stored content.
     private val value = "CAST($column AS BLOB)"
     private val row = "FROM $table WHERE id=?"
-    val size = db.query("SELECT length($value) $row", arrayOf(key)).use {
-        check(it.moveToFirst() && !it.isNull(0))
-        it.getInt(0)
+    val size: Int
+    val isText: Boolean
+
+    init {
+        db.query("SELECT length($value), typeof($column) $row", arrayOf(key)).use {
+            check(it.moveToFirst() && !it.isNull(0))
+            size = it.getInt(0)
+            isText = it.getString(1) == "text"
+        }
     }
 
     fun read(offset: Int) = db.query(
@@ -53,7 +64,8 @@ internal fun SupportSQLiteDatabase.preserveColumn(
     workoutId: String? = null, cardioId: String? = null, source: String = table,
 ) {
     val text = SqlText(this, table, column, key)
-    parts(source, key.toString(), text.size, reason, now, workoutId, cardioId, textEncoding(), text::read)
+    val encoding = if (text.isText) textCharset().name() else "binary"
+    parts(source, key.toString(), text.size, reason, now, workoutId, cardioId, encoding, text::read)
 }
 
 internal fun SupportSQLiteDatabase.preserve(

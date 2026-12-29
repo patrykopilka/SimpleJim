@@ -12,17 +12,27 @@ private const val INSERT_SET = """INSERT INTO set_entry
      load_unit, reps, warm_up, done, created_at, updated_at)
     VALUES(?,?,?,?,?,?,'lb',?,0,1,?,?)"""
 
-// Visit one source row at a time. Large notes never have to cross a CursorWindow here.
+// Do not call getString on a legacy value until its type and encoding are known.
+// Read larger fields separately in bounded slices.
+private fun legacyBytes(column: String) =
+    "CASE WHEN typeof($column)='text' AND length(CAST($column AS BLOB))<=131072 THEN CAST($column AS BLOB) END"
+
 internal fun SupportSQLiteDatabase.migrateSessions(zone: ZoneId, now: Long) {
-    val source = """SELECT id,performed_at,length(CAST(notes AS BLOB)),${inlineText("exercises_json")}
+    val charset = textCharset()
+    val source = """SELECT id,performed_at,${legacyBytes("notes")},${legacyBytes("exercises_json")}
                     FROM workout_sessions ORDER BY id"""
     compileStatement(INSERT_SET).use { insert ->
         query(source).use { rows ->
             while (rows.moveToNext()) {
                 val key = rows.getLong(0)
                 val date = Instant.ofEpochMilli(rows.getLong(1)).atZone(zone).toLocalDate()
-                val largeNote = rows.getLong(2) > MAX_FIELD_BYTES
-                val raw = rows.getString(3) ?: largeText("workout_sessions", "exercises_json", key)
+                fun text(index: Int, column: String) = if (rows.isNull(index)) {
+                    largeText("workout_sessions", column, key)
+                } else {
+                    rows.getBlob(index).exactText(charset)
+                }
+                val readableNote = text(2, "notes") != null
+                val raw = text(3, "exercises_json")
                 val decoded = try {
                     raw?.let(::exercisesFromJson)
                 } catch (_: JSONException) {
@@ -33,12 +43,12 @@ internal fun SupportSQLiteDatabase.migrateSessions(zone: ZoneId, now: Long) {
                     """INSERT INTO workout (id,status,from_v3,session_key,saved_at,performed_at,local_date,
                            zone,zone_inferred,notes,details_incomplete,created_at,updated_at)
                        SELECT ?,'done',1,id,id,performed_at,?,?,1,
-                           CASE WHEN length(CAST(notes AS BLOB))<=? THEN notes ELSE '' END,?,?,?
+                           CASE WHEN ? THEN notes ELSE '' END,?,?,?
                        FROM workout_sessions WHERE id=?""",
-                    arrayOf(id, date.toString(), zone.id, MAX_FIELD_BYTES, decoded.incomplete, now, now, key),
+                    arrayOf<Any>(id, date.toString(), zone.id, readableNote, decoded.incomplete, now, now, key),
                 )
-                if (largeNote) {
-                    preserveColumn("workout_sessions", "notes", key, "large note", now, id, source = "workout_notes")
+                if (!readableNote) {
+                    preserveColumn("workout_sessions", "notes", key, "unreadable or oversized note", now, id, source = "workout_notes")
                 }
                 if (decoded.incomplete) {
                     preserveColumn("workout_sessions", "exercises_json", key, "incomplete exercises", now, id)
@@ -52,10 +62,10 @@ internal fun SupportSQLiteDatabase.migrateSessions(zone: ZoneId, now: Long) {
     query(
         """SELECT 1 FROM workout_sessions o LEFT JOIN workout w ON w.session_key=o.id
            WHERE w.id IS NULL OR w.saved_at!=o.id OR w.performed_at!=o.performed_at OR w.from_v3!=1
-             OR (length(CAST(o.notes AS BLOB))<=? AND CAST(o.notes AS BLOB)!=CAST(w.notes AS BLOB))
+             OR (CAST(o.notes AS BLOB)!=CAST(w.notes AS BLOB) AND (w.notes!='' OR NOT EXISTS
+                 (SELECT 1 FROM legacy_unreadable r WHERE r.workout_id=w.id AND r.source='workout_notes' AND r.part=0)))
              OR (w.details_incomplete=1 AND NOT EXISTS (SELECT 1 FROM legacy_unreadable r
                  WHERE r.workout_id=w.id AND r.source='workout_sessions' AND r.part=0)) LIMIT 1""",
-        arrayOf(MAX_FIELD_BYTES),
     ).use { check(!it.moveToFirst()) { "Workout verification failed" } }
 }
 

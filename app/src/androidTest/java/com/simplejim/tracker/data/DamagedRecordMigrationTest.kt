@@ -88,6 +88,58 @@ class DamagedRecordMigrationTest {
         damagedWorkout(raw)
     }
 
+    @Test fun malformedAndBinaryNotesNeverHideGoodSetsOrReplaceValidUnicode() {
+        val invalid = byteArrayOf(0x4E, 0xFF.toByte())
+        val binary = "notes".encodeToByteArray()
+        val valid = "Valid \uFFFD and 🏋"
+        checkUpgrade(
+            insert = {
+                sql("INSERT INTO workout_sessions VALUES(2,?,CAST(? AS TEXT),?)", at, invalid, "[$squat]")
+                sql("INSERT INTO workout_sessions VALUES(3,?,?,?)", at, binary, "[$squat]")
+                sql("INSERT INTO workout_sessions VALUES(4,?,?,?)", at, valid, "[$squat]")
+            },
+        ) { db ->
+            val saved = WorkoutRepository(db).loadWorkouts()
+            assertEquals(listOf(valid, "", "", ""), saved.map { it.notes })
+            assertTrue(saved.all { !it.hasUnreadableDetails && it.exercises.single().name == "Squat" })
+            db.openHelper.readableDatabase.query(
+                "SELECT payload FROM legacy_unreadable WHERE source='workout_notes' ORDER BY original_key",
+            ).use {
+                assertTrue(it.moveToNext())
+                assertArrayEquals(invalid, it.getBlob(0))
+                assertTrue(it.moveToNext())
+                assertArrayEquals(binary, it.getBlob(0))
+                assertFalse(it.moveToNext())
+            }
+        }
+    }
+
+    @Test fun damagedDraftBytesRemainBlockedAndUnchangedOnRetry() = runBlocking<Unit> {
+        val original = WorkoutDraftJson.encode(draft).encodeToByteArray()
+        val malformed = original.copyOf().apply { this[indexOf('u'.code.toByte())] = 0xff.toByte() }
+        for ((value, bytes) in listOf("?" to original, "CAST(? AS TEXT)" to malformed)) {
+            ReviewFixture().use { f ->
+                f.session(1, "[$squat]")
+                f.sql("INSERT INTO workout_draft VALUES(1,17,$value)", bytes)
+                repeat(2) {
+                    val db = f.open()
+                    val repo = WorkoutRepository(db)
+                    assertEquals(1L, repo.loadWorkouts().single().id)
+                    val blocked = repo.readDraft()
+                    assertTrue(blocked.blocked)
+                    assertEquals(17L, blocked.revision)
+                    assertEquals(blocked, repo.readDraft(retryBlocked = true))
+                    db.openHelper.readableDatabase.query(
+                        "SELECT payload FROM legacy_unreadable WHERE source='workout_draft' AND resolved_at IS NULL",
+                    ).use {
+                        assertTrue(it.moveToFirst())
+                        assertArrayEquals(bytes, it.getBlob(0))
+                    }
+                }
+            }
+        }
+    }
+
     private fun damagedWorkout(raw: ByteArray, blob: Boolean = false, readableSibling: Boolean = false) {
         val value = if (blob) "?" else "CAST(? AS TEXT)"
         checkUpgrade(
