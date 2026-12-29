@@ -56,12 +56,16 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): WorkoutDatabase {
             return instance ?: synchronized(this) {
+                val upgrade = UpgradeToFour(context.applicationContext)
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     WorkoutDatabase::class.java,
                     "simple_jim.db",
                 ).openHelperFactory(safeOpen)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4(context.applicationContext))
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, upgrade)
+                    .addCallback(object : Callback() {
+                        override fun onOpen(db: SupportSQLiteDatabase) = upgrade.opened()
+                    })
                     .addCallback(INITIALIZE)
                     .build().also { instance = it }
             }

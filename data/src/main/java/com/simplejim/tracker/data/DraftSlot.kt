@@ -3,12 +3,10 @@ package com.simplejim.tracker.data
 import android.content.ContentValues
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.simplejim.tracker.WorkoutDraft
-import com.simplejim.tracker.WorkoutDraftJson
 import com.simplejim.tracker.model.WorkoutSession
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
-import org.json.JSONException
 
 internal fun SupportSQLiteDatabase.currentSlot(): DraftToken =
     query(
@@ -50,16 +48,8 @@ private fun SupportSQLiteDatabase.readBlocked(token: DraftToken, retry: Boolean)
     }
     val blocked = StoredDraft(token, recoveryId = recoveryId)
     if (!retry) return blocked
-    val bytes = recoveryBytes("workout_draft", "1", 4 * 1024 * 1024) ?: return blocked
-    val decoded = try {
-        WorkoutDraftJson.decode(String(bytes, charset(encoding)))
-    } catch (_: JSONException) {
-        return blocked
-    } catch (_: IllegalArgumentException) {
-        return blocked
-    } catch (_: java.time.DateTimeException) {
-        return blocked
-    }
+    val bytes = recoveryBytes("workout_draft", "1", MAX_FIELD_BYTES) ?: return blocked
+    val decoded = decodeDraft(String(bytes, charset(encoding))) ?: return blocked
     return StoredDraft(storeEditingSlot(token, decoded), decoded)
 }
 
