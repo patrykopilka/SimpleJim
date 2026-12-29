@@ -31,7 +31,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
   *Done when:* the old pull requests are closed with a short note, and no document links to the removed folder. **Owner:** confirm before anything is closed.
 - [x] **0.2 Add the GPL 3.0 licence.** Areas: `docs`. Needs: nothing.
   *Done when:* `LICENSE` holds the full official text, the README names it, and bundled fonts and gym machines are listed with their own licences.
-- [ ] **0.3 Upgrade the build tools.** Areas: `build`. Needs: nothing.
+- [x] **0.3 Upgrade the build tools.** Areas: `build`. Needs: nothing.
   Target Android 16 (API 36), current stable Kotlin, Compose, Room, and KSP instead of kapt. Move versions to one catalog file.
   *Done when:* all tests pass, existing data opens after an in-place update, content isn't hidden behind system bars, and the back gesture works on every screen.
 - [ ] **0.4 Installable test builds.** Areas: `build`. Needs: 0.3.

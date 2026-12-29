@@ -14,6 +14,15 @@ Use synthetic workouts on an isolated emulator. Check that Home opens without ca
 
 The scoring tests cover per-workout selection, all-time and recent results, direct and substituted lifts, calibration, unscored groups, local calendar cutoffs, future sessions and first rated days. Check that a 90-day-old set appears in both periods and that an older record remains on the radar when the recent score disappears. Expand a group to verify the sets and dates for both periods.
 
+## Android 16 upgrade checks
+
+This example uses two disposable API 36 emulators to keep the test suite separate from the upgrade fixture.
+
+1. On the first emulator, disable backup and restore. Install the previous debug APK, save a strength workout and all four cardio types, then leave a weight such as `102.` unfinished in a new draft. Close and reopen the app.
+2. Confirm the new APK has the same package and signing certificate. Install it with `adb -s "$FIXTURE_SERIAL" install -r app-debug.apk` from the APK folder. Reopen History, Cardio and Track. Compare the saved rows and draft, including IDs, units and revision, and confirm the installation identity is unchanged.
+3. With gesture navigation enabled, swipe back from each tab, a chart opened directly and through the calendar, the exercise picker, the exercise guide and the profile and date dialogs. Check that the keyboard closes before leaving Track. Check the header and Save Workout button with both gestures and three-button navigation.
+4. On the second emulator, install the new app and test APKs and run the [debug suite](#run-the-current-debug-suite). The navigation tests cover the Track controls against system insets and Back from the calendar.
+
 ## Earlier ten-group dashboard checks
 
 The strength dashboard build passed 112 JVM tests and 54 instrumentation tests on a dedicated API 34 emulator with synthetic workouts and a local catalog. A separate clean checkout without private assets passed the 112 JVM tests and built both debug APKs. Debug lint reported zero errors and three warnings. The tests use synthetic standards to exercise the comparison UI independently of the private catalog.
