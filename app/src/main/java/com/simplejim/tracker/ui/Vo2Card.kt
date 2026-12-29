@@ -35,8 +35,10 @@ import com.simplejim.tracker.scoring.RECENT_DAYS
 import com.simplejim.tracker.scoring.ScoresOnDate
 import com.simplejim.tracker.scoring.VO2_INPUT_RANGE
 import com.simplejim.tracker.scoring.Vo2Projection
+import com.simplejim.tracker.scoring.display
 import com.simplejim.tracker.scoring.latestVo2Run
 import com.simplejim.tracker.scoring.projectVo2
+import com.simplejim.tracker.scoring.scoreText
 import com.simplejim.tracker.ui.theme.LogRule
 import com.simplejim.tracker.ui.theme.logBorder
 import com.simplejim.tracker.ui.theme.logEdge

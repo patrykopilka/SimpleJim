@@ -1,5 +1,6 @@
 package com.simplejim.tracker.scoring
 
+import com.simplejim.tracker.standards.LifterProfile
 import kotlin.math.exp
 import kotlin.math.ln
 
@@ -110,4 +111,14 @@ internal fun expectedMaxKg(lift: Lift, athlete: Athlete): Double? {
     val expected = curve.baseKg * exp(curve.b * u + curve.c * u * u) * curve.ageFactor(athlete.age)
     val ratio = benchRatios[lift] ?: return expected
     return expected * if (athlete.sex == Sex.MALE) ratio.male else ratio.female
+}
+
+fun LifterProfile.scoringNote(): String? {
+    if (age < 18) return "Under 18, only personal progress is available."
+    val limits = if (sex == "M") male.weightRangeKg else female.weightRangeKg
+    val kg = weightIn("kg").toDouble()
+    return listOfNotNull(
+        if (age > ageRows.last().age) "Strength benchmarks use the age 77 factor." else null,
+        if (kg !in limits) "Strength benchmarks use ${kg.coerceIn(limits).toInt()} kg. Total loads still use your entered weight." else null,
+    ).joinToString(" ").ifEmpty { null }
 }

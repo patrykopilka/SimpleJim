@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.simplejim.tracker.scoring.scoringNote
 import com.simplejim.tracker.standards.LifterProfile
 import java.math.RoundingMode
 
@@ -163,16 +164,6 @@ internal fun LifterProfileDialog(
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Keep profile") } },
         )
     }
-}
-
-internal fun LifterProfile.scoringNote(): String? {
-    if (age < 18) return "Under 18, only personal progress is available."
-    val limits = if (sex == "M") 55.0..160.0 else 43.0..135.0
-    val kg = weightIn("kg").toDouble()
-    return listOfNotNull(
-        if (age > 77) "Strength benchmarks use the age 77 factor." else null,
-        if (kg !in limits) "Strength benchmarks use ${kg.coerceIn(limits).toInt()} kg. Total loads still use your entered weight." else null,
-    ).joinToString(" ").ifEmpty { null }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

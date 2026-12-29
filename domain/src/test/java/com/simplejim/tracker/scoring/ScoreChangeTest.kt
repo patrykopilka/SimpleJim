@@ -1,14 +1,5 @@
-package com.simplejim.tracker.ui
+package com.simplejim.tracker.scoring
 
-import com.simplejim.tracker.scoring.Confirmation
-import com.simplejim.tracker.scoring.Conversion
-import com.simplejim.tracker.scoring.GroupScore
-import com.simplejim.tracker.scoring.Lift
-import com.simplejim.tracker.scoring.LiftScore
-import com.simplejim.tracker.scoring.MatchedProgress
-import com.simplejim.tracker.scoring.Performance
-import com.simplejim.tracker.scoring.SetKey
-import com.simplejim.tracker.scoring.Variation
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

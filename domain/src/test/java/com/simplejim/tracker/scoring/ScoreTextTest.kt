@@ -1,7 +1,5 @@
-package com.simplejim.tracker.ui
+package com.simplejim.tracker.scoring
 
-import com.simplejim.tracker.scoring.StrengthLevel
-import com.simplejim.tracker.scoring.strengthLevel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
