@@ -28,6 +28,8 @@ Each has its own storage. The old Standards Dev (`com.simplejim.tracker.standard
 
 ## In Android Studio
 
+For a guided first run with screenshots, follow [First steps in Android Studio](first-steps-in-android-studio.md).
+
 1. Open the repository root, not the legacy nested directory.
 2. Select JDK 17 for Gradle. In SDK Manager, select **Show Package Details** and install Android SDK Platform 37.1 and Build-Tools 36.0.0. For the Android 16 checks, use a separate API 36 emulator.
 3. Sync the Gradle project. Select the `app` run configuration and a test emulator or Android device.
