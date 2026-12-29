@@ -16,12 +16,22 @@
 
 Compose needs SDK 37.1 to compile. You can still install the app on Android 8 and newer. Use [the version catalog](../gradle/libs.versions.toml) for plugin and library versions and [the wrapper properties](../gradle/wrapper/gradle-wrapper.properties) for Gradle. The first build downloads dependencies from the configured repositories. The app itself works offline.
 
+## Choose the right build
+
+| Name | Android package | How to get it |
+| --- | --- | --- |
+| SimpleJim Test | `com.simplejim.tracker.preview` | [Signed GitHub download](install-test-build.md) |
+| SimpleJim Local | `com.simplejim.tracker.local` | Android Studio debug build with the local debug key |
+| SimpleJim | `com.simplejim.tracker` | Release build, unsigned here |
+
+Each has its own storage. The old Standards Dev (`com.simplejim.tracker.standardsqa`) and Cardio preview (`com.simplejim.tracker.cardioqa`) packages also remain separate. Keep them installed to retain their histories. Only use made-up data in test builds.
+
 ## In Android Studio
 
 1. Open the repository root, not the legacy nested directory.
 2. Select JDK 17 for Gradle. In SDK Manager, select **Show Package Details** and install Android SDK Platform 37.1 and Build-Tools 36.0.0. For the Android 16 checks, use a separate API 36 emulator.
 3. Sync the Gradle project. Select the `app` run configuration and a test emulator or Android device.
-4. Use **Run** for a test installation when it will not overwrite real data with an incompatible build. For any update against existing history, follow the signing and migration guidance below.
+4. Use **Run** with the debug variant to install **SimpleJim Local**. For updates, follow the signing and migration guidance below.
 
 ## Command line
 
@@ -35,9 +45,17 @@ Compose needs SDK 37.1 to compile. You can still install the app on Android 8 an
 
 On Windows, use `gradlew.bat`. The app APK is `app/build/outputs/apk/debug/app-debug.apk`. The instrumentation APK is a separate package for tests, not an app to install for normal use.
 
+## GitHub builds
+
+[Android verification](../.github/workflows/android-verification.yml) builds the app and runs the unit tests on pull requests targeting `main`. Gradle checks every app variant's merged manifest, including permissions from libraries. GitHub also inspects the compiled preview APK. The preview uses the verification run number as its Android version code. Use a new run for a higher number.
+
+[SimpleJim Test](../.github/workflows/sign-test.yml) runs separately after a successful PR build. It takes the unsigned APK as a file, checks the package, build number, permissions and resources again, signs the APK and verifies the certificate. It runs the workflow and checker from the default branch, without running the contributor's code. The bot links the signed download on the matching open pull request. The build is available for 30 days. To produce a fresh build from `main`, use **Actions → Android verification → Run workflow**. Download **SimpleJim-Test.apk** from the run.
+
+For maintainers, the GitHub environment `simplejim-test` allows only the `main` branch. Its secrets are `PREVIEW_KEYSTORE_BASE64` (base64 PKCS12 file, alias `simplejim-test`) and `PREVIEW_PASSWORD` (store and key password). Keep a private copy outside the project. Never use the real signing key here. A different key breaks updates to existing installations. Check the SHA-256 certificate fingerprint with `apksigner verify --print-certs SimpleJim-Test.apk` against the public fingerprint in the signing workflow.
+
 ## Safe in-place update
 
-The 1.2.0 baseline uses `com.simplejim.tracker`, code 4 and Room schema 2. The current **SimpleJim Standards Dev** build uses `com.simplejim.tracker.standardsqa`, debug code 8 and Room schema 3. It registers both the 1 → 2 draft migration and the 2 → 3 cardio migration. The earlier `com.simplejim.tracker.cardioqa` preview remains a separate installation with its own data. Release metadata still specifies code 4. Do not distribute this preview or install it over a personal copy.
+The original 1.2.0 release used Room schema 2. The current app uses schema 3 with both the 1 → 2 draft migration and the 2 → 3 cardio migration. Release metadata still specifies code 4.
 
 No external tables are needed to build or test the app. The optional debug catalog uses `templates.tsv` and `standards.tsv` in the ignored `app/src/debug/assets/private-standards/` directory. The optional `browse.txt` in that folder lists one exact template name per line for the default picker. A missing, empty, duplicate or unknown-name list falls back to the full catalog. The app still uses every table for Compare. Keep all three files and any APK containing them private. Without catalog assets, Home, Quick add and browsing previously logged exercises still work.
 

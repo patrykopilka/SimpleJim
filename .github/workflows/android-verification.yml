@@ -36,7 +36,7 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
           java -version
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
-            :app:assembleRelease :app:assemblePreview -PtestBuildNumber="$GITHUB_RUN_NUMBER"
+            :app:checkReleaseOffline :app:assemblePreview -PtestBuildNumber="$GITHUB_RUN_NUMBER"
           python3 -B .github/scripts/test_preview.py
           python3 .github/scripts/check_preview.py app/build/outputs/apk/preview/app-preview-unsigned.apk "$GITHUB_RUN_NUMBER"
       - name: Pass only the unsigned preview to the signer
@@ -48,14 +48,3 @@ jobs:
           overwrite: true
           if-no-files-found: error
           retention-days: 2
-
-  # Manual builds can publish from a branch allowed by the test signing environment.
-  # PR builds instead trigger a separate workflow from the default branch.
-  manual-preview:
-    if: github.event_name == 'workflow_dispatch'
-    needs: unit-and-package
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: write
-    uses: ./.github/workflows/sign-test.yml

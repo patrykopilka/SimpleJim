@@ -67,6 +67,6 @@ The additive migration creates `cardio_entries`. It leaves both strength tables 
 
 The app requires no account and has no app backend, sync, telemetry, or declared `INTERNET` permission. Workout history and drafts live in the app’s private SQLite database. The app relies on Android’s application sandbox; it does not add independent database encryption or a workout export function.
 
-The preview debug manifest disables backup. The release manifest retains its existing Android backup setting. Depending on device settings and Android implementation, system backup or device transfer can include app data. This is distinct from SimpleJim running its own cloud service. Clearing app storage or uninstalling can remove local logs, and recovery through the platform is not guaranteed.
+The SimpleJim Test and SimpleJim Local manifests disable backup. The release manifest retains its existing Android backup setting. Depending on device settings and Android implementation, system backup or device transfer can include app data. This is distinct from SimpleJim running its own cloud service. Clearing app storage or uninstalling can remove local logs, and recovery through the platform is not guaranteed.
 
 Fixtures use a different application package and store only the synthetic workout data created in them. Do not execute automated smoke tests against personal history.

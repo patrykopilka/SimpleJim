@@ -2,9 +2,11 @@
 
 SimpleJim is a simple Android gym log. Enter a lift, weight and reps, copy a set when you repeat it, then save the workout to your history. No account is required.
 
-## Development build
+## Try a test build
 
-Use the **app** debug configuration on a disposable emulator. The launcher label is **SimpleJim Standards Dev** and the debug package is `com.simplejim.tracker.standardsqa`. It uses Room schema 3 and has separate storage from the earlier cardio preview. Keep it separate from your personal installation.
+[Install SimpleJim Test on Android](docs/install-test-build.md) from the download link on a pull request. Each new test build updates the previous one. Use invented workouts. The old **Standards Dev** app keeps its own data.
+
+Android Studio's **app** debug configuration runs **SimpleJim Local** on a development device or emulator. It has separate storage and signing from the GitHub build.
 
 Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/themes.md) and set **Follow system**, **Light** or **Dark** independently. SimpleJim remembers both choices across tabs and restarts. **Kilo** is the default. Select **Original** to keep the previous layout.
 
@@ -39,7 +41,7 @@ Open this repository root in Android Studio Quail 4 or newer with JDK 17, Androi
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-The resulting debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Use only the isolated test package. Never uninstall or clear data to bypass a signing mismatch. See [build and update](docs/build-and-update.md) for the full install and migration checklist. This repository documents source and debug builds, not a Play Store release.
+The resulting debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Use this locally signed file on a disposable emulator. Never uninstall or clear data to bypass a signing mismatch. See [build and update](docs/build-and-update.md) for the full install and migration checklist. This repository documents source and debug builds, not a Play Store release.
 
 ## Documentation
 
