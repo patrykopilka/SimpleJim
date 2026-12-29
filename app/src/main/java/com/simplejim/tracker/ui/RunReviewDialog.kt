@@ -68,6 +68,7 @@ internal fun RunReviewDialog(
     onDismiss: () -> Unit,
     enabled: Boolean = true,
     bestRuns: Set<String> = emptySet(),
+    reviews: ReviewViewModel? = null,
 ) {
     // Bring warnings and records to the top once. Keep each row in place as choices change.
     val order = remember(runs.map { it.entry.id }) {
@@ -96,6 +97,7 @@ internal fun RunReviewDialog(
                     Text("Review run", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = onDismiss) { Text("Done") }
                 }
+                if (reviews != null) ReviewNotice(reviews, showRuns = true)
                 LazyColumn {
                     item {
                         Text(

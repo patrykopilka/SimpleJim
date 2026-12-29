@@ -115,6 +115,7 @@ import kotlinx.coroutines.launch
 internal fun SimpleJimApp(
     viewModel: SimpleJimViewModel,
     cardioViewModel: CardioViewModel,
+    reviews: ReviewViewModel,
     appearance: Appearance,
     onAppearanceChange: (Appearance) -> Unit,
     onDesignChange: (Design) -> Unit,
@@ -174,14 +175,14 @@ internal fun SimpleJimApp(
 
             when (selected) {
                 SimpleJimTab.Home -> {
-                    val reviews = rememberSetReviews(state.history)
+                    ReviewNotice(reviews, showHistory = true)
                     var reviewing by rememberSaveable { mutableStateOf(false) }
-                    if (reviewing) SetReviewDialog(state.history, reviews, state.legacyBenchSessionIds) { reviewing = false }
+                    if (reviewing && reviews.snapshot != null) SetReviewDialog(state.history, reviews, state.legacyBenchSessionIds) { reviewing = false }
                     StrengthHome(
                         modifier = Modifier.weight(1f),
-                        timeline = if (state.historyReady) {
+                        timeline = if (state.historyReady && reviews.snapshot != null) {
                             rememberHomeTimeline(
-                                state.history, lifter, reviews.confirmations, state.legacyBenchSessionIds,
+                                state.history, lifter, reviews.confirmations(state.history), state.legacyBenchSessionIds,
                             )?.strength
                         } else null,
                         selectedRange = range,
@@ -208,6 +209,7 @@ internal fun SimpleJimApp(
                     )
                 }
                 SimpleJimTab.Athlete -> AthleteScreen(
+                    reviews = reviews,
                     modifier = Modifier.weight(1f),
                     state = state,
                     lifter = lifter,

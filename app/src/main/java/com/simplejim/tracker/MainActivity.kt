@@ -28,8 +28,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.AppearancePreferences
+import com.simplejim.tracker.data.ReviewStore
+import com.simplejim.tracker.ui.ReviewViewModel
 import com.simplejim.tracker.ui.SimpleJimApp
 import com.simplejim.tracker.ui.theme.AppearanceSettings
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
@@ -40,6 +44,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private val cardioViewModel: CardioViewModel by viewModels()
+    private val reviews: ReviewViewModel by viewModels {
+        viewModelFactory { initializer { ReviewViewModel(ReviewStore(application)) } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 SimpleJimApp(
                     viewModel = viewModel,
                     cardioViewModel = cardioViewModel,
+                    reviews = reviews,
                     appearance = mode,
                     onAppearanceChange = appearance::select,
                     onDesignChange = appearance::selectDesign,
