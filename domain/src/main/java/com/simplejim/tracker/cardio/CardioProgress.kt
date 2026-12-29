@@ -5,7 +5,7 @@ private const val MAX_DURATION = 1_000_000L * 3600L - 1
 private const val MAX_QUANTITY = 999_999_999_999L
 
 fun CardioEntry.canChart(activity: CardioKind): Boolean {
-    if (kind != activity.name || id.isBlank() || recordedAt <= 0 || durationSeconds !in 1..MAX_DURATION) return false
+    if (detailsIncomplete || kind != activity.name || id.isBlank() || recordedAt <= 0 || durationSeconds !in 1..MAX_DURATION) return false
     return if (activity == CardioKind.STAIRS) {
         (floorThousandths ?: 0L) in 1..MAX_QUANTITY
     } else {

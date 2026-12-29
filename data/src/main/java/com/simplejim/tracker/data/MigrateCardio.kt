@@ -3,10 +3,7 @@ package com.simplejim.tracker.data
 import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.simplejim.tracker.cardio.CardioEntry
-import com.simplejim.tracker.cardio.CardioKind
-import com.simplejim.tracker.cardio.DisplayedDistance
-import com.simplejim.tracker.cardio.DistanceUnit
-import com.simplejim.tracker.cardio.TimedDistanceEntry
+import com.simplejim.tracker.cardio.readableDetails
 import java.time.ZoneId
 import java.util.UUID
 
@@ -84,21 +81,6 @@ private fun Cursor.readCardio(): CardioEntry? {
         getString(1), getLong(2), getString(3), getLong(4), number(5),
         getString(6), number(7), number(8), number(9),
     )
-}
-
-// Match the v3 details view. Chart limits and scoring eligibility are independent.
-private fun CardioEntry.readableDetails(): Boolean {
-    if (durationSeconds <= 0) return false
-    val activity = CardioKind.entries.firstOrNull { it.name == kind } ?: return false
-    if (activity == CardioKind.STAIRS) return (floorThousandths ?: 0) > 0
-    val unit = DistanceUnit.entries.firstOrNull { it.name == distanceUnit } ?: return false
-    val distance = distanceThousandths?.takeIf { it > 0 } ?: return false
-    return try {
-        TimedDistanceEntry(durationSeconds, DisplayedDistance(distance, unit)).averagePaceSecondsPerEnteredUnit()
-        true
-    } catch (_: ArithmeticException) {
-        false
-    }
 }
 
 private class Field(val column: String, val type: String, val size: Int, val literal: ByteArray? = null)

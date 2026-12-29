@@ -67,7 +67,7 @@ class RunningHistory(
         var best: Double? = null
         // The DAO returns newest first. Check improvements against earlier counted runs only.
         for (entry in entries.sortedWith(compareBy({ it.recordedAt }, { it.id }))) {
-            if (entry.id.isBlank() || entry.recordedAt !in 1L..through || entry.durationSeconds <= 0) continue
+            if (entry.detailsIncomplete || entry.id.isBlank() || entry.recordedAt !in 1L..through || entry.durationSeconds <= 0) continue
             val km = entry.eligibleKm() ?: continue
             val t5 = equivalent5kSeconds(entry.durationSeconds, km)
             val day = entry.day(zone)

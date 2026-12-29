@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.simplejim.tracker.cardio.CardioEntry
+import com.simplejim.tracker.cardio.readableDetails
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -23,7 +24,7 @@ internal interface CardioRowDao {
 
 internal fun CardioEntryRow.toDomainModel() = CardioEntry(
     entryKey, recordedAt, kind, durationSeconds, distanceThousandths, distanceUnit,
-    inclineThousandths, floorThousandths, levelThousandths, LocalDate.parse(localDate), zone,
+    inclineThousandths, floorThousandths, levelThousandths, LocalDate.parse(localDate), zone, detailsIncomplete,
 )
 
 internal fun CardioEntry.toEntity(): CardioEntryRow {
@@ -35,6 +36,6 @@ internal fun CardioEntry.toEntity(): CardioEntryRow {
         inclineThousandths = inclineThousandths, floorThousandths = floorThousandths,
         levelThousandths = levelThousandths, localDate = day(zone).toString(), zone = zone.id, zoneInferred = false,
         notes = null, counts = true, confirmed = false, allOut = false, source = "manual", sourceKey = null,
-        detailsIncomplete = false, createdAt = recordedAt, updatedAt = recordedAt, deletedAt = null,
+        detailsIncomplete = !readableDetails(), createdAt = recordedAt, updatedAt = recordedAt, deletedAt = null,
     )
 }
