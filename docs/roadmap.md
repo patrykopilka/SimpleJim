@@ -152,8 +152,9 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 ## Stage 5: predictions
 
 - [ ] **5.1 Prediction engine and history replay.** Areas: `prediction`. Needs: 4.2.
-  *Done when:* it meets the accuracy rule in [section 10](architecture.md#10-predictions) on made-up data and, run privately, on the owner's history. A result that misses the rule is reported, not hidden.
+  *Done when:* it meets the accuracy rule in [section 10](architecture.md#10-predictions) on made-up data and, run privately, on the owner's history, for early and calibrated predictions separately. The starting values for typical progress cite their sources. A result that misses the rule is reported, not hidden.
 - [ ] **5.2 Next session, and 4, 8 and 12 weeks.** Areas: `storage`, `home-ui`, `progress-ui`. Needs: 5.1, 4.8.
+  *Done when:* predictions appear from the first logged session, uncalibrated ones always show the alert, expanding it shows the right progress for that lift, and the alert disappears and returns by the rules in section 10.
 - [ ] **5.3 Goals and goal dates.** Areas: `storage`, `prediction`, `progress-ui`. Needs: 5.2.
 - [ ] **5.4 Lift-to-lift predictions.** Areas: `prediction`, `progress-ui`. Needs: 5.3.
   *Done when:* it starts from published ratios and shifts toward the person's own.

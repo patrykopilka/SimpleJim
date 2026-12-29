@@ -19,7 +19,7 @@ It exists because other gym apps force cloud logins, take people's data, show ad
 | Your data stays yours | The app has no internet permission. An automatic check fails the build if one appears. |
 | No required account | Every feature works without signing in. An optional account may come much later. |
 | No ads, every feature free | Donations or another unobtrusive option may come later and never unlock a feature. |
-| No made-up precision | Estimates are labelled, predictions are ranges, and missing data reads "not enough data". |
+| No made-up precision | Estimates are labelled, predictions are ranges, and missing data reads "not enough data", and early predictions are marked as not calibrated. |
 | No lock-in | Full backup and plain spreadsheet export are always available. |
 | No social feed, streaks or guilt | Celebrations are optional. The app never nags. |
 
@@ -233,16 +233,32 @@ Predictions run on the phone with maths that can be explained. Other approaches 
 ### Honesty rules
 
 - Always a range. Its width comes from the data and is never narrowed to look better.
-- Nothing is shown before there is enough data. *Builder's call:* at least 8 sessions of that lift over at least 6 weeks.
+- Predictions work from the first logged session of a lift. Until they are calibrated they carry a clear **Not calibrated yet** alert (below). With no logged session there is nothing to predict from, and the app says so.
 - Every shown prediction is saved with the model version and never edited. When its date passes, the app compares it with what happened.
-- The app shows its record in plain words, such as "right 17 of 21 times".
+- The app shows its record in plain words, such as "right 17 of 21 times". Predictions made before calibration are counted separately.
+
+### Calibration alert
+
+Calibration is tracked per lift. The alert sits beside every uncalibrated prediction. Tapping it expands to show what is still needed:
+
+```text
+⚠ Not calibrated yet                              ⌃
+  This is an early estimate based mostly on typical
+  progress. It gets personal as you log more.
+
+  Sessions logged      ███████░░░   5 of 8
+  Weeks covered        █████░░░░░   3 of 6
+  Predictions checked  ████░░░░░░   2 of 5 (2 right)
+```
+
+*Builder's calls:* a lift is calibrated after 8 sessions, over at least 6 weeks, with at least 4 of its last 5 checked next-session predictions inside their range. If accuracy later falls to 2 of the last 5 or lower, the alert returns and says why. The alert uses an icon and words, not colour alone. Home shows a calibrated prediction first when one exists. Imported history counts, by replaying past sessions, so someone with years of data can be calibrated right after importing.
 
 ### First model *(builder's call)*
 
 1. Input: one estimated max per session, using the scoring rules, weighted lower for sets over 5 reps or with unknown effort.
-2. Model: a local level plus a slowing trend, so gains flatten instead of growing forever. Long breaks widen the range.
+2. Model: a local level plus a slowing trend, so gains flatten instead of growing forever. Long breaks widen the range. With little data the trend starts from typical progress in published studies and shifts to the person's own as sessions add up. **Open:** those starting values and their sources, item 5.1.
 3. Output: an 80% range.
-4. Before release it is tested by replaying history: predict each past session using only earlier ones. It ships only if the actual result falls inside the range about 80% of the time, between 75% and 90%, and its error is lower than simply repeating the last result.
+4. Before release it is tested by replaying history: predict each past session using only earlier ones. It ships only if the actual result falls inside the range about 80% of the time, between 75% and 90%, and its error is lower than simply repeating the last result. Early, uncalibrated predictions are tested separately: their ranges must be wide enough to meet the same 75% to 90% rule.
 
 ### Natural benchmark
 
