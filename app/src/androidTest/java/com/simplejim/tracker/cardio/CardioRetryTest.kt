@@ -63,7 +63,9 @@ class CardioRetryTest {
     }
 
     private fun retry(lostResult: Boolean, interleave: Boolean) = runBlocking<Unit> {
-        val db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java).build()
+        val db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java)
+            .addCallback(WorkoutDatabase.INITIALIZE)
+            .build()
         try {
             val real = db.cardioDao()
             val attempts = mutableListOf<CardioEntryEntity>()
@@ -110,7 +112,9 @@ class CardioRetryTest {
 
     @Test
     fun changedMeasurementsUseANewIdAfterAnUnconfirmedWrite() = runBlocking<Unit> {
-        val db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java).build()
+        val db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java)
+            .addCallback(WorkoutDatabase.INITIALIZE)
+            .build()
         try {
             val real = db.cardioDao()
             val dao = object : CardioDao by real {
