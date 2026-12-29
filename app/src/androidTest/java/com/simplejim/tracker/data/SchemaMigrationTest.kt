@@ -44,15 +44,28 @@ class SchemaMigrationTest {
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('android_metadata','room_master_table')",
     ).toSet()
 
+    // validateDroppedTables=false is necessary for the frozen originals. Compare
+    // every other application object with a clean creation, including index definitions.
+    private fun SupportSQLiteDatabase.schema(legacy: Boolean): List<String> {
+        val names = retained.joinToString(",") { "'$it'" }
+        val filter = if (legacy) "IN" else "NOT IN"
+        return column(
+            """SELECT type||':'||name||':'||coalesce(sql,'') FROM sqlite_master
+               WHERE tbl_name $filter ($names) AND tbl_name NOT IN ('android_metadata','room_master_table')
+               ORDER BY type,name""",
+        ).map { it.replace(Regex("[\\s`]"), "") }
+    }
+
     @Test fun exportedThreeUpgradesInPlaceAndMatchesFreshFour() = fixture { name, migration ->
         val notes = "a🧰\u0000".repeat(440_000)
         val bad = "x🚲".repeat(520_000)
-        helper.createDatabase(name, 3).use { db ->
+        val originals = helper.createDatabase(name, 3).use { db ->
             val rows = """[{"name":" Squat  ","sets":[{"weight":1.005,"reps":2},{"weight":102.0625,"reps":3}]}]"""
             db.execSQL("INSERT INTO workout_sessions VALUES(11,8,?,?)", arrayOf(notes, rows))
             db.execSQL("INSERT INTO workout_sessions VALUES(12,9,'intact','[]')")
             db.execSQL("INSERT INTO workout_draft VALUES(1,17,?)", arrayOf(bad))
             db.execSQL("INSERT INTO cardio_entries VALUES('x',10,'UNKNOWN',2,NULL,NULL,NULL,NULL,NULL)")
+            db.schema(legacy = true)
         }
         val baseline = Room.databaseBuilder(context, WorkoutDatabase::class.java, "$name-new")
             .addCallback(WorkoutDatabase.INITIALIZE).build()
@@ -60,7 +73,7 @@ class SchemaMigrationTest {
         val fresh = try {
             baseline.openHelper.writableDatabase.run {
                 assertEquals(tables, applicationTables())
-                column(objects)
+                column(objects) to schema(legacy = false)
             }
         } finally {
             baseline.close()
@@ -68,7 +81,9 @@ class SchemaMigrationTest {
         }
         helper.runMigrationsAndValidate(name, 4, false, migration).use { db ->
             assertEquals(tables + retained, db.applicationTables())
-            assertEquals(fresh, db.column(objects).filterNot { it == "index:sqlite_autoindex_cardio_entries_1" })
+            assertEquals(originals, db.schema(legacy = true))
+            assertEquals(fresh.second, db.schema(legacy = false))
+            assertEquals(fresh.first, db.column(objects).filterNot { it == "index:sqlite_autoindex_cardio_entries_1" })
             assertTrue(db.column("PRAGMA foreign_key_check").isEmpty())
             assertEquals(listOf("ok"), db.column("PRAGMA quick_check"))
             assertEquals(listOf("1"), db.column(
