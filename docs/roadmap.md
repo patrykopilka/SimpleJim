@@ -113,7 +113,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
   *Done when:* the owner's full history imports, totals match FitNotes for number of workouts, sets and total weight, importing twice adds nothing, and undo removes everything.
 - [ ] **3.3 Bodyweight log.** Areas: `storage`, `scoring`, `home-ui`, `shell-ui`. Needs: 1.4.
   Dated entries, date of birth, and scores that use weight and age at the time of the lift.
-  *Done when:* adding today's weight leaves earlier scores unchanged, and scores without a nearby entry are labelled.
+  *Done when:* adding today's weight leaves scores from earlier days unchanged, correcting an old entry updates only the lifts that use it, and scores without a recent earlier entry are labelled.
 - [ ] **3.4 Score fixes.** Areas: `scoring`, `home-ui`. Needs: 3.3.
   The 95% rule for close variations, and touch-and-go bench at a labelled discount. See [section 8](architecture.md#8-strength-scores).
   *Done when:* the worked example in section 8 passes, the discount cites its source, and `strength-history.md` matches the code.

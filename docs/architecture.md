@@ -139,7 +139,7 @@ The profile holds sex, date of birth, height (optional) and preferred units. Bod
 
 Scores use the bodyweight and age **at the time of each lift or run**. Otherwise gaining weight today would change last year's score.
 
-**Builder's calls:** use the closest entry within 90 days of the lift, otherwise the closest entry of any date, and label that score "bodyweight estimated". Storing a date of birth replaces today's fixed age, and existing profiles are asked for it once. Within a workout the current set rule applies. Across workouts the highest **score** wins, because each date now has its own reference.
+**Builder's calls:** use the latest entry on or before the day of the lift. If there is none, use the earliest entry after it. Label the score "bodyweight estimated" when the entry is more than 90 days older than the lift, or later than it. A new weigh-in therefore never changes scores from earlier days that already have an entry to use. Only adding or correcting an older entry does. Storing a date of birth replaces today's fixed age, and existing profiles are asked for it once. Within a workout the current set rule applies. Across workouts the highest **score** wins, because each date now has its own reference.
 
 People under 18 see personal progress without strength scores, as today.
 

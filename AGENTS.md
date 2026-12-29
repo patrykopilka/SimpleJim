@@ -60,6 +60,8 @@ A **different** agent from the builder reviews. All agents use the owner's GitHu
 4. List problems in order of importance, each with the file, what goes wrong and an example. Leave out matters of taste.
 5. Don't push fixes to the builder's branch. The builder answers each point and asks for another look.
 
+Codex also reviews every new pull request automatically. The builder answers each of its findings, but it doesn't replace the review above, because it doesn't check the "Done when" points.
+
 If builder and reviewer still disagree after two rounds, give the owner both views in a few plain sentences.
 
 ## Finish
