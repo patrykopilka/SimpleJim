@@ -2,6 +2,7 @@ package com.simplejim.tracker.strength
 
 import java.math.BigDecimal
 import java.math.MathContext
+import java.time.LocalDate
 import java.util.Locale
 
 enum class LoadUnit {
@@ -28,6 +29,9 @@ data class SavedStrengthSet(
     val exerciseName: String,
     val load: EnteredLoad,
     val reps: Int,
+    val savedAt: Long = sessionId,
+    val localDate: LocalDate? = null,
+    val zoneId: String? = null,
 )
 
 data class EstimatedOneRepMax(

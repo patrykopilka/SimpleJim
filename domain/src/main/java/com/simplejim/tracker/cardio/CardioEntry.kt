@@ -1,5 +1,9 @@
 package com.simplejim.tracker.cardio
 
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
 enum class CardioKind { TREADMILL, STAIRS, OUTDOOR_RUN, OUTDOOR_WALK }
 
 data class CardioDraft(
@@ -21,7 +25,12 @@ data class CardioEntry(
     val inclineThousandths: Long? = null,
     val floorThousandths: Long? = null,
     val levelThousandths: Long? = null,
-)
+    val localDate: LocalDate? = null,
+    val zoneId: String? = null,
+) {
+    fun day(zone: ZoneId): LocalDate =
+        localDate ?: Instant.ofEpochMilli(recordedAt).atZone(zone).toLocalDate()
+}
 
 fun outdoorRecord(kind: CardioKind, draft: CardioDraft): CardioInputResult<CardioEntry> {
     require(kind == CardioKind.OUTDOOR_RUN || kind == CardioKind.OUTDOOR_WALK)
