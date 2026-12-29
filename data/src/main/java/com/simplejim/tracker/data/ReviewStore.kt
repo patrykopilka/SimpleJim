@@ -80,11 +80,13 @@ class ReviewStore(private val database: WorkoutDatabase) {
                 )
             }
         }
-        // Do not fetch recovery bytes or display any original keys.
+        // The active editor handles a linked draft warning and clears it on explicit
+        // reset. Keep any unlinked draft warnings here. Never read the recovery payload.
         val warnings = mutableSetOf<String>()
         db.query(
             """SELECT source FROM legacy_unreadable
                WHERE part=0 AND resolved_at IS NULL AND deleted_at IS NULL AND source!='recovery_review_inputs'
+                 AND (source!='workout_draft' OR workout_id IS NULL)
                GROUP BY source""",
         ).use { cursor ->
             while (cursor.moveToNext()) warnings.add(cursor.getString(0))

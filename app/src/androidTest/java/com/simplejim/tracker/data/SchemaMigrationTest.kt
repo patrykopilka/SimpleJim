@@ -207,4 +207,57 @@ class SchemaMigrationTest {
             File(context.noBackupFilesDir, "$name.opened").delete()
         }
     }
+
+    @Test fun emptyVersionsAndFreshCreationKeepOneStableDraftAcrossTwoReopens() {
+        for (version in 0..3) fixture { name, migration ->
+            if (version > 0) {
+                val old = helper.createDatabase(name, 3)
+                old.use {
+                    if (version < 3) it.execSQL("DROP TABLE cardio_entries")
+                    if (version < 2) it.execSQL("DROP TABLE workout_draft")
+                    if (version < 3) {
+                        it.execSQL("DROP TABLE room_master_table")
+                        it.version = version
+                    }
+                    if (version == 3) it.execSQL("INSERT INTO workout_draft VALUES(1,17,NULL)")
+                }
+            }
+            // Malformed leftover preferences must never be touched during fresh creation.
+            val directory = File(context.cacheDir, "$name/shared_prefs")
+            if (version == 0) {
+                check(directory.mkdirs())
+                File(directory, "set_reviews.xml").writeText("<map>")
+            }
+            try {
+                var slot: String? = null
+                repeat(3) {
+                    val storage = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
+                        .addCallback(WorkoutDatabase.INITIALIZE)
+                        .addMigrations(WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, migration)
+                        .build()
+                    try {
+                        val db = storage.openHelper.writableDatabase
+                        assertEquals(4, db.version)
+                        assertEquals(if (version == 0) tables else tables + retained, db.applicationTables())
+                        val id = db.column("SELECT id FROM workout").single()
+                        if (slot == null) slot = id
+                        assertEquals(slot, id)
+                        val revision = if (version == 3) 17 else 0
+                        assertEquals(listOf("empty:$revision"), db.column(
+                            "SELECT draft_state||':'||revision FROM workout WHERE status='draft' AND draft_slot=1",
+                        ))
+                        assertEquals(listOf(if (version == 0) "0" else "3"), db.column(
+                            "SELECT count(*) FROM legacy_unreadable WHERE source='recovery_review_inputs'",
+                        ))
+                        assertTrue(db.column("SELECT id FROM cardio_entry").isEmpty())
+                        assertTrue(db.column("PRAGMA foreign_key_check").isEmpty())
+                    } finally {
+                        storage.close()
+                    }
+                }
+            } finally {
+                if (version == 0) File(context.cacheDir, name).deleteRecursively()
+            }
+        }
+    }
 }
