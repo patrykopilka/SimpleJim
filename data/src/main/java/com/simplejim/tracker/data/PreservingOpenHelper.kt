@@ -34,6 +34,9 @@ class PreservingOpenHelper : SupportSQLiteOpenHelper.Factory {
             override fun onConfigure(db: SupportSQLiteDatabase) {
                 checkAvailable()
                 delegate.onConfigure(db)
+                // Room's onOpen PRAGMA applies to one connection. Configure the
+                // framework pool before migration so new WAL readers inherit it too.
+                db.setForeignKeyConstraintsEnabled(true)
             }
             override fun onCreate(db: SupportSQLiteDatabase) {
                 checkAvailable()

@@ -3,6 +3,7 @@ package com.simplejim.tracker.data
 import android.content.ContextWrapper
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -184,7 +185,12 @@ class SchemaMigrationTest {
         }
     }
 
-    @Test fun concurrentFreshOpenCreatesOneSlotAndEnforcesForeignKeys() = fixture { name, _ ->
+    @Test fun concurrentFreshOpenCreatesOneSlotAndEnforcesForeignKeys() {
+        // Scheduling determines which pooled connection answers the first query.
+        repeat(10) { checkConcurrentFreshOpen() }
+    }
+
+    private fun checkConcurrentFreshOpen() = fixture { name, _ ->
         val db = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
             .openHelperFactory(PreservingOpenHelper()).addCallback(WorkoutDatabase.INITIALIZE).build()
         val threads = java.util.concurrent.Executors.newFixedThreadPool(2)
@@ -203,6 +209,30 @@ class SchemaMigrationTest {
             assertTrue(orphan.exceptionOrNull() is android.database.sqlite.SQLiteConstraintException)
         } finally {
             threads.shutdownNow()
+            db.close()
+            File(context.noBackupFilesDir, "$name.opened").delete()
+        }
+    }
+
+    @Test fun foreignKeysAreEnabledOnTheWriterAndASeparateWalReader() = fixture { name, _ ->
+        val db = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .openHelperFactory(PreservingOpenHelper()).addCallback(WorkoutDatabase.INITIALIZE).build()
+        val reader = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val active = db.openHelper.writableDatabase
+            // Pin the primary connection so the other thread must use a pooled reader.
+            active.beginTransactionNonExclusive()
+            try {
+                assertEquals(listOf("1"), active.column("PRAGMA foreign_keys"))
+                // A bare PRAGMA may request the busy writer, so use a read-only SELECT.
+                val value = reader.submit<List<String>> { active.column("SELECT * FROM pragma_foreign_keys") }
+                assertEquals(listOf("1"), value.get(10, java.util.concurrent.TimeUnit.SECONDS))
+            } finally {
+                active.endTransaction()
+            }
+        } finally {
+            reader.shutdownNow()
             db.close()
             File(context.noBackupFilesDir, "$name.opened").delete()
         }
