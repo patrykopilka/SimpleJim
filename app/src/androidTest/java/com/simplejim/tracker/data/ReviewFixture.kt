@@ -17,7 +17,7 @@ internal class ReviewFixture : AutoCloseable {
     private val path = target.getDatabasePath(name)
     private val directory = File(target.cacheDir, name)
     val prefs = File(directory, "shared_prefs").apply { check(mkdirs()) }
-    private val source = object : ContextWrapper(target) {
+    val source = object : ContextWrapper(target) {
         override fun getDataDir() = directory
         override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
             error("Do not open or mutate real preferences in the migration")
@@ -91,10 +91,8 @@ internal class ReviewFixture : AutoCloseable {
 
     fun open(): WorkoutDatabase {
         database?.close()
-        return Room.databaseBuilder(target, WorkoutDatabase::class.java, name)
-            .addMigrations(WorkoutDatabase.MIGRATION_3_4(source))
-            .addCallback(WorkoutDatabase.INITIALIZE)
-            .build().also { database = it }
+        return WorkoutDatabase.buildStorage(Room.databaseBuilder(target, WorkoutDatabase::class.java, name), source)
+            .also { database = it }
     }
 
     override fun close() {

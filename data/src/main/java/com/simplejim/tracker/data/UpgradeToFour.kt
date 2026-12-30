@@ -15,10 +15,13 @@ internal fun SupportSQLiteDatabase.initializeDraft() {
 
 /** Room owns the transaction. No preference edits or other external writes on this path. */
 internal class UpgradeToFour(private val context: Context) : Migration(3, 4) {
+    var converted = false
+        private set
     private var inputs: LegacyReviews? = null
     private val zone by lazy { ZoneId.systemDefault() }
 
     override fun migrate(db: SupportSQLiteDatabase) {
+        converted = true
         val frozen = inputs ?: LegacyReviews.capture(context).also { inputs = it }
         val now = System.currentTimeMillis()
         db.createVersionFour()

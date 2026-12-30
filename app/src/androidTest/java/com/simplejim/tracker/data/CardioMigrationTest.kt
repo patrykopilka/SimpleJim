@@ -64,7 +64,7 @@ class CardioMigrationTest {
 
             suspend fun reopen(expected: List<CardioEntry>, block: suspend (CardioDao) -> Unit) {
                 val db = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
-                    .addMigrations(
+                    .addMigrations(WorkoutDatabase.MIGRATION_4_5,
                         WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3,
                         WorkoutDatabase.MIGRATION_3_4(source),
                     )
@@ -100,7 +100,7 @@ class CardioMigrationTest {
 
     private suspend fun checkHistoryAndDraft(db: WorkoutDatabase, version: Int) {
         val sql = db.openHelper.readableDatabase
-        assertEquals(4, sql.version)
+        assertEquals(5, sql.version)
         // The three input tables stay intact, even after new cardio writes and reopens.
         sql.query("SELECT id, performed_at, notes, exercises_json FROM workout_sessions").use {
             assertTrue(it.moveToFirst())

@@ -9,13 +9,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
+        ChangeRow::class, RecoveryRow::class,
         ExerciseRow::class, ExerciseAliasRow::class, WorkoutRow::class,
         WorkoutExerciseRow::class, SetEntryRow::class, CardioEntryRow::class, LegacyUnreadableRow::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class WorkoutDatabase : RoomDatabase() {
+    private var conversion: UpgradeToFour? = null
+    internal val needsReopen: Boolean get() = conversion?.converted == true
+
     internal abstract fun cardioRows(): CardioRowDao
 
     fun cardioDao(): CardioDao = RoomCardioStore(cardioRows())
@@ -44,10 +48,24 @@ abstract class WorkoutDatabase : RoomDatabase() {
         val INITIALIZE = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 db.initializeDraft()
+                db.initializeRecovery("ready")
             }
         }
 
         fun MIGRATION_3_4(context: Context): Migration = UpgradeToFour(context)
+
+        val MIGRATION_4_5: Migration = UpgradeToFive
+
+        /** The framework may reopen SQLite during migration. Require a new Room instance after import. */
+        fun buildStorage(builder: Builder<WorkoutDatabase>, context: Context): WorkoutDatabase {
+            val upgrade = UpgradeToFour(context)
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, upgrade, MIGRATION_4_5)
+                .addCallback(object : Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) = upgrade.opened()
+                })
+                .addCallback(INITIALIZE)
+                .build().also { it.conversion = upgrade }
+        }
 
         @Volatile
         private var instance: WorkoutDatabase? = null
@@ -56,18 +74,11 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): WorkoutDatabase {
             return instance ?: synchronized(this) {
-                val upgrade = UpgradeToFour(context.applicationContext)
-                instance ?: Room.databaseBuilder(
+                instance ?: buildStorage(
+                    Room.databaseBuilder(context.applicationContext, WorkoutDatabase::class.java, "simple_jim.db")
+                        .openHelperFactory(safeOpen),
                     context.applicationContext,
-                    WorkoutDatabase::class.java,
-                    "simple_jim.db",
-                ).openHelperFactory(safeOpen)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, upgrade)
-                    .addCallback(object : Callback() {
-                        override fun onOpen(db: SupportSQLiteDatabase) = upgrade.opened()
-                    })
-                    .addCallback(INITIALIZE)
-                    .build().also { instance = it }
+                ).also { instance = it }
             }
         }
     }

@@ -86,7 +86,7 @@ class LargeHistoryMigrationTest {
     }
 
     private fun open() = Room.databaseBuilder(target, WorkoutDatabase::class.java, name)
-        .addMigrations(WorkoutDatabase.MIGRATION_3_4(input))
+        .addMigrations(WorkoutDatabase.MIGRATION_4_5, WorkoutDatabase.MIGRATION_3_4(input))
         .addCallback(WorkoutDatabase.INITIALIZE)
         .build()
 
