@@ -99,15 +99,21 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
             }
         }
         val runs = mutableMapOf<String, RunReview>()
+        val charset = db.textCharset()
         db.query(
-            """SELECT entry_key, all_out, confirmed, counts FROM cardio_entry
+            """SELECT ${cardioText("entry_key")}, all_out=1, confirmed=1, counts=0, from_v3=1 FROM cardio_entry
                WHERE deleted_at IS NULL AND (all_out=1 OR confirmed=1 OR counts=0)""",
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                runs[cursor.getString(0)] = RunReview(
+                val id = cursor.getBlob(0)?.exactText(charset)
+                if (id.isNullOrBlank()) {
+                    check(cursor.getInt(4) == 1 && db.verifyingOriginals())
+                    continue
+                }
+                runs[id] = RunReview(
                     allOut = cursor.getInt(1) == 1,
                     confirmed = cursor.getInt(2) == 1,
-                    excluded = cursor.getInt(3) == 0,
+                    excluded = cursor.getInt(3) == 1,
                 )
             }
         }

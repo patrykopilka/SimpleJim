@@ -1,6 +1,7 @@
 package com.simplejim.tracker.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.simplejim.tracker.cardio.CardioEntry
 
 interface CardioDao {
@@ -11,10 +12,14 @@ interface CardioDao {
 
 fun cardioDao(context: Context): CardioDao = WorkoutDatabase.getInstance(context).cardioDao()
 
-internal class RoomCardioStore(private val rows: CardioRowDao) : CardioDao {
-    override suspend fun entries() = rows.entries().map { it.toDomainModel() }
+internal class RoomCardioStore(private val database: WorkoutDatabase) : CardioDao {
+    override suspend fun entries() = database.withTransaction {
+        database.openHelper.writableDatabase.savedCardio()
+    }
 
-    override suspend fun entry(id: String) = rows.entry(id)?.toDomainModel()
+    override suspend fun entry(id: String) = database.withTransaction {
+        database.openHelper.writableDatabase.savedCardio(id).singleOrNull()
+    }
 
-    override suspend fun insert(entry: CardioEntry) = rows.insert(entry.toEntity())
+    override suspend fun insert(entry: CardioEntry) = database.cardioRows().insert(entry.toEntity())
 }

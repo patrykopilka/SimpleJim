@@ -48,7 +48,12 @@ class MainActivity : ComponentActivity() {
     private val cardioViewModel: CardioViewModel by viewModels()
     private val reviews: ReviewViewModel by viewModels {
         viewModelFactory {
-            initializer { ReviewViewModel(ReviewStore(application), viewModel::reloadRecoveredHistory) }
+            initializer {
+                ReviewViewModel(ReviewStore(application)) {
+                    viewModel.reloadRecoveredHistory()
+                    cardioViewModel.reloadRecoveredHistory()
+                }
+            }
         }
     }
 

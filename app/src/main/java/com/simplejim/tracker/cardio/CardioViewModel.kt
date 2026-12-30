@@ -124,12 +124,18 @@ internal class CardioViewModel(
         state = state.copy(issues = issues, message = null)
     }
 
-    private suspend fun loadEntries() {
+    // Recovery must not unlock edits using a partial or superseded history.
+    suspend fun reloadRecoveredHistory() {
+        check(loadEntries()) { "Could not reload recovered cardio" }
+    }
+
+    private suspend fun loadEntries(): Boolean {
         val request = ++historyRequest
         try {
             val entries = dao.entries()
             if (request == historyRequest) {
                 state = state.copy(entries = entries, historyUnavailable = false, historyReady = true)
+                return true
             }
         } catch (error: CancellationException) {
             throw error
@@ -138,5 +144,6 @@ internal class CardioViewModel(
                 state = state.copy(historyUnavailable = true, historyReady = false)
             }
         }
+        return false
     }
 }

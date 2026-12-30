@@ -28,8 +28,12 @@ private fun projected(column: String, value: String = column): String {
     return "CASE WHEN ${readable(column, value)} THEN $field END"
 }
 
-private val projection = columns.joinToString(",") { projected(it) }
-private val optionalDamage = columns.drop(4).joinToString(" OR ") { "($it IS NOT NULL AND NOT (${readable(it)}))" }
+internal fun cardioProjection(key: String) = columns.joinToString(",") {
+    projected(it, if (it == "id") key else it)
+}
+
+private val projection = cardioProjection("id")
+internal val optionalCardioDamage = columns.drop(4).joinToString(" OR ") { "($it IS NOT NULL AND NOT (${readable(it)}))" }
 
 // A bit flip in the table can leave the old ID index pointing to a different key.
 // If several rows now claim the same readable key, no review can safely pick a winner.
@@ -55,7 +59,7 @@ internal fun SupportSQLiteDatabase.forEachLegacyCardio(
     while (true) {
         val where = if (after == null) "" else "WHERE rowid>?"
         val args = after?.let { arrayOf<Any>(it) } ?: emptyArray()
-        val sql = "SELECT rowid,$projection,$optionalDamage FROM cardio_entries NOT INDEXED $where ORDER BY rowid LIMIT 128"
+        val sql = "SELECT rowid,$projection,$optionalCardioDamage FROM cardio_entries NOT INDEXED $where ORDER BY rowid LIMIT 128"
         var batch = 0
         query(sql, args).use { rows ->
             while (rows.moveToNext()) {
@@ -135,7 +139,7 @@ internal fun SupportSQLiteDatabase.migrateCardio(zone: ZoneId, now: Long) {
     }
 }
 
-private fun Cursor.readCardio(charset: Charset): CardioEntry? {
+internal fun Cursor.readCardio(charset: Charset): CardioEntry? {
     val id = getBlob(1)?.exactText(charset) ?: return null
     val kind = getBlob(3)?.exactText(charset) ?: return null
     if (id.isBlank() || isNull(2) || isNull(4)) return null

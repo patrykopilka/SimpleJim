@@ -22,7 +22,7 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
     internal abstract fun cardioRows(): CardioRowDao
 
-    fun cardioDao(): CardioDao = RoomCardioStore(cardioRows())
+    fun cardioDao(): CardioDao = RoomCardioStore(this)
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
