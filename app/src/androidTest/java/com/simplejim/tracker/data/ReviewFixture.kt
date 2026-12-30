@@ -7,12 +7,14 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.UUID
 
 /** A private copy of the v3 database plus only fabricated preference inputs. */
 internal class ReviewFixture : AutoCloseable {
     private val target = InstrumentationRegistry.getInstrumentation().targetContext
     private val name = "reviews-${UUID.randomUUID()}"
+    private val path = target.getDatabasePath(name)
     private val directory = File(target.cacheDir, name)
     val prefs = File(directory, "shared_prefs").apply { check(mkdirs()) }
     private val source = object : ContextWrapper(target) {
@@ -23,7 +25,6 @@ internal class ReviewFixture : AutoCloseable {
     private var database: WorkoutDatabase? = null
 
     init {
-        val path = target.getDatabasePath(name)
         path.parentFile?.mkdirs()
         SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
             db.execSQL(
@@ -62,6 +63,30 @@ internal class ReviewFixture : AutoCloseable {
         } finally {
             target.deleteSharedPreferences(temporary)
         }
+    }
+
+    fun v3Value(query: String): String =
+        SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.compileStatement(query).use { it.simpleQueryForString() }
+        }
+
+    /** Our tiny tables each fit on one leaf page. Change only that page while SQLite is closed. */
+    fun flipRowBit(table: String, marker: String, mask: Int) {
+        val size = v3Value("PRAGMA page_size").toInt()
+        val page = v3Value("SELECT rootpage FROM sqlite_master WHERE type='table' AND name='$table'").toLong()
+        val offset = (page - 1) * size
+        RandomAccessFile(path, "rw").use { file ->
+            file.seek(offset)
+            val bytes = ByteArray(size)
+            file.readFully(bytes)
+            check(bytes[0] == 0x0d.toByte()) // SQLite table leaf
+            val contents = String(bytes, Charsets.ISO_8859_1) // one character per byte
+            val position = contents.indexOf(marker)
+            check(position >= 0 && position == contents.lastIndexOf(marker))
+            file.seek(offset + position)
+            file.write(bytes[position].toInt() xor mask)
+        }
+        check(v3Value("PRAGMA quick_check") == "ok")
     }
 
     fun open(): WorkoutDatabase {
