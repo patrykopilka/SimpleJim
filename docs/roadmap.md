@@ -55,7 +55,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 - [x] **1.2 Edit, delete and undo workouts.** Areas: `storage`, `history-ui`, `log-ui`. Needs: 1.1.
   Start with [recovery cleanup](work/1.1.md#before-real-history-or-later-features), including a way to resolve unreadable review warnings. Gate editing and deletion on success.
   *Done when:* any saved workout can be edited on the normal logging screen, closing without saving changes nothing, delete and edit can be undone, and scores, charts and the calendar update at once.
-- [ ] **1.3 Edit, delete and undo runs and cardio.** Areas: `storage`, `history-ui`, `log-ui`. Needs: 1.2.
+- [x] **1.3 Edit, delete and undo runs and cardio.** Areas: `storage`, `history-ui`, `log-ui`. Needs: 1.2.
   *Done when:* the same rules hold for all four activity types.
 - [ ] **1.4 Backup and restore.** Areas: `backup`, `shell-ui`. Needs: 1.1.
   Require [successful recovery cleanup](work/1.1.md#before-real-history-or-later-features) before enabling backup or restore, even if 1.2 has not shipped.

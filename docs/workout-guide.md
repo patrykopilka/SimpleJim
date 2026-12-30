@@ -48,11 +48,18 @@ History opens after database confirmation. Session cards display the recorded ex
 
 Your unfinished Track draft stays separate. The saved workout opens as a temporary copy. Unsaved corrections are lost if the process ends. Saving refreshes scores, records, charts and the calendar. A change to the lift, weight or reps clears the affected set reviews. Check those sets again under **Review sets**.
 
-The menu covers strength workouts. Cardio changes and a longer-term **Recently deleted** screen are planned separately.
+## Edit, delete and undo cardio
+
+1. Open **Cardio history** in Cardio, or choose a day in **History → Calendar**. Tap the three dots on a treadmill, stair machine, outdoor run or outdoor walk entry.
+2. Choose **Edit cardio**. Correct the date or measurements and tap **Save changes**. Use **Cancel** or Back to leave the original alone. If asked, choose **Discard changes**. Your unfinished cardio forms and Track draft stay separate.
+3. To remove an activity, choose **Delete cardio**, check the date and measurements and confirm **Delete**.
+4. Choose **Undo** right away to restore the previous entry and review choices. It works even after deleting the last entry on a day. Dismissing the message, another change or closing the app can end the offer. A longer-term **Recently deleted** screen is planned for item 1.6.
+
+A date correction keeps the original time zone and review choices. Changing a run’s measurements clears **All-out effort** and **Confirm**. An excluded run stays excluded. Use **Review run** on Athlete to check it again. Charts, records, scores and calendar days refresh after each change.
 
 ### When older data needs checking
 
-If the menu is missing after an upgrade, check **History** or **Home** for a notice. Restart the app if prompted so it can compare the old and new records. If the check fails, you can still log workouts and read healthy history. Use **Retry check**. If the warning persists, keep the installation and its data intact.
+If the menu is missing after an upgrade, check **Cardio**, **History** or **Home** for a notice. Restart the app if prompted so it can compare the old and new records. If the check fails, you can still log workouts and read healthy history. Use **Retry check**. If the warning persists, keep the installation and its data intact.
 
 **Review recovery issues** explains any older set, run or bench choices the app could not verify. You can dismiss each warning separately after checking it. Dismissing keeps the original data and leaves your current choices alone.
 
