@@ -33,7 +33,7 @@ data class CommittedWorkout(val workout: WorkoutSession, val token: DraftToken)
 class WorkoutRepository(private val database: WorkoutDatabase) {
     constructor(context: Context) : this(WorkoutDatabase.getInstance(context))
 
-    private suspend fun <T> transaction(block: SupportSQLiteDatabase.() -> T): T =
+    internal suspend fun <T> transaction(block: SupportSQLiteDatabase.() -> T): T =
         database.withTransaction { database.openHelper.writableDatabase.block() }
 
     suspend fun loadWorkouts(): List<WorkoutSession> = transaction { completedSessions() }
