@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.simplejim.tracker.data.HistoryOnlyCardioDao
 import com.simplejim.tracker.data.CardioDao
 import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
 import com.simplejim.tracker.data.WorkoutDatabase
@@ -33,14 +34,12 @@ class CardioRetryTest {
 
     @Test
     fun historyDistinguishesInitialLoadEmptyResultsAndFailedRefresh() = runBlocking<Unit> {
-        val dao = object : CardioDao {
+        val dao = object : HistoryOnlyCardioDao() {
             var fail = false
             override suspend fun entries(): List<CardioEntryEntity> {
                 if (fail) throw IOException("Simulated read failure")
                 return emptyList()
             }
-            override suspend fun entry(id: String): CardioEntryEntity? = error("Unexpected lookup")
-            override suspend fun insert(entry: CardioEntryEntity): Long = error("Unexpected save")
         }
         val vm = CardioViewModel(app) { dao }
         suspend fun reload() = withContext(Dispatchers.Main) {

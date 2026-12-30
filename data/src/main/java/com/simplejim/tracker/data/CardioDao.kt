@@ -8,6 +8,10 @@ interface CardioDao {
     suspend fun entries(): List<CardioEntry>
     suspend fun entry(id: String): CardioEntry?
     suspend fun insert(entry: CardioEntry): Long
+    suspend fun openEdit(id: String): CardioEdit
+    suspend fun saveEdit(edit: CardioEdit, replacement: CardioEntry): CardioUndo
+    suspend fun delete(edit: CardioEdit): CardioUndo
+    suspend fun undo(token: CardioUndo)
 }
 
 fun cardioDao(context: Context): CardioDao = WorkoutDatabase.getInstance(context).cardioDao()
@@ -22,4 +26,8 @@ internal class RoomCardioStore(private val database: WorkoutDatabase) : CardioDa
     }
 
     override suspend fun insert(entry: CardioEntry) = database.cardioRows().insert(entry.toEntity())
+    override suspend fun openEdit(id: String) = database.openCardioEdit(id)
+    override suspend fun saveEdit(edit: CardioEdit, replacement: CardioEntry) = database.saveCardioEdit(edit, replacement)
+    override suspend fun delete(edit: CardioEdit) = database.deleteCardio(edit)
+    override suspend fun undo(token: CardioUndo) = database.undoCardio(token)
 }

@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioViewModel
-import com.simplejim.tracker.data.CardioDao
+import com.simplejim.tracker.data.HistoryOnlyCardioDao
 import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import org.junit.Assert.assertEquals
@@ -25,13 +25,11 @@ class CardioProgressScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun chartFollowsTappedActivityAndBothBackActionsPreserveDraftAndScroll() {
-        val dao = object : CardioDao {
+        val dao = object : HistoryOnlyCardioDao() {
             override suspend fun entries() = (10L downTo 1L).map {
                 val kind = if (it == 3L) "OUTDOOR_RUN" else "OUTDOOR_WALK"
                 CardioEntryEntity("entry-$it", it, kind, 900, 3000, "KILOMETER")
             }
-            override suspend fun entry(id: String): CardioEntryEntity? = error("Unexpected lookup")
-            override suspend fun insert(entry: CardioEntryEntity): Long = error("Unexpected save")
         }
         val model = CardioViewModel(compose.activity.application) { dao }
         model.edit { it.copy(duration = "12:34") }

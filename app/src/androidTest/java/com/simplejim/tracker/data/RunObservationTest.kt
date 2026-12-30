@@ -35,6 +35,15 @@ class RunObservationTest {
             stale(original)
             assertEquals(2L, dao.entries().single().revision)
             assertTrue(store.read().runs.isEmpty())
+
+            val observed = RunObservation(dao.entries().single(), RunReview())
+            val edit = dao.openEdit("run")
+            val undo = dao.saveEdit(edit, edit.entry.copy(durationSeconds = 1440))
+            stale(observed)
+            assertEquals(1440L, dao.entries().single().durationSeconds)
+            dao.undo(undo)
+            stale(observed)
+            assertTrue(store.read().runs.isEmpty())
         }
     }
 }
