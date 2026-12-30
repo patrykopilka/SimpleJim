@@ -22,6 +22,7 @@
     <string name="workout_change_error">Could not apply this change. Please try again.</string>
     <string name="workout_refresh_error">Could not refresh workout history. Reload it to see the latest changes.</string>
     <string name="workout_retry">Reload history</string>
+    <string name="workout_history_retry">Could not load workouts. Retry history</string>
     <string name="workout_conflict">This workout or one of its reviews changed. Your action was not applied. Reopen the workout to see the latest version.</string>
     <string name="workout_working">Working on this workout…</string>
 </resources>

@@ -16,7 +16,7 @@ private const val INSERT_SET = """INSERT INTO set_entry
 
 // Do not call getString on a legacy value until its type and encoding are known.
 // Read larger fields separately in bounded slices.
-private fun legacyBytes(column: String) =
+internal fun legacyBytes(column: String) =
     "CASE WHEN typeof($column)='text' AND length(CAST($column AS BLOB))<=131072 THEN CAST($column AS BLOB) END"
 
 internal fun SupportSQLiteDatabase.forEachLegacySession(

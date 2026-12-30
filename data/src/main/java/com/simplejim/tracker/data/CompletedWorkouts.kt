@@ -49,10 +49,29 @@ internal fun SupportSQLiteDatabase.completedSessions(
     // Only tolerate a malformed converted workout while its original is still held for
     // verification. Never hide a failed write readback, a storage error or SQLite corruption.
     val verifying = id == null && verifyingOriginals()
-    val notes = if (includeNotes) inlineText("w.notes") else "''"
+    // Android can throw when a BLOB is read as a number or string, before the caller
+    // can reject the value. Bound the cursor rows and check types in SQLite first.
+    val charset = if (verifying) textCharset() else null
+    fun number(column: String) = if (verifying) "CASE WHEN typeof($column)='integer' THEN $column END" else column
+    fun text(column: String) = if (verifying) {
+        "CASE WHEN typeof($column)='text' AND length(CAST($column AS BLOB))<=131072 THEN $column END"
+    } else column
+    fun freeText(column: String) = if (verifying) legacyBytes(column) else inlineText(column)
+    fun Cursor.readText(index: Int, table: String, column: String, key: String): String? = when {
+        isNull(index) -> largeText(table, column, key)
+        charset != null -> getBlob(index).exactText(charset)
+        else -> getString(index)
+    }
+
+    // Validate the same workouts for charts even when they do not display the notes.
+    val notes = if (includeNotes || verifying) freeText("w.notes") else "''"
+    val workoutId = text("w.id")
+    val exerciseId = text("e.id")
     query(
-        "SELECT w.id, w.session_key, w.performed_at, $notes, w.details_incomplete, w.saved_at, w.local_date, w.zone, w.from_v3 " +
-            "FROM workout w WHERE $filter ORDER BY w.performed_at DESC, w.session_key DESC",
+        """SELECT $workoutId, ${number("w.session_key")}, ${number("w.performed_at")}, $notes,
+                  ${number("w.details_incomplete")}, ${number("w.saved_at")}, ${text("w.local_date")},
+                  ${text("w.zone")}, w.from_v3=1
+           FROM workout w WHERE $filter ORDER BY w.performed_at DESC, w.session_key DESC""",
         args,
     ).use { rows ->
         while (rows.moveToNext()) {
@@ -60,7 +79,10 @@ internal fun SupportSQLiteDatabase.completedSessions(
             val imported = verifying && rows.getInt(8) == 1
             val zone = rows.getString(7)
             val date = recordedDate(rows.getString(6), zone)
-            if (date == null || rows.isNull(1) || rows.isNull(2) || rows.isNull(5)) {
+            val note = uuid?.let { rows.readText(3, "workout", "notes", it) }
+            if (uuid == null || note == null || date == null || rows.isNull(1) ||
+                rows.isNull(2) || rows.isNull(4) || rows.isNull(5)
+            ) {
                 check(imported) { "Unreadable workout header" }
                 continue
             }
@@ -68,7 +90,7 @@ internal fun SupportSQLiteDatabase.completedSessions(
                 WorkoutSession(
                     id = rows.getLong(1),
                     performedAt = rows.getLong(2),
-                    notes = requiredText(rows, 3, "workout", "notes", uuid),
+                    notes = if (includeNotes) note else "",
                     exercises = emptyList(),
                     hasUnreadableDetails = rows.getInt(4) != 0,
                     savedAt = rows.getLong(5),
@@ -84,11 +106,12 @@ internal fun SupportSQLiteDatabase.completedSessions(
     val sets = mutableMapOf<String, MutableList<WorkoutSet>>()
     val children = "workout w JOIN workout_exercise e ON e.workout_id = w.id"
     query(
-        "SELECT s.id, e.id, s.load_thousandths, s.load_exact_text, s.reps, s.load_unit, w.id, " +
-            "e.legacy_paused_bench AND s.original_position IS NOT NULL " +
-            "FROM $children JOIN set_entry s ON s.workout_exercise_id = e.id " +
-            "WHERE $filter AND e.deleted_at IS NULL AND s.deleted_at IS NULL AND s.done = 1 " +
-            "ORDER BY e.id, s.position, s.id",
+        """SELECT ${text("s.id")}, $exerciseId, ${number("s.load_thousandths")}, ${text("s.load_exact_text")},
+                  ${number("s.reps")}, s.load_unit='lb' AND (s.load_thousandths IS NULL) != (s.load_exact_text IS NULL),
+                  $workoutId, e.legacy_paused_bench AND s.original_position IS NOT NULL
+           FROM $children JOIN set_entry s ON s.workout_exercise_id = e.id
+           WHERE $filter AND e.deleted_at IS NULL AND s.deleted_at IS NULL AND s.done = 1
+           ORDER BY e.id, s.position, s.id""",
         args,
     ).use { rows ->
         while (rows.moveToNext()) {
@@ -96,8 +119,8 @@ internal fun SupportSQLiteDatabase.completedSessions(
             val session = sessions[owner] ?: continue
             val weight = storedLoadOrNull(if (rows.isNull(2)) null else rows.getLong(2), rows.getString(3))
             val reps = rows.getLong(4)
-            if (rows.getString(5) != "lb" || weight == null || !weight.isFinite() || weight < 0 ||
-                reps !in 1..Int.MAX_VALUE
+            if (rows.isNull(0) || rows.isNull(1) || rows.getInt(5) != 1 ||
+                weight == null || !weight.isFinite() || weight < 0 || reps !in 1..Int.MAX_VALUE
             ) {
                 check(session.verifying) { "Unreadable workout set" }
                 sessions.remove(owner)
@@ -110,22 +133,22 @@ internal fun SupportSQLiteDatabase.completedSessions(
         }
     }
     query(
-        "SELECT e.id, e.workout_id, ${inlineText("e.recorded_name")} " +
+        "SELECT $exerciseId, $workoutId, ${freeText("e.recorded_name")} " +
             "FROM $children WHERE $filter AND e.deleted_at IS NULL ORDER BY e.workout_id, e.position, e.id",
         args,
     ).use { rows ->
         while (rows.moveToNext()) {
-            val exerciseId = rows.getString(0)
             val owner = rows.getString(1)
             val session = sessions[owner] ?: continue
-            val exerciseSets = sets[exerciseId]
-            if (exerciseSets == null) {
+            val occurrence = rows.getString(0)
+            val exerciseSets = sets[occurrence]
+            val name = occurrence?.let { rows.readText(2, "workout_exercise", "recorded_name", it) }
+            if (exerciseSets == null || name.isNullOrBlank()) {
                 // A legitimate empty legacy header has no exercise rows at all.
-                check(session.verifying) { "Missing completed sets" }
+                check(session.verifying) { "Unreadable exercise or missing completed sets" }
                 sessions.remove(owner)
                 continue
             }
-            val name = requiredText(rows, 2, "workout_exercise", "recorded_name", exerciseId)
             session.exercises += WorkoutExercise(name, exerciseSets)
         }
     }

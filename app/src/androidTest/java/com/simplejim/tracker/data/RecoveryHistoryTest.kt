@@ -36,6 +36,29 @@ class RecoveryHistoryTest {
         "UPDATE workout SET local_date='not-an-iso-date' WHERE session_key=1",
     )
 
+    @Test fun wrongHeaderTypesCannotHideOtherWorkouts() {
+        for (column in listOf("notes", "zone", "local_date", "session_key", "performed_at", "saved_at", "details_incomplete")) {
+            checkAfterMismatch("UPDATE workout SET $column=x'ff' WHERE session_key=1")
+        }
+    }
+
+    @Test fun oversizedNoteAndUnreadableExerciseCannotHideOtherWorkouts() {
+        checkAfterMismatch("UPDATE workout SET notes=CAST(zeroblob(4194305) AS TEXT) WHERE session_key=1")
+        checkAfterMismatch(
+            "UPDATE workout_exercise SET recorded_name=x'ff' WHERE workout_id=(SELECT id FROM workout WHERE session_key=1)",
+        )
+    }
+
+    @Test fun wrongSetTypesCannotHideOtherWorkouts() {
+        for (column in listOf("load_unit", "reps", "load_thousandths", "load_exact_text")) {
+            checkAfterMismatch(
+                """UPDATE set_entry SET $column=x'ff' WHERE workout_exercise_id IN (
+                    SELECT e.id FROM workout_exercise e JOIN workout w ON w.id=e.workout_id WHERE w.session_key=1
+                )""",
+            )
+        }
+    }
+
     private fun checkAfterMismatch(damage: String) = runBlocking<Unit> {
         ReviewFixture().use { f ->
             f.session(1, squat)
@@ -45,20 +68,23 @@ class RecoveryHistoryTest {
             val sql = db.openHelper.writableDatabase
             val repo = WorkoutRepository(db)
             repo.writeDraft(repo.readDraft().token, draft)
+            sql.execSQL("UPDATE set_entry SET technique_ok=1, to_failure=1 WHERE done=1")
             sql.execSQL(damage)
             assertEquals("ok", sql.compileStatement("PRAGMA integrity_check").use { it.simpleQueryForString() })
             sql.query("PRAGMA foreign_key_check").use { assertFalse(it.moveToFirst()) }
             assertFalse(db.cleanupRecovery(f.source))
-            assertEquals(RecoveryStatus.Retry, ReviewStore(db).read().recovery)
+            val reviews = ReviewStore(db).read()
+            assertEquals(RecoveryStatus.Retry, reviews.recovery)
             assertThrows(IllegalStateException::class.java) { runBlocking { repo.openEdit(2) } }
             assertFalse(repo.readDraft().blocked)
 
             val model = SimpleJimViewModel(app, repo)
             await { !model.uiState.draftBusy }
             val state = model.uiState
-            assertTrue(state.historyReady)
+            assertTrue(damage, state.historyReady)
             assertEquals(2L, state.history.single().id)
-            assertTrue(repo.loadStrengthHistory().isNotEmpty())
+            assertEquals(2L, reviews.confirmations(state.history).keys.single().sessionId)
+            assertEquals(2L, repo.loadStrengthHistory().values.single().sessions.single().sessionId)
             assertTrue(state.draftReady)
             assertNull(state.draftStorageError)
             assertEquals(draft, state.currentDraft())
@@ -70,7 +96,7 @@ class RecoveryHistoryTest {
                 model.saveWorkout()
             }
             await { !model.uiState.draftBusy }
-            assertNotNull(model.uiState.lastSavedId)
+            assertNotNull(damage, model.uiState.lastSavedId)
             assertEquals(listOf(model.uiState.lastSavedId, 2L), repo.loadWorkouts().map { it.id })
             assertFalse(db.cleanupRecovery(f.source))
             assertEquals(2L, sql.compileStatement("SELECT count(*) FROM workout_sessions").use { it.simpleQueryForLong() })

@@ -84,9 +84,16 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
     suspend fun read(): ReviewSnapshot = transaction { db ->
         val sets = mutableMapOf<String, StoredChoice>()
         db.query(
-            "SELECT s.id, w.session_key, s.technique_ok, s.to_failure $COMPLETED_SETS AND s.technique_ok IS NOT NULL",
+            """SELECT s.id, CASE WHEN typeof(w.session_key)='integer' THEN w.session_key END,
+                      s.technique_ok, s.to_failure, w.from_v3=1
+               $COMPLETED_SETS AND s.technique_ok IS NOT NULL""",
         ).use { cursor ->
             while (cursor.moveToNext()) {
+                // A review for an unreadable import must not hide the warning or other choices.
+                if (cursor.isNull(1)) {
+                    check(cursor.getInt(4) == 1 && db.verifyingOriginals())
+                    continue
+                }
                 val value = Confirmation(cursor.getInt(2) == 1, cursor.getInt(3) == 1)
                 sets[cursor.getString(0)] = StoredChoice(cursor.getLong(1), value)
             }

@@ -440,7 +440,7 @@ private fun TrackScreen(
             )
         }
         if (state.historyLoadFailed) {
-            TextButton(onClick = onRetryHistory) { Text("Could not load workouts. Retry history") }
+            TextButton(onClick = onRetryHistory) { Text(stringResource(R.string.workout_history_retry)) }
         }
         state.draftStorageError?.let { message ->
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
