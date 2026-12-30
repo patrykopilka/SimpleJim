@@ -6,14 +6,14 @@
     <string name="workout_delete_prompt">%1$s\n\nThis removes the whole workout from History, scores and charts. You can undo it right away.</string>
     <string name="workout_delete_confirm">Delete</string>
     <string name="workout_cancel">Cancel</string>
-    <string name="workout_edit_hint">Only Save changes updates this workout. Changing a lift, weight or reps resets the review for the affected sets.</string>
+    <string name="workout_edit_hint">Save changes to update this workout. Changing a lift, weight or reps resets the review for the affected sets.</string>
     <string name="workout_edit_incomplete">Only readable details are shown. The original unreadable data will be kept.</string>
     <string name="workout_save_changes">Save changes</string>
     <string name="workout_discard_title">Discard changes?</string>
     <string name="workout_discard_body">The saved workout and your current draft will stay as they are.</string>
     <string name="workout_discard">Discard changes</string>
     <string name="workout_keep_editing">Keep editing</string>
-    <string name="workout_remove_set">Remove exercise %1$d, set %2$d</string>
+    <string name="workout_remove_set">Remove set %2$d from exercise %1$d</string>
     <string name="workout_updated">Workout updated.</string>
     <string name="workout_deleted">Workout deleted.</string>
     <string name="workout_undo">Undo</string>

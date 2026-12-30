@@ -399,6 +399,7 @@ class SimpleJimViewModel(
     internal fun saveChanges(refreshReviews: () -> Unit) {
         if (changeBusy) return
         val editor = editing ?: return
+        if (editor.stale) return
         val draft = editor.prepare() ?: return
         applyChange(editor.original.sessionId, refreshReviews) {
             WorkoutChange(repository.saveEdit(editor.original, draft), deleted = false)
@@ -444,6 +445,7 @@ class SimpleJimViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: WorkoutRevisionConflict) {
+                editing?.stale = true
                 if (editing == null && deleting == null) change = null
                 deleting = null
                 changeError = R.string.workout_conflict

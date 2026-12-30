@@ -264,7 +264,7 @@ internal fun SimpleJimApp(
                             SaveBar(
                                 date = null,
                                 onSaveWorkout = { viewModel.saveChanges(reviews::refresh) },
-                                enabled = !viewModel.changeBusy && editor.changed && reviews.recoveryReady,
+                                enabled = !viewModel.changeBusy && !editor.stale && editor.changed && reviews.recoveryReady,
                                 editing = true,
                             )
                         }
@@ -461,9 +461,9 @@ private fun TrackScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            stringResource(R.string.workout_edit_hint),
+                            stringResource(if (editor.stale) R.string.workout_conflict else R.string.workout_edit_hint),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (editor.stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (editor.original.incomplete) {
                             Text(stringResource(R.string.workout_edit_incomplete), color = MaterialTheme.colorScheme.error)

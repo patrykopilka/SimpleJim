@@ -126,7 +126,7 @@ class SavedWorkoutScreenTest {
         choose("Edit workout")
         compose.onNodeWithText("Save changes").assertIsNotEnabled()
         compose.onNodeWithText("Repeat last").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Remove exercise 1, set 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove set 1 from exercise 1").performScrollTo().performClick()
         compose.onNodeWithContentDescription(firstReps).assert(hasText("2"))
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Keep editing").performClick()
@@ -140,7 +140,7 @@ class SavedWorkoutScreenTest {
         show()
         val before = runBlocking { repository.loadWorkouts() to repository.readDraft() }
         choose("Edit workout")
-        compose.onNodeWithContentDescription("Remove exercise 1, set 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove set 1 from exercise 1").performScrollTo().performClick()
         changeReps("")
         compose.onNodeWithText("Can't save yet").assertIsDisplayed()
         assertEquals(before, runBlocking { repository.loadWorkouts() to repository.readDraft() })
@@ -161,6 +161,24 @@ class SavedWorkoutScreenTest {
         assertEquals(Confirmation(true, true), runBlocking { store.read().confirmations(before.first).values.single() })
         compose.onNodeWithText("Track").performClick()
         compose.onNodeWithContentDescription("Exercise 1, set 1, weight in pounds").assert(hasText("102."))
+    }
+
+    @Test fun newerReviewPreventsSavingAnOlderEditEvenAfterDismissingTheWarning() {
+        show()
+        val before = runBlocking { repository.loadWorkouts() to repository.readDraft() }
+        choose("Edit workout")
+        compose.onNodeWithContentDescription("Remove set 1 from exercise 1").performScrollTo().performClick()
+        val session = before.first.single()
+        val id = requireNotNull(session.exercises.single().sets.last().setId)
+        runBlocking { store.updateSet(session.id, id, Confirmation(false)) }
+        compose.onNodeWithText("Save changes").assertIsEnabled().performClick()
+        waitFor("Dismiss")
+        compose.onNodeWithText("Dismiss").performClick()
+        compose.onNodeWithText("Save changes").assertIsNotEnabled()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Discard changes").performClick()
+        assertEquals(before, runBlocking { repository.loadWorkouts() to repository.readDraft() })
+        assertEquals(Confirmation(false), runBlocking { store.read().confirmations(before.first).values.single() })
     }
 
     @Test fun calendarMovesAnEditedWorkoutAndKeepsUndoAccessibleAfterDeletingTheLastCard() {

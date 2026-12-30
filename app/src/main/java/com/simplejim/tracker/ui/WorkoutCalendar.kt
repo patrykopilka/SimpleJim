@@ -41,7 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -129,13 +128,20 @@ internal fun WorkoutCalendar(
         }
     }
     val context = LocalContext.current.applicationContext
-    val days = produceState<Map<LocalDate, WorkoutDay>?>(null, history, cardio.entries, zone, catalog) {
-        // Resolve the guides before publishing dots so known lifts never flash as Other.
+    // Retire the old cards immediately. A deleted or moved workout must not be actionable
+    // while the new month grid and muscle groups are being calculated.
+    val projection = remember(history, cardio.entries, zone, catalog) {
+        mutableStateOf<Map<LocalDate, WorkoutDay>?>(null)
+    }
+    LaunchedEffect(projection) {
         if (!catalog.loading) {
             val motions = if (history.isEmpty()) null else loadMotionCatalog(context)
-            value = withContext(Dispatchers.Default) { workoutDays(history, zone, motions, catalog, cardio.entries) }
+            projection.value = withContext(Dispatchers.Default) {
+                workoutDays(history, zone, motions, catalog, cardio.entries)
+            }
         }
-    }.value
+    }
+    val days = projection.value
     val chart = chartKind
     if (chart != null) {
         CardioChartScreen(modifier, cardio, chart, "Back to workout", onRetryCardio, ::openWorkout) { chartKind = null }

@@ -73,6 +73,7 @@ internal class SavedWorkoutEditor(
         ),
     )
         private set
+    var stale by mutableStateOf(false)
     val changed get() = state.currentDraft() != original.draft
     val inputs = WorkoutInputs({ nextId++ }) { update ->
         if (!state.draftBusy) state = state.update().copy(validationMessage = null)
