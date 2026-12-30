@@ -19,12 +19,17 @@ private fun legacyBytes(column: String) =
 
 internal fun SupportSQLiteDatabase.migrateSessions(zone: ZoneId, now: Long) {
     val charset = textCharset()
-    val source = """SELECT id,performed_at,${legacyBytes("notes")},${legacyBytes("exercises_json")}
+    val source = """SELECT id,CASE WHEN typeof(performed_at)='integer' THEN performed_at END,
+                           ${legacyBytes("notes")},${legacyBytes("exercises_json")}
                     FROM workout_sessions ORDER BY id"""
     compileStatement(INSERT_SET).use { insert ->
         query(source).use { rows ->
             while (rows.moveToNext()) {
                 val key = rows.getLong(0)
+                if (rows.isNull(1)) {
+                    preserveUntimedSession(key, now)
+                    continue
+                }
                 val date = Instant.ofEpochMilli(rows.getLong(1)).atZone(zone).toLocalDate()
                 fun text(index: Int, column: String) = if (rows.isNull(index)) {
                     largeText("workout_sessions", column, key)
@@ -58,14 +63,36 @@ internal fun SupportSQLiteDatabase.migrateSessions(zone: ZoneId, now: Long) {
             }
         }
     }
+    verifySessions()
+}
+
+// Without a usable time we cannot place the workout in history, infer its day,
+// or match reviews. The old integer key ties all three original fields together.
+private fun SupportSQLiteDatabase.preserveUntimedSession(key: Long, now: Long) {
+    preserveInvalidNumber("workout_sessions", "performed_at", key, "workout_performed_at", now)
+    val reason = "unreadable workout time"
+    preserveColumn("workout_sessions", "notes", key, reason, now, source = "workout_notes")
+    preserveColumn("workout_sessions", "exercises_json", key, reason, now)
+}
+
+private fun SupportSQLiteDatabase.verifySessions() {
+    // A quarantined row must have all three original fields and no active workout.
+    query(
+        """SELECT 1 FROM workout_sessions o LEFT JOIN workout w ON w.session_key=o.id
+           WHERE typeof(o.performed_at)!='integer' AND (w.id IS NOT NULL OR
+             (SELECT count(*) FROM legacy_unreadable r WHERE r.original_key=CAST(o.id AS TEXT)
+              AND r.source IN ('workout_performed_at','workout_notes','workout_sessions')
+              AND r.part=0 AND r.workout_id IS NULL) != 3) LIMIT 1""",
+    ).use { check(!it.moveToFirst()) { "Workout recovery verification failed" } }
     // Compare raw note bytes (including embedded zeros), both times and the original numeric key.
     query(
         """SELECT 1 FROM workout_sessions o LEFT JOIN workout w ON w.session_key=o.id
-           WHERE w.id IS NULL OR w.saved_at!=o.id OR w.performed_at!=o.performed_at OR w.from_v3!=1
+           WHERE typeof(o.performed_at)='integer' AND (
+             w.id IS NULL OR w.saved_at!=o.id OR w.performed_at!=o.performed_at OR w.from_v3!=1
              OR (CAST(o.notes AS BLOB)!=CAST(w.notes AS BLOB) AND (w.notes!='' OR NOT EXISTS
                  (SELECT 1 FROM legacy_unreadable r WHERE r.workout_id=w.id AND r.source='workout_notes' AND r.part=0)))
              OR (w.details_incomplete=1 AND NOT EXISTS (SELECT 1 FROM legacy_unreadable r
-                 WHERE r.workout_id=w.id AND r.source='workout_sessions' AND r.part=0)) LIMIT 1""",
+                 WHERE r.workout_id=w.id AND r.source='workout_sessions' AND r.part=0))) LIMIT 1""",
     ).use { check(!it.moveToFirst()) { "Workout verification failed" } }
 }
 

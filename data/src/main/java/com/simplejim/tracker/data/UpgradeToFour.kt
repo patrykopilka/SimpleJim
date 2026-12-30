@@ -41,11 +41,19 @@ internal class UpgradeToFour(private val context: Context) : Migration(3, 4) {
 private fun SupportSQLiteDatabase.migrateDraft(now: Long) {
     var revision = 0L
     var present = false
-    query("SELECT id,revision,payload_json IS NOT NULL FROM workout_draft ORDER BY id").use { cursor ->
+    val source = """SELECT id, CASE WHEN typeof(revision)='integer' THEN revision END,
+                           payload_json IS NOT NULL FROM workout_draft ORDER BY id"""
+    query(source).use { cursor ->
         while (cursor.moveToNext()) {
             val key = cursor.getLong(0)
             if (key == 1L) {
-                revision = cursor.getLong(1)
+                // The new UUID isolates this slot from old tokens. Keep a readable
+                // draft editable even when its old counter cannot advance.
+                if (cursor.isNull(1) || cursor.getLong(1) !in 0L until Long.MAX_VALUE) {
+                    preserveInvalidNumber("workout_draft", "revision", key, "workout_draft_revision", now)
+                } else {
+                    revision = cursor.getLong(1)
+                }
                 present = cursor.getInt(2) != 0
             } else if (cursor.getInt(2) != 0) {
                 preserveColumn("workout_draft", "payload_json", key, "unexpected draft", now)

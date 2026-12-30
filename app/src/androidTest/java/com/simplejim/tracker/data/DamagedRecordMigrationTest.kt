@@ -367,6 +367,22 @@ class DamagedRecordMigrationTest {
         }
     }
 
+    @Test fun fractionalCountersAndTimesCannotSilentlyBecomeIntegers() {
+        val fraction = 1.0000000000000002
+        checkUpgrade(
+            expectedRevision = 0L,
+            insert = {
+                sql("UPDATE workout_draft SET revision=? WHERE id=1", fraction)
+                sql("INSERT INTO workout_sessions VALUES(2,?,'note',?)", fraction, "[$squat]")
+            },
+        ) { db ->
+            assertEquals(1L, WorkoutRepository(db).loadWorkouts().single().id)
+            val original = fraction.toString().encodeToByteArray()
+            checkRecovery(db, "workout_draft_revision", original)
+            checkRecovery(db, "workout_performed_at", original)
+        }
+    }
+
     @Test fun blobTimeKeepsAllOriginalFieldsOutsideHistory() {
         val time = byteArrayOf(0, 0xFF.toByte(), 42)
         val notes = "original note"

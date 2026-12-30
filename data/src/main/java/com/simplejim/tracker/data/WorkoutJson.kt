@@ -1,5 +1,6 @@
 package com.simplejim.tracker.data
 
+import com.simplejim.tracker.hasUnpairedSurrogate
 import com.simplejim.tracker.model.WorkoutExercise
 import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.strength.strengthExerciseKey
@@ -57,7 +58,7 @@ internal fun exercisesFromJson(rawJson: String): DecodedExercises {
         val row = rows.optJSONObject(i)
         val name = row?.opt("name") as? String
         val sets = row?.optJSONArray("sets")
-        if (name.isNullOrBlank() || strengthExerciseKey(name).isBlank() ||
+        if (name.isNullOrBlank() || name.hasUnpairedSurrogate() || strengthExerciseKey(name).isBlank() ||
             sets == null || sets.length() == 0
         ) {
             incomplete = true

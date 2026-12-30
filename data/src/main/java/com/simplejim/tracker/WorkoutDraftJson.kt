@@ -74,6 +74,9 @@ object WorkoutDraftJson {
         return WorkoutDraft(readString(json, "notes"), exercises, performedDate)
     }
 
-    private fun readString(row: JSONObject, key: String): String =
-        row.get(key) as? String ?: throw IllegalArgumentException("Invalid draft text")
+    private fun readString(row: JSONObject, key: String): String {
+        val text = row.get(key)
+        require(text is String && !text.hasUnpairedSurrogate()) { "Invalid draft text" }
+        return text
+    }
 }

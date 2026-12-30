@@ -68,6 +68,30 @@ internal fun SupportSQLiteDatabase.preserveColumn(
     parts(source, key.toString(), text.size, reason, now, workoutId, cardioId, encoding, text::read)
 }
 
+// A damaged integer column can contain text or even a large BLOB. Keep those
+// bytes in bounded slices. Numeric values use a lossless, typed decimal spelling.
+internal fun SupportSQLiteDatabase.preserveInvalidNumber(
+    table: String, column: String, key: Long, source: String, now: Long,
+) {
+    val sql = """SELECT typeof($column), CASE WHEN typeof($column) IN ('integer','real') THEN $column END
+                 FROM $table WHERE id=?"""
+    query(sql, arrayOf(key)).use { row ->
+        check(row.moveToFirst())
+        val type = row.getString(0)
+        val number = when (type) {
+            "integer" -> row.getLong(1).toString()
+            "real" -> row.getDouble(1).toString()
+            else -> null
+        }
+        val reason = "invalid $column ($type)"
+        if (number != null) {
+            preserve(source, key.toString(), number.encodeToByteArray(), reason, now, encoding = "sqlite-$type")
+        } else {
+            preserveColumn(table, column, key, reason, now, source = source)
+        }
+    }
+}
+
 internal fun SupportSQLiteDatabase.preserve(
     source: String, key: String, payload: ByteArray, reason: String, now: Long,
     workoutId: String? = null, cardioId: String? = null, encoding: String = "UTF-8",
