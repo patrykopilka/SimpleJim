@@ -6,7 +6,14 @@ import com.simplejim.tracker.DraftSet
 import com.simplejim.tracker.WorkoutDraft
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.SetKey
+import com.simplejim.tracker.scoring.Lift
+import com.simplejim.tracker.scoring.foundationalTimeline
+import com.simplejim.tracker.standards.LifterProfile
+import com.simplejim.tracker.ui.reviewableSets
+import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -169,6 +176,14 @@ class WorkoutChangesTest {
                     runBlocking { store.updateSet(1, it.id, Confirmation(true)) }
                 }
             }
+            val mixed = repository.loadWorkouts()
+            val legacy = setOf(1L)
+            val profile = LifterProfile("F", 35, BigDecimal("65"), "kg")
+            val timeline = foundationalTimeline(
+                mixed, profile, store.read().confirmations(mixed), Instant.now(), ZoneId.systemDefault(), legacy,
+            )
+            assertEquals(100.0, timeline.current.lifts.getValue(Lift.BENCH).source.loggedLb, 0.0)
+            assertEquals(listOf(firstId), reviewableSets(mixed, System.currentTimeMillis(), legacy).map { it.set.setId })
             val renamed = next.draft.copy(exercises = listOf(bench.withNameInput("Squat")))
             val undo = repository.saveEdit(next, renamed)
             val history = repository.loadWorkouts()
