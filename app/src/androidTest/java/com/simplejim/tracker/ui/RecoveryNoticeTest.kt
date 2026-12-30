@@ -16,6 +16,7 @@ import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +32,7 @@ class RecoveryNoticeTest {
         val first = f.open()
         val status = runBlocking { ReviewStore(first).read() }
         assertEquals(RecoveryStatus.Reopen, status.recovery)
-        val owner = mutableStateOf(ReviewViewModel(ReviewStore(f.open(), f.source)))
+        val owner = mutableStateOf(ReviewViewModel(ReviewStore(f.open(), f.source)) {})
         val screen = mutableStateOf("home")
         compose.setContent {
             SimpleJimTheme {
@@ -52,7 +53,7 @@ class RecoveryNoticeTest {
         fun openIssues() = compose.onNodeWithText("Review recovery issues").assertIsDisplayed().performClick()
         fun dismiss(label: String) = compose.onNodeWithText(label).performScrollTo().performClick()
         fun reopen() {
-            val fresh = ReviewViewModel(ReviewStore(f.open(), f.source))
+            val fresh = ReviewViewModel(ReviewStore(f.open(), f.source)) {}
             compose.runOnIdle {
                 screen.value = "home"
                 owner.value = fresh
@@ -91,14 +92,17 @@ class RecoveryNoticeTest {
         val next = f.open()
         val sql = next.openHelper.writableDatabase
         sql.execSQL("UPDATE workout SET notes='different' WHERE from_v3=1")
-        val reviews = ReviewViewModel(ReviewStore(next, f.source))
+        var reloaded = false
+        val reviews = ReviewViewModel(ReviewStore(next, f.source)) { reloaded = true }
         compose.setContent { SimpleJimTheme { Column { ReviewNotice(reviews, showHistory = true) } } }
         compose.waitUntil(10_000) { reviews.canWrite }
         assertFalse(reviews.recoveryReady)
+        assertFalse(reloaded)
         compose.onNodeWithText("Retry check").assertIsDisplayed()
         sql.execSQL("UPDATE workout SET notes='' WHERE from_v3=1")
         compose.onNodeWithText("Retry check").performClick()
         compose.waitUntil(10_000) { reviews.recoveryReady }
+        assertTrue(reloaded)
         compose.onNodeWithText("Retry check").assertDoesNotExist()
     }
 }

@@ -32,7 +32,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** One owner across tab changes. Publish only committed choices and do not cancel a save on dialog dismissal. */
-internal class ReviewViewModel(private val store: ReviewStore) : ViewModel() {
+internal class ReviewViewModel(
+    private val store: ReviewStore,
+    private val reloadHistory: suspend () -> Unit,
+) : ViewModel() {
     var snapshot by mutableStateOf<ReviewSnapshot?>(null)
         private set
     var failed by mutableStateOf(false)
@@ -42,6 +45,7 @@ internal class ReviewViewModel(private val store: ReviewStore) : ViewModel() {
 
     val recoveryReady get() = !failed && snapshot?.recovery == RecoveryStatus.Ready
     private var reloadRequested = false
+    private var historyReloadPending = false
 
     init {
         retryRecovery()
@@ -79,6 +83,14 @@ internal class ReviewViewModel(private val store: ReviewStore) : ViewModel() {
             try {
                 write()
                 val result = store.read()
+                // Once we have shown unverified history, every path back to Ready must
+                // refresh it first. Keep the obligation across a failed read and refresh().
+                if (result.recovery != RecoveryStatus.Ready) {
+                    historyReloadPending = true
+                } else if (historyReloadPending) {
+                    reloadHistory()
+                    historyReloadPending = false
+                }
                 if (!reloadRequested) snapshot = result
             } catch (cancelled: CancellationException) {
                 throw cancelled

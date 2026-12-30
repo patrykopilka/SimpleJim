@@ -29,6 +29,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val DEFAULT_PRESET_EXERCISES = listOf(
     "Squat",
@@ -59,6 +61,7 @@ data class SimpleJimUiState(
     val draftExercises: List<DraftExercise> = emptyList(),
     val history: List<WorkoutSession> = emptyList(),
     val historyReady: Boolean = false,
+    val historyLoadFailed: Boolean = false,
     val legacyBenchSessionIds: Set<Long> = emptySet(),
     val validationMessage: String? = null,
     val lastSavedId: Long? = null,
@@ -147,6 +150,9 @@ class SimpleJimViewModel(
     private var draftToken: DraftToken? = null
     private val pendingSave = PendingWorkoutSave()
     private val draftCommands = Channel<DraftCommand>(Channel.UNLIMITED)
+    // Retry can run while Track is saving. Publish the read and the new workout in
+    // transaction order so neither drops the save nor adds its card twice.
+    private val historyMutex = Mutex()
 
     private sealed interface DraftCommand {
         data object Restore : DraftCommand
@@ -164,6 +170,7 @@ class SimpleJimViewModel(
 
     init {
         viewModelScope.launch {
+            loadInitialHistory()
             for (command in draftCommands) {
                 try {
                     when (command) {
@@ -188,7 +195,7 @@ class SimpleJimViewModel(
                                 validationMessage = null,
                             )
                         }
-                        is DraftCommand.Save -> {
+                        is DraftCommand.Save -> historyMutex.withLock {
                             val saved = repository.commitWorkout(
                                 command.workout, requireNotNull(draftToken), command.draft,
                             )
@@ -240,14 +247,36 @@ class SimpleJimViewModel(
         draftCommands.trySend(DraftCommand.Restore)
     }
 
-    private suspend fun loadHistory() {
+    private suspend fun loadHistory() = historyMutex.withLock {
         val history = repository.loadWorkouts()
         val legacyBench = history.filter { it.legacyBench }.mapTo(mutableSetOf()) { it.id }
-        uiState = uiState.copy(history = history, historyReady = true, legacyBenchSessionIds = legacyBench)
+        uiState = uiState.copy(
+            history = history, historyReady = true, historyLoadFailed = false, legacyBenchSessionIds = legacyBench,
+        )
+    }
+
+    private suspend fun loadInitialHistory() {
+        try {
+            loadHistory()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            uiState = uiState.copy(historyLoadFailed = true)
+        }
+    }
+
+    internal fun retryInitialHistory() {
+        if (!uiState.historyLoadFailed) return
+        uiState = uiState.copy(historyLoadFailed = false)
+        viewModelScope.launch { loadInitialHistory() }
+    }
+
+    internal suspend fun reloadRecoveredHistory() {
+        loadHistory()
+        reloadStrengthHistory()
     }
 
     private suspend fun restoreDraft() {
-        loadHistory()
         val stored = repository.readDraft(retryBlocked = uiState.canDiscardUnreadableDraft)
         draftToken = stored.token
         val draft = stored.draft

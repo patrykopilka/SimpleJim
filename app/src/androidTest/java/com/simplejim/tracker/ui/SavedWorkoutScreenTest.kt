@@ -85,7 +85,7 @@ class SavedWorkoutScreenTest {
         }
         val app = compose.activity.application
         val model = SimpleJimViewModel(app, repository)
-        val reviews = ReviewViewModel(store)
+        val reviews = ReviewViewModel(store, model::reloadRecoveredHistory)
         val cardio = CardioViewModel(app) { database.cardioDao() }
         compose.runOnIdle { model.selectTab(SimpleJimTab.History) }
         compose.setContent {

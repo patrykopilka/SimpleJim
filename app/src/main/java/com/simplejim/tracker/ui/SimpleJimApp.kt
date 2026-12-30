@@ -210,7 +210,7 @@ internal fun SimpleJimApp(
                         },
                         canAdd = state.draftReady && !state.draftBusy && state.pendingDraftReplacement == null &&
                             state.draftStorageError == null,
-                        loadFailed = !state.historyReady && state.draftStorageError != null,
+                        loadFailed = state.historyLoadFailed,
                         draftError = state.draftStorageError != null,
                         hasDraft = state.currentDraft().hasMeaningfulInput(),
                     )
@@ -240,6 +240,7 @@ internal fun SimpleJimApp(
                     inputs = viewModel.draftInputs,
                     onResetDraft = viewModel::requestDraftReset,
                     onRetryDraftStorage = viewModel::retryDraftStorage,
+                    onRetryHistory = viewModel::retryInitialHistory,
                     onRepeatLastWorkout = viewModel::requestRepeatLastWorkout,
                 )
 
@@ -291,7 +292,9 @@ internal fun SimpleJimApp(
                                 viewModel.calendarWorkoutOpened()
                                 viewModel.workoutFocused()
                             },
-                            onChange = if (reviews.recoveryReady && !state.draftBusy && !viewModel.changeBusy) {
+                            onChange = if (state.historyReady && reviews.recoveryReady &&
+                                !state.draftBusy && !viewModel.changeBusy
+                            ) {
                                 viewModel::requestChange
                             } else null,
                             focusWorkoutId = viewModel.focusWorkoutId.takeUnless { viewModel.changeBusy },
@@ -307,7 +310,7 @@ internal fun SimpleJimApp(
                             catalog = catalog,
                             historyStatus = when {
                                 state.historyReady -> null
-                                state.draftStorageError != null -> "Could not load workouts. Open Track to retry."
+                                state.historyLoadFailed -> "Could not load workouts. Open Track to retry."
                                 else -> "Loading workouts…"
                             },
                         )
@@ -420,6 +423,7 @@ private fun TrackScreen(
     editor: SavedWorkoutEditor? = null,
     onResetDraft: () -> Unit = {},
     onRetryDraftStorage: () -> Unit = {},
+    onRetryHistory: () -> Unit = {},
     onRepeatLastWorkout: () -> Unit = {},
 ) {
     val classic = LocalDesign.current == Design.Classic
@@ -434,6 +438,9 @@ private fun TrackScreen(
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
             )
+        }
+        if (state.historyLoadFailed) {
+            TextButton(onClick = onRetryHistory) { Text("Could not load workouts. Retry history") }
         }
         state.draftStorageError?.let { message ->
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

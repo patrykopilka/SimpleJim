@@ -20,9 +20,13 @@ internal fun loadFields(value: Double): Pair<Long?, String?> {
     }
 }
 
-internal fun storedLoad(thousandths: Long?, exactText: String?): Double {
-    check((thousandths == null) != (exactText == null))
-    return thousandths?.let { it.toDouble() / 1000.0 } ?: requireNotNull(exactText).toDouble()
+internal fun storedLoad(thousandths: Long?, exactText: String?): Double =
+    checkNotNull(storedLoadOrNull(thousandths, exactText))
+
+internal fun storedLoadOrNull(thousandths: Long?, exactText: String?): Double? = when {
+    thousandths == null -> exactText?.toDoubleOrNull()
+    exactText == null -> thousandths.toDouble() / 1000.0
+    else -> null
 }
 
 /** Run in the writer's transaction. Catalog choices must never rename recorded occurrences. */

@@ -24,6 +24,8 @@ private fun SupportSQLiteDatabase.checkpoint(): Checkpoint? =
 internal fun SupportSQLiteDatabase.recoveryComplete(): Boolean =
     checkpoint() == Checkpoint("ready", null)
 
+internal fun SupportSQLiteDatabase.verifyingOriginals(): Boolean = checkpoint()?.phase == "verify"
+
 /** Check inside the same transaction as each mutation, even if an outdated screen allowed it. */
 internal fun SupportSQLiteDatabase.requireRecoveryComplete() {
     check(recoveryComplete()) { "Recovery cleanup is not complete" }
