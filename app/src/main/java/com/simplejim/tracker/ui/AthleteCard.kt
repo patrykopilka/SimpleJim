@@ -73,7 +73,9 @@ internal fun AthleteScreen(
     if (reviewingRuns && home?.running != null) {
         RunReviewDialog(
             runs = home.running.runs,
-            onReview = reviews::updateRun,
+            onReview = { run, choice ->
+                reviews.updateRun(run, choice, cardioViewModel::refresh)
+            },
             reviews = reviews,
             onDismiss = { reviewingRuns = false },
             enabled = home.runReviews == runReviews && reviews.canWrite,

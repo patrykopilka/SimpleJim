@@ -3,6 +3,7 @@ package com.simplejim.tracker.data
 import android.content.Context
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.scoring.Confirmation
@@ -21,6 +22,8 @@ data class ReviewObservation(
     val performedAt: Long,
     val choice: Confirmation,
 )
+
+data class RunObservation(val entry: CardioEntry, val choice: RunReview)
 
 internal data class StoredChoice(val session: Long, val choice: Confirmation)
 
@@ -216,20 +219,32 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
         }
     }
 
-    suspend fun updateRun(id: String, value: RunReview) {
+    suspend fun updateRun(id: String, value: RunReview, expected: RunObservation? = null) {
         require(id.isNotBlank())
         transaction { db ->
+            // A corrected run can have the same ID and different measurements. Even
+            // Reset advances the revision, invalidating any already displayed Undo.
+            if (expected != null && db.savedCardio(id).singleOrNull() != expected.entry) {
+                throw WorkoutRevisionConflict()
+            }
+            val previous = if (expected == null) "" else "AND counts=? AND confirmed=? AND all_out=?"
             db.compileStatement(
-                """UPDATE cardio_entry SET counts=?, confirmed=?, all_out=?, updated_at=?
+                """UPDATE cardio_entry SET counts=?, confirmed=?, all_out=?, updated_at=?, revision=revision+1
                    WHERE entry_key=? AND deleted_at IS NULL AND details_incomplete=0
-                     AND kind IN ('OUTDOOR_RUN', 'TREADMILL')""",
+                     AND typeof(revision)='integer' AND revision BETWEEN 0 AND 9223372036854775806
+                     AND kind IN ('OUTDOOR_RUN', 'TREADMILL') $previous""",
             ).use { write ->
                 write.bindLong(1, if (value.excluded) 0 else 1)
                 write.bindLong(2, if (value.confirmed) 1 else 0)
                 write.bindLong(3, if (value.allOut) 1 else 0)
                 write.bindLong(4, System.currentTimeMillis())
                 write.bindString(5, id)
-                check(write.executeUpdateDelete() == 1)
+                if (expected != null) {
+                    write.bindLong(6, if (expected.choice.excluded) 0 else 1)
+                    write.bindLong(7, if (expected.choice.confirmed) 1 else 0)
+                    write.bindLong(8, if (expected.choice.allOut) 1 else 0)
+                }
+                if (write.executeUpdateDelete() != 1) throw WorkoutRevisionConflict()
             }
         }
     }

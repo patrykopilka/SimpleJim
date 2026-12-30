@@ -24,8 +24,10 @@ import com.simplejim.tracker.data.ReviewIssue
 import com.simplejim.tracker.data.ReviewObservation
 import com.simplejim.tracker.data.ReviewSnapshot
 import com.simplejim.tracker.data.ReviewStore
+import com.simplejim.tracker.data.RunObservation
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.scoring.Confirmation
+import com.simplejim.tracker.scoring.RunPerformance
 import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.scoring.SetKey
 import kotlinx.coroutines.CancellationException
@@ -71,8 +73,15 @@ internal class ReviewViewModel(
         }
     }
 
-    fun updateRun(id: String, choice: RunReview) {
-        if (canWrite) commit { store.updateRun(id, choice) }
+    fun updateRun(run: RunPerformance, choice: RunReview, reload: () -> Unit) {
+        if (canWrite) commit {
+            try {
+                store.updateRun(run.entry.id, choice, RunObservation(run.entry, run.review))
+            } finally {
+                // A conflict also needs a fresh copy before another review.
+                reload()
+            }
+        }
     }
 
     private fun commit(write: suspend () -> Unit) {

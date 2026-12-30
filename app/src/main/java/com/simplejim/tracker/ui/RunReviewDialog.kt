@@ -64,7 +64,7 @@ internal fun RunPerformance.metrics(): String {
 @Composable
 internal fun RunReviewDialog(
     runs: List<RunPerformance>,
-    onReview: (String, RunReview) -> Unit,
+    onReview: (RunPerformance, RunReview) -> Unit,
     onDismiss: () -> Unit,
     enabled: Boolean = true,
     bestRuns: Set<String> = emptySet(),
@@ -107,7 +107,7 @@ internal fun RunReviewDialog(
                     }
                     items(rows, key = { it.entry.id }) { run ->
                         HorizontalDivider()
-                        RunChoice(run, enabled) { onReview(run.entry.id, it) }
+                        RunChoice(run, enabled) { onReview(run, it) }
                     }
                 }
             }

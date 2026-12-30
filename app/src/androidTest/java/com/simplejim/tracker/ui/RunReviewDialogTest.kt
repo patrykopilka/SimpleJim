@@ -39,7 +39,7 @@ class RunReviewDialogTest {
             SimpleJimTheme {
                 RunReviewDialog(
                     runs = log.runs,
-                    onReview = { id, review -> log = history(mapOf(id to review)) },
+                    onReview = { run, review -> log = history(mapOf(run.entry.id to review)) },
                     onDismiss = { dismissed = true },
                 )
             }
