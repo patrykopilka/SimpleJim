@@ -107,8 +107,8 @@ internal fun WorkoutChangeDialogs(model: SimpleJimViewModel, refreshReviews: () 
             },
         )
         target != null -> {
-            val session = model.uiState.history.single { it.id == target.sessionId }
-            val summary = listOfNotNull(formatSessionDate(session), session.exercises.firstOrNull()?.name?.take(48))
+            val date = formatWorkoutTime(target.savedAt, target.performedAt, target.zoneId)
+            val summary = listOfNotNull(date, target.draft.exercises.firstOrNull()?.name?.take(48))
                 .joinToString(" · ")
             AlertDialog(
                 onDismissRequest = model::cancelChange,

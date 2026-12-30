@@ -24,6 +24,8 @@ class WorkoutEdit internal constructor(
     val draft: WorkoutDraft,
     val incomplete: Boolean,
     val localDate: LocalDate,
+    val performedAt: Long,
+    val savedAt: Long,
     val zoneId: String,
     internal val workoutId: String,
     internal val revision: Long,
@@ -65,7 +67,10 @@ suspend fun WorkoutRepository.openEdit(sessionId: Long): WorkoutEdit = transacti
         "SELECT 1 FROM legacy_unreadable WHERE workout_id=? AND source='workout_notes' AND resolved_at IS NULL",
         arrayOf(header.id),
     ).use { it.moveToFirst() }
-    WorkoutEdit(sessionId, draft, incomplete, day, header.getString("zone"), header.id, version.revision, ids)
+    WorkoutEdit(
+        sessionId, draft, incomplete, day, header.getLong("performed_at"), header.getLong("saved_at"),
+        header.getString("zone"), header.id, version.revision, ids,
+    )
 }
 
 suspend fun WorkoutRepository.saveEdit(edit: WorkoutEdit, draft: WorkoutDraft): WorkoutUndo =

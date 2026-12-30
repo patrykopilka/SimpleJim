@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.Lift
 import com.simplejim.tracker.scoring.Movement
@@ -11,6 +12,15 @@ import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.scoring.SetKey
 import com.simplejim.tracker.scoring.Variation
 import com.simplejim.tracker.scoring.scoringMovement
+
+/** What the reviewer actually saw. A correction can keep the same set ID. */
+data class ReviewObservation(
+    val name: String,
+    val set: WorkoutSet,
+    val movement: Movement,
+    val performedAt: Long,
+    val choice: Confirmation,
+)
 
 internal data class StoredChoice(val session: Long, val choice: Confirmation)
 
@@ -141,13 +151,18 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
         }
     }
 
-    suspend fun updateSet(session: Long, setId: String, value: Confirmation) {
+    suspend fun updateSet(
+        session: Long,
+        setId: String,
+        value: Confirmation,
+        expected: ReviewObservation? = null,
+    ) {
         require(!value.testedToFailure || value.standardMet == true)
         transaction { db ->
             val now = System.currentTimeMillis()
             db.query(
                 """SELECT ${inlineText("e.recorded_name")}, e.legacy_paused_bench AND s.original_position IS NOT NULL, e.id,
-                          s.load_thousandths, s.load_exact_text, s.reps
+                          s.load_thousandths, s.load_exact_text, s.reps, w.performed_at, s.technique_ok, s.to_failure
                    $COMPLETED_SETS AND s.id=? AND w.session_key=? AND w.session_key>0
                    AND w.performed_at BETWEEN 1 AND ?""",
                 arrayOf<Any>(setId, session, now),
@@ -155,7 +170,13 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
                 check(row.moveToFirst()) { "The reviewed set is no longer available" }
                 val name = db.requiredText(row, 0, "workout_exercise", "recorded_name", row.getString(2))
                 val weight = storedLoad(if (row.isNull(3)) null else row.getLong(3), row.getString(4))
-                checkNotNull(reviewableMovement(name, row.getInt(1) == 1, weight, row.getInt(5)))
+                val reps = row.getInt(5)
+                val movement = checkNotNull(reviewableMovement(name, row.getInt(1) == 1, weight, reps))
+                if (expected != null) {
+                    val choice = if (row.isNull(7)) Confirmation() else Confirmation(row.getInt(7) == 1, row.getInt(8) == 1)
+                    val current = ReviewObservation(name, WorkoutSet(weight, reps, setId), movement, row.getLong(6), choice)
+                    if (expected != current) throw WorkoutRevisionConflict()
+                }
             }
             db.compileStatement("UPDATE set_entry SET technique_ok=?, to_failure=?, updated_at=? WHERE id=?").use { write ->
                 val met = value.standardMet

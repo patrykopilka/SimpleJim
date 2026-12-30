@@ -21,6 +21,7 @@ import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.R
 import com.simplejim.tracker.data.RecoveryStatus
 import com.simplejim.tracker.data.ReviewIssue
+import com.simplejim.tracker.data.ReviewObservation
 import com.simplejim.tracker.data.ReviewSnapshot
 import com.simplejim.tracker.data.ReviewStore
 import com.simplejim.tracker.model.WorkoutSession
@@ -59,8 +60,11 @@ internal class ReviewViewModel(private val store: ReviewStore) : ViewModel() {
         if (busy) reloadRequested = true else commit {}
     }
 
-    fun updateSet(session: Long, setId: String, choice: Confirmation) {
-        if (canWrite) commit { store.updateSet(session, setId, choice) }
+    fun updateSet(row: ReviewSet, current: Confirmation, choice: Confirmation) {
+        if (canWrite) commit {
+            val observed = ReviewObservation(row.name, row.set, row.movement, row.performedAt, current)
+            store.updateSet(row.key.sessionId, requireNotNull(row.set.setId), choice, observed)
+        }
     }
 
     fun updateRun(id: String, choice: RunReview) {

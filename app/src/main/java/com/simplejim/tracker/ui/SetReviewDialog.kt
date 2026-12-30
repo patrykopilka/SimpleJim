@@ -132,8 +132,9 @@ internal fun SetReviewDialog(
                         }
                         items(results, key = { it.set.setId ?: it.key.toString() }) { row ->
                             HorizontalDivider()
-                            ReviewChoice(row, choices[row.key] ?: Confirmation(), reviews.canWrite && row.set.setId != null) {
-                                reviews.updateSet(row.key.sessionId, requireNotNull(row.set.setId), it)
+                            val current = choices[row.key] ?: Confirmation()
+                            ReviewChoice(row, current, reviews.canWrite && row.set.setId != null) {
+                                reviews.updateSet(row, current, it)
                             }
                         }
                     }

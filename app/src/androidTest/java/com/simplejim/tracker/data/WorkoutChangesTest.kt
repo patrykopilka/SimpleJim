@@ -126,6 +126,38 @@ class WorkoutChangesTest {
     }
 
     @Test
+    fun aReviewCannotConfirmACorrectedSetOrOverwriteANewerChoice() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(1, lifts)
+            val db = f.cleaned()
+            val store = ReviewStore(db)
+            val repository = WorkoutRepository(db)
+            suspend fun observation(): ReviewObservation {
+                val row = reviewableSets(repository.loadWorkouts(), System.currentTimeMillis(), emptySet()).first()
+                return ReviewObservation(row.name, row.set, row.movement, row.performedAt, Confirmation())
+            }
+            val original = observation()
+            val edit = repository.openEdit(1)
+            val (squat, press) = edit.draft.exercises
+            val corrected = squat.copy(sets = listOf(squat.sets.first().copy(reps = "7")))
+            val undo = repository.saveEdit(edit, edit.draft.copy(exercises = listOf(corrected, press)))
+            val id = requireNotNull(original.set.setId)
+            assertThrows(WorkoutRevisionConflict::class.java) {
+                runBlocking { store.updateSet(1, id, Confirmation(true), original) }
+            }
+            val fresh = observation()
+            assertEquals(id, fresh.set.setId)
+            assertEquals(7, fresh.set.reps)
+            store.updateSet(1, id, Confirmation(false), fresh)
+            assertThrows(WorkoutRevisionConflict::class.java) {
+                runBlocking { store.updateSet(1, id, Confirmation(true), fresh) }
+            }
+            assertThrows(WorkoutRevisionConflict::class.java) { runBlocking { repository.undoWorkout(undo) } }
+            assertEquals(Confirmation(false), store.read().confirmations(repository.loadWorkouts()).values.single())
+        }
+    }
+
+    @Test
     fun reviewChangesAndResetsRejectStaleSaveDeleteAndUndo() = runBlocking<Unit> {
         ReviewFixture().use { f ->
             f.session(1, lifts)

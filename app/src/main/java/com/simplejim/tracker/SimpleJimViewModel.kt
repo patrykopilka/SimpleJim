@@ -393,7 +393,8 @@ class SimpleJimViewModel(
     }
 
     internal fun dismissChangeError() {
-        if (!changeBusy) changeError = null
+        // A committed change may have made the cached history unsafe for Repeat or Delete.
+        if (!changeBusy && changeError != R.string.workout_refresh_error) changeError = null
     }
 
     internal fun saveChanges(refreshReviews: () -> Unit) {
