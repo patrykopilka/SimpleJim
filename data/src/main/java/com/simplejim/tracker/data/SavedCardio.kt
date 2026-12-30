@@ -14,7 +14,8 @@ internal fun cardioText(column: String) =
 
 private val savedColumns = """${cardioProjection("entry_key")},$optionalCardioDamage,
     ${cardioText("local_date")},${cardioText("zone")},
-    CASE WHEN details_incomplete IN (0,1) THEN details_incomplete END,from_v3=1"""
+    CASE WHEN details_incomplete IN (0,1) THEN details_incomplete END,from_v3=1,
+    CASE WHEN typeof(revision)='integer' AND revision>=0 THEN revision END"""
 
 /** Only the history list can skip unreadable converted rows, and only while originals remain. */
 internal fun SupportSQLiteDatabase.savedCardio(id: String? = null): List<CardioEntry> {
@@ -35,14 +36,14 @@ internal fun SupportSQLiteDatabase.savedCardio(id: String? = null): List<CardioE
                     null
                 }
                 val incomplete = rows.getInt(13) == 1
-                val damaged = entry == null || zone == null || day == null || rows.isNull(13) ||
+                val damaged = entry == null || zone == null || day == null || rows.isNull(13) || rows.isNull(15) ||
                     rows.getInt(10) != 0 || (!rows.isNull(6) && entry.distanceUnit == null) ||
                     (!incomplete && !entry.readableDetails())
                 if (damaged) {
                     check(verifying && rows.getInt(14) == 1) { "Unreadable cardio entry" }
                     continue
                 }
-                add(checkNotNull(entry).copy(localDate = day, zoneId = zone, detailsIncomplete = incomplete))
+                add(checkNotNull(entry).copy(localDate = day, zoneId = zone, detailsIncomplete = incomplete, revision = rows.getLong(15)))
             }
         }
     }

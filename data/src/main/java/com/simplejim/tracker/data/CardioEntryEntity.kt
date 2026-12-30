@@ -17,7 +17,7 @@ internal interface CardioRowDao {
 
 internal fun CardioEntryRow.toDomainModel() = CardioEntry(
     entryKey, recordedAt, kind, durationSeconds, distanceThousandths, distanceUnit,
-    inclineThousandths, floorThousandths, levelThousandths, LocalDate.parse(localDate), zone, detailsIncomplete,
+    inclineThousandths, floorThousandths, levelThousandths, LocalDate.parse(localDate), zone, detailsIncomplete, revision,
 )
 
 internal fun CardioEntry.toEntity(): CardioEntryRow {

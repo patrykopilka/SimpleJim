@@ -62,36 +62,9 @@ internal class CardioViewModel(
         if (state.saving) return
         val kind = state.kind
         val draft = state.draft
-        val entry = when (kind) {
-            CardioKind.TREADMILL -> when (
-                val parsed = CardioInput.treadmill(draft.duration, draft.distance, draft.unit, draft.incline)
-            ) {
-                is CardioInputResult.Invalid -> return showIssues(parsed.issues)
-                is CardioInputResult.Valid -> parsed.entry.let {
-                    CardioEntry(
-                        "", 0, kind.name, it.durationSeconds,
-                        distanceThousandths = it.distance.thousandths,
-                        distanceUnit = it.distance.unit.name,
-                        inclineThousandths = it.inclineThousandthsOfPercent,
-                    )
-                }
-            }
-            CardioKind.OUTDOOR_RUN, CardioKind.OUTDOOR_WALK -> when (
-                val parsed = outdoorRecord(kind, draft)
-            ) {
-                is CardioInputResult.Invalid -> return showIssues(parsed.issues)
-                is CardioInputResult.Valid -> parsed.entry
-            }
-            CardioKind.STAIRS -> when (val parsed = CardioInput.stairs(draft.duration, draft.floors, draft.level)) {
-                is CardioInputResult.Invalid -> return showIssues(parsed.issues)
-                is CardioInputResult.Valid -> parsed.entry.let {
-                    CardioEntry(
-                        "", 0, kind.name, it.durationSeconds,
-                        floorThousandths = it.floorThousandths,
-                        levelThousandths = it.displayedLevelThousandths,
-                    )
-                }
-            }
+        val entry = when (val parsed = draft.toCardioEntry(kind)) {
+            is CardioInputResult.Invalid -> return showIssues(parsed.issues)
+            is CardioInputResult.Valid -> parsed.entry
         }
         val pending = pendingEntries[kind]?.takeIf {
             it.copy(id = "", recordedAt = 0, localDate = null, zoneId = null) == entry

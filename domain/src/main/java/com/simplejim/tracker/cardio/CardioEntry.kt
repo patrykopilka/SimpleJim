@@ -28,6 +28,7 @@ data class CardioEntry(
     val localDate: LocalDate? = null,
     val zoneId: String? = null,
     val detailsIncomplete: Boolean = false,
+    val revision: Long = 0,
 ) {
     fun day(zone: ZoneId): LocalDate =
         localDate ?: Instant.ofEpochMilli(recordedAt).atZone(zone).toLocalDate()
