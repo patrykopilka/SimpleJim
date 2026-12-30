@@ -81,12 +81,12 @@ A small change outside the item's areas, such as adding one navigation entry, is
 
 ## 4. Data model
 
-Every workout, exercise, set, run and bodyweight entry is its own record with a permanent ID. Today a workout is one block of JSON, which makes editing, undo, import and any later sync hard.
+Every workout, exercise, set, run and bodyweight entry is its own record with a permanent ID. Item 1.1 implements the [seven active tables](architecture-and-data.md#data-model) for existing features. Add the other tables with their owning features.
 
 ### Rules for every table
 
 1. IDs are random UUIDs created on the phone. They never change and are never reused.
-2. Saved numbers are kept as typed, in the unit typed. Conversions happen when calculating or displaying. Weights, distances and inclines are whole thousandths plus a unit, as cardio does today, so `102.5 lb` stays exact.
+2. Saved numbers are kept as typed, in the unit typed. Conversions happen when calculating or displaying. Weights, distances and inclines are whole thousandths plus a unit, as cardio does today, so `102.5 lb` stays exact. Use decimal text only when thousandths would change the observed value.
 3. Rows carry `created_at`, `updated_at` and `deleted_at`. Deleting sets `deleted_at`, so undo is always possible. Rows are erased 30 days later. *(Builder's call)*
 4. Scores, records and estimates are calculated, never stored as facts. A cache may exist only if deleting it changes nothing.
 5. A workout stores its local date and time zone. Travelling must not move it to another day.
@@ -129,7 +129,7 @@ Allowed values:
 
 ### Moving from today's database
 
-The owner has no real workouts in the app yet, so this is the cheapest moment to change storage. The upgrade from version 3 still converts existing test workouts, drafts, cardio, set reviews and run reviews. Anything unreadable is kept unchanged in a `legacy_unreadable` table. No migration may delete user data, and there is no destructive fallback.
+The upgrade from version 3 to 4 converts existing test workouts, drafts, cardio, set reviews and run reviews. Anything unreadable is kept unchanged in a `legacy_unreadable` table. No migration may delete user data, and there is no destructive fallback.
 
 After version 1.0, every schema change needs a migration, a test starting from the previous version, and a backup made automatically before it runs.
 

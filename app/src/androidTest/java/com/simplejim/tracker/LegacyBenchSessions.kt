@@ -1,14 +1,10 @@
 package com.simplejim.tracker
 
-import android.content.Context
 import android.content.SharedPreferences
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.scoring.isLegacyBenchName
 
-fun legacyBenchSessions(context: Context, history: List<WorkoutSession>): Set<Long> =
-    legacyBenchSessions(context.getSharedPreferences("bench_rollout", Context.MODE_PRIVATE), history)
-
-/** Capture once, even when the list is empty. New sessions may have an older performedAt. */
+/** V3 fixture for migration tests only. Capture once, even when the list is empty. New sessions may have an older performedAt. */
 @Synchronized
 fun legacyBenchSessions(preferences: SharedPreferences, history: List<WorkoutSession>): Set<Long> {
     val key = "bench_session_ids"

@@ -68,6 +68,7 @@ internal fun RunReviewDialog(
     onDismiss: () -> Unit,
     enabled: Boolean = true,
     bestRuns: Set<String> = emptySet(),
+    reviews: ReviewViewModel? = null,
 ) {
     // Bring warnings and records to the top once. Keep each row in place as choices change.
     val order = remember(runs.map { it.entry.id }) {
@@ -96,6 +97,7 @@ internal fun RunReviewDialog(
                     Text("Review run", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = onDismiss) { Text("Done") }
                 }
+                if (reviews != null) ReviewNotice(reviews, showRuns = true)
                 LazyColumn {
                     item {
                         Text(
@@ -121,7 +123,7 @@ private fun RunChoice(run: RunPerformance, enabled: Boolean, update: (RunReview)
     val review = run.review
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(run.description(), Modifier.semantics { heading() }, style = type.titleMedium)
-        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).inZone(run.entry.zoneId)
         Text(date.format(Date(run.entry.recordedAt)), style = type.bodySmall, color = colors.onSurfaceVariant)
         Text(run.metrics(), style = type.bodyMedium)
         run.rating?.let {

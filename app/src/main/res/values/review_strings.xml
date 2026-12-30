@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_incomplete">Some old reviews could not be verified. The original data is preserved. Scores may be incomplete.</string>
+    <string name="history_incomplete">Some saved details could not be read. The originals are preserved.</string>
+    <string name="review_failed">Could not confirm the saved reviews. Reload to check your choices.</string>
+    <string name="review_retry">Reload reviews</string>
+</resources>

@@ -11,7 +11,7 @@ SimpleJimViewModel (editor state, validation, ordered persistence)
        ↕
 WorkoutRepository (Room transactions)
        ↕
-WorkoutDao → simple_jim.db (SQLite in the app sandbox)
+WorkoutDatabase → simple_jim.db (SQLite in the app sandbox)
 ```
 
 ## Where the code lives
@@ -22,31 +22,51 @@ Open each module under `src/main/java/com/simplejim/tracker/`. The screen code u
 | --- | --- |
 | [`:domain`](../domain/src/main/java/com/simplejim/tracker/) | `model/WorkoutModels.kt`, `DraftSet.kt`, `WorkoutDraft.kt` and `WorkoutDate.kt` hold completed workouts, typed drafts, input validation and date rules. |
 | `:domain` | `cardio/` holds activity records, unit conversions and input rules. `strength/`, `scoring/` and `standards/` calculate history, scores and comparisons. |
-| [`:data`](../data/src/main/java/com/simplejim/tracker/) | `data/WorkoutDatabase.kt`, `data/WorkoutDao.kt` and `data/WorkoutRepository.kt` own Room, migrations, draft revisions and transactions. `data/CardioDao.kt` gives callers plain cardio records. |
-| `:data` | `WorkoutDraftJson.kt`, `data/WorkoutJson.kt` and `strength/LegacyStrengthSets.kt` handle draft and workout formats. This module also reads the optional catalog and saves settings and reviews. |
+| [`:data`](../data/src/main/java/com/simplejim/tracker/) | `data/WorkoutDatabase.kt`, `data/UpgradeToFour.kt` and `data/WorkoutRepository.kt` own Room, migrations, draft revisions and transactions. `data/CardioDao.kt` gives callers plain cardio records. |
+| `:data` | `WorkoutDraftJson.kt`, `data/WorkoutJson.kt` and `data/LegacyReviews.kt` read older formats during conversion. This module also reads the optional catalog and saves settings and reviews. |
 | [`:app`](../app/src/main/java/com/simplejim/tracker/) | `MainActivity.kt`, `ui/`, `motion/`, `SimpleJimViewModel.kt` and `cardio/CardioViewModel.kt` handle screens, navigation, exercise guides, editor state and the order of saves. |
 
 The app uses plain models for workouts, drafts and cardio. Integration tests in `app/src/androidTest` also open Room directly to check migrations and the original stored rows.
 
 ## Data model
 
+Room version 4 has [seven active tables](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/4.json). Each has a permanent UUID and creation, update and optional deletion times.
+
 | Table | What is stored |
 | --- | --- |
-| `workout_sessions` | Completed session ID, performed time in epoch milliseconds, notes, and JSON containing the named exercises and numeric weights/reps. The numeric weight in the current UI is pounds. |
-| `workout_draft` | One lazily created row with ID 1, monotonic revision and nullable versioned JSON. The JSON retains exercise and set IDs, draft input, notes and incomplete sets. Legacy sets get deterministic IDs on read. The next edit persists those IDs. Copies get new IDs. A null payload means no saved draft. |
-| `cardio_entries` | One row per saved activity, with a unique ID, timestamp, type, duration and activity-specific measurements in the entered units. |
+| `exercise` | One definition per strength history key. Whitespace and case variants share a key. A catalog match is optional. |
+| `exercise_alias` | A normalized name linked to an exercise. It never changes a recorded label. |
+| `workout` | Completed workouts and exactly one editor slot. A retired draft can hold a recovery reference. History reads only live completed rows. |
+| `workout_exercise` | A name as recorded, its position and any historical bench eligibility. Draft exercises can have blank names. |
+| `set_entry` | Ordered sets with a raw draft input or completed load and reps. Each completed set owns its technique and effort choices. |
+| `cardio_entry` | Original activity key, time, day, zone, measurements in entered units and independent run review flags. Unsaved cardio stays in memory. |
+| `legacy_unreadable` | Linked or unlinked recovery bytes, split into parts up to 512 KiB. Also holds temporary copies of the three review inputs, separate from warnings. |
 
-Strength history, strength drafts and cardio history use separate tables. Derived metrics never rewrite saved observations. Cardio inputs stay in memory until saved.
+Pressing **Save** captures an instant and zone once. For today or no selected day, that instant is both the save time and performance time. A retry of unchanged input reuses it. Only an earlier selected day changes the performance time. A separate unique numeric key orders ties even if the clock moves backward. Dates stay on the recorded day during travel. Scores still wait for the actual instant. Existing observations lacked a zone, so the upgrade freezes the day visible on that device and marks the zone as inferred.
 
-The [strength dashboard](strength-history.md#strength-dashboard) computes ratings in memory using completed sessions, the current profile and set reviews. App-private preferences store the profile and comparison settings. Removing the profile hides scores and clears the profile fields. Appearance settings and set reviews remain separate.
+Loads use integer thousandths of pounds when that round-trips exactly. Other valid legacy numbers retain the decimal text needed to recover the same Double bits. Missing weight and logged zero stay distinct. Incomplete workouts keep readable sets in exercise history, but cannot be repeated or scored. Incomplete cardio stays visible when its header can be read and contributes no chart or score.
 
-`data/SetReviewStore.kt` stores explicit technique and effort choices in the private `set_reviews` preferences. The key includes the session ID and timestamp, exercise and set positions, name, weight and reps. A review applies only when the source still matches. **Reset** removes that review. These choices leave the saved workout and Room schema unchanged.
+The editor token includes its UUID, state and revision. Writes are ordered and checked in a single transaction. Raw input such as `102.` and blank reps survives closing the app once the edit commits. Saving promotes the same UUID, keeps entered set IDs, removes blank placeholders and creates a new empty slot with the next revision. A blocked draft requires recovery or explicit reset. An ordinary discard removes draft rows only. Resetting a damaged draft retires its row without breaking the recovery link.
 
-On the first successful history load after exercise cleanup, `LegacyBenchSessions.kt` saves the existing Bench Press session IDs in app-private `bench_rollout` preferences before enabling workout entry. An empty set also counts as a completed snapshot. Using session IDs keeps later entries separate even if their workout dates are earlier. This assumes a pause for scoring only. It never infers a test to failure.
+`ReviewStore` attaches a choice to the saved set ID after checking its session and eligibility. Scoring receives positions rebuilt from the current display. Repeat starts with fresh IDs and no inherited reviews or bench exception. The private profile, comparison and appearance settings remain separate.
 
-New draft names use an optional `applyNameMerges` flag in the existing draft JSON. Missing flags preserve earlier names through restore and set edits. Only a name edit or new entry enables the current naming rules. Completed workout JSON is unchanged.
+## Upgrade from version 3
 
-If a session contains unreadable exercise data, History keeps its date, notes and any readable sets, and displays a warning. A missing weight is distinct from a logged zero. The app blocks Repeat for an incomplete or empty latest session and never stores the partial display as a replacement.
+Startup opens storage off the UI thread before enabling writers. The Android open helper enables foreign keys for the whole connection pool before creation or migration, including readers opened later. Room runs the conversion in one transaction. It reads version 3 exercise JSON once per workout, matches set choices using original positions and values, and preserves the original cardio keys. Only this upgrade reads `set_reviews`, `run_reviews` and `bench_rollout`. A committed backup file takes precedence after an interrupted preference write. A present empty bench list grants no exceptions. Unreadable input never grants one. An absent list captures matching old occurrences before any new save.
+
+On failure the app keeps the source and offers a retry for recoverable errors. A corruption callback blocks further use and never requests deletion. A marker outside system backup and SQLite side files help detect a missing or truncated database. An older install with no marker or side files can be indistinguishable from a first launch. Preferences alone cannot prove that a database was previously present. Never uninstall, clear storage or downgrade to recover a database.
+
+**Interrupted first launch.** On a clean start with an empty file and no other evidence, initialization proceeds. If the main file is empty or missing but a journal, WAL or shared-memory file is nonempty, startup stops and leaves the files together. This applies even without a successful-open marker. An older install or partial restore can also lack that marker. Automatically opening SQLite could discard the remaining journal before the app can determine what happened. We accept that a first launch interrupted at precisely this point may stay blocked. A future recovery flow needs to preserve and inspect the files separately before offering a way forward.
+
+**Damaged individual fields.** The migration checks SQLite storage types and verifies that text converts back to identical bytes. It checks decoded JSON strings for unpaired UTF-16 surrogates too. A valid emoji pair survives. Unexpected differences in readable values, failed recovery writes and SQLite corruption errors still stop the transaction.
+
+- **Workouts.** An unusable exercise name leaves valid neighboring exercises intact. Binary or malformed exercise JSON keeps its workout header and exact source bytes. A damaged note leaves valid sets readable. Without an integer `performed_at`, the workout has no reliable time. Its time, notes and exercises are saved separately for recovery under the original session key. It stays out of history, reviews and scores.
+- **Drafts.** An unreadable payload stays blocked even on retry. A readable draft with a negative, non-integer or exhausted revision gets a new slot UUID at revision zero. The old counter is preserved under `workout_draft_revision` and a warning is shown. This exception applies only during import. A missing slot or overflow in the live editor still fails safely.
+- **Cardio.** Import and verification both read the original table rows. A changed ID can leave a stale copy in the old SQLite index even when `quick_check` passes. Keep a unique, readable table ID and preserve any unmatched review without applying it. When two rows claim the same ID, preserve each by its own `rowid` for recovery and leave both out of history. An unreadable ID or kind also goes to recovery only. A damaged distance unit leaves a visible incomplete activity.
+
+Only upgraded installs retain `workout_sessions`, `workout_draft` and `cardio_entries`. No normal screen reads or updates them. Oversized notes and unreadable details have separate recovery paths. Readable fields up to 4 MiB can be assembled from bounded byte slices. A larger legacy note leaves the sets usable. A larger draft is protected and blocked. The six review XML files, including interrupted-write backups, have a combined 8 MiB read budget. Exceeding it stops conversion and preserves the originals. Cardio text fields over 64 KiB go to recovery with the source record. Warnings read only metadata. Recovery does not guarantee repair.
+
+Before editing, deletion, backup or release with real histories, follow the [cleanup requirements](work/1.1.md#before-real-history-or-later-features). The extra copies occupy space and may travel with the database in a system backup.
 
 ## Database migration 1 → 2
 
@@ -56,7 +76,7 @@ The following invariants are part of the storage design:
 
 1. No editor writes before initial restore resolves. A malformed or unsupported draft is not replaced on load; the app offers retry and an explicit reset option.
 2. Draft updates are ordered in the ViewModel, and every write checks the expected SQLite row revision. A stale write cannot resurrect an already-cleared draft. A conflict or storage failure is surfaced rather than silently overriding a newer row.
-3. Explicit Save inserts a session and clears the corresponding draft in one Room transaction. If either part fails, the transaction rolls back; existing history is not replaced. The UI confirms the workout only after commit.
+3. Explicit Save promotes the draft and creates a fresh slot in one Room transaction. If either part fails, the transaction rolls back; existing history is not replaced. The UI confirms the workout only after commit.
 4. Reset or Repeat requires confirmation when a draft contains a name, set input or notes. Reset clears only the draft and advances its revision. It does not delete or recalculate saved sessions.
 5. Committed writes survive restart. The most recent uncommitted input can still be lost if the process is killed; autosave progress is not a completed-workout confirmation.
 

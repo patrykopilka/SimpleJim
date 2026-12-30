@@ -13,7 +13,6 @@ import com.simplejim.tracker.standards.Muscle as TemplateMuscle
 import com.simplejim.tracker.standards.canonicalCatalogKey
 import com.simplejim.tracker.standards.match
 import com.simplejim.tracker.standards.newExerciseName
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -44,9 +43,8 @@ internal fun workoutDays(
     catalog: ExerciseCatalog,
     cardio: List<CardioEntry> = emptyList(),
 ): Map<LocalDate, WorkoutDay> {
-    fun day(time: Long) = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
-    val lifts = history.groupBy { day(it.performedAt) }
-    val activities = cardio.groupBy { day(it.recordedAt) }
+    val lifts = history.groupBy { it.day(zone) }
+    val activities = cardio.groupBy { it.day(zone) }
     val byName = mutableMapOf<String, List<WorkoutGroup>>()
     return (lifts.keys + activities.keys).associateWith { date ->
         val sessions = lifts[date].orEmpty()
@@ -106,4 +104,17 @@ private fun namedGroup(key: String): WorkoutGroup {
         Lift.STRICT_CURL, Lift.CLOSE_GRIP_BENCH -> WorkoutGroup.ARMS
         Lift.SQUAT, Lift.DEADLIFT -> WorkoutGroup.LEGS
     }
+}
+
+/** Keep focus on the last save (including a backdate) until a newer activity. */
+internal fun calendarStart(
+    lastSaved: WorkoutSession?,
+    latestWorkout: WorkoutSession?,
+    latestCardio: CardioEntry?,
+    zone: ZoneId,
+): LocalDate? = when {
+    lastSaved != null && (latestCardio == null || lastSaved.savedAt >= latestCardio.recordedAt) -> lastSaved.day(zone)
+    latestCardio == null -> latestWorkout?.day(zone)
+    latestWorkout == null || latestCardio.recordedAt > latestWorkout.performedAt -> latestCardio.day(zone)
+    else -> latestWorkout.day(zone)
 }

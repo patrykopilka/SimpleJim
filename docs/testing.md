@@ -1,5 +1,31 @@
 # Test coverage and evidence
 
+## Room 3 → 4 migration checks
+
+**Manual Android 8 gate for storage changes.** GitHub checks Android 16. Before requesting review on any change to storage, run the storage package on a disposable Android 8 (API 26) device or emulator as well. Record the commit, device API, test count and result in the PR. Check that migration, corruption and recovery tests ran without skips. A failed or missing run blocks storage approval. For this migration run the full suites on both Android versions.
+
+Use disposable Android 8 and 16 emulators with invented data only. Keep a separate fixture for in-place updates. The [standard device suite](#run-the-current-debug-suite) starts with an empty editor. For a storage-only run, pass `-e package com.simplejim.tracker.data` to the instrumentation command. The test APK includes the [Room exports](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/). No personal database, catalog or signing key is needed.
+
+- Verify clean creation and upgrades from 1, 2 and 3. Compare schema objects, readable records, exact legacy values, independent reviews and recovery bytes. Include invalid text bytes in cardio IDs, kinds, units and exercise JSON, binary JSON and an invisible exercise name. Check reordering and reuse of a soft-deleted set position with identical measurements. Reviews must follow only their own set IDs. Reopen twice. Test mismatched or corrupt preferences without touching the real settings files.
+- Run `DamagedRecordMigrationTest` on both versions. It flips one bit in each of the three closed test tables. Check that changing only the run ID leaves the index stale and that a collision preserves both rows without transferring reviews. Also test invalid revisions, unreadable workout times, and paired and unpaired JSON escapes. Compare healthy data, warnings and recovery bytes on both opens.
+- Repeat simultaneous first opens with independent fixtures. Verify that every open finds one draft slot, foreign keys are enabled on the writer and a separate reader, and an orphan insert fails.
+- Prepare a Save just before midnight with no date and with today selected. Advance the test clock and change zone before writing. Replay after a lost result. Both saved times must equal the original tap, both labels must include the time and the session count must stay correct. A separately selected earlier day still displays just the date.
+- Stop an upgrade in progress and reopen. Check the version, original rows, session count and links. The SQLite full test caps the fixture’s page count without filling the disk. Check a damaged header, a bad table page, a missing file, a committed row in the write-ahead log, two simultaneous opens and a deliberately orphaned row.
+- Compare ratings and score sources at fixed profile, clock and zone. Include partial history, repeated bench, fractional loads, blank draft sets, multibyte text, an escaped NUL, a clock reversal and a date across the international date line.
+
+### Synthetic measurements
+
+The initial in-place rehearsal on each emulator used the same debug package and signing certificate on both sides. After two cold launches, a `102.0625` lb set, a `-1.000` incline and draft revision 17 with weight `102.` and blank reps matched. A separate interrupted conversion of 8,000 workouts on each device returned to version 3, then reopened with 8,000 completed workouts and 16,000 sets. Quick checks returned `ok` and foreign-key checks returned zero rows.
+
+`LargeHistoryMigrationTest` logs to `SimpleJimBenchmark`. It converts 2,500 valid sessions, 50,000 sets, 10,000 reviews, 1,500 cardio rows and 20 damaged sessions, including 2.5 MB values. It fails just before commit, retries and reads the history again after reopening. These are sample debug measurements from the first complete benchmark on each emulator.
+
+| Device | Failed attempt | Retry through history | Reopen through history | Peak process PSS | Peak database and side files | Free space used | Longest main queue wait |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Android 8, 1,536 MiB RAM | 13.21 s | 7.18 s | 0.44 s | 142 MiB | 48.4 MiB | 42.1 MiB | 6 ms |
+| Android 16, 2,048 MiB RAM | 3.85 s | 2.06 s | 0.39 s | 183 MiB | 27.3 MiB | 20.9 MiB | 4 ms |
+
+The source was about 6.3 MiB. The roughly 100 ms sampler can miss peaks and filesystem space includes other device activity. Use these as regression baselines on comparable emulators. Investigate a doubling in time or memory, a main-thread wait over 100 ms, or any unexplained change in a stored value. Do not infer a safe free-space minimum or phone launch time from these samples. Keep the [real-history and cleanup gates](work/1.1.md#before-real-history-or-later-features).
+
 ## Exercise chart checks
 
 Use a custom weighted exercise with two sessions and a bodyweight movement logged at 0 lb. Check the **Chart** shortcut, the **Strength history** picker, the selected source set, rep records and both Back paths. Tap and drag the line and step through points with the arrows. Check an earlier record outside the last 12 sessions, equal timestamps, single-session charts and gaps between qualifying estimates. Confirm that sorting the session list leaves the chart in chronological order.

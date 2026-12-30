@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.data.CardioDao
 import com.simplejim.tracker.data.cardioDao
+import java.time.ZonedDateTime
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -92,8 +93,16 @@ internal class CardioViewModel(
                 }
             }
         }
-        val pending = pendingEntries[kind]?.takeIf { it.copy(id = "", recordedAt = 0) == entry }
-            ?: entry.copy(id = UUID.randomUUID().toString(), recordedAt = System.currentTimeMillis())
+        val pending = pendingEntries[kind]?.takeIf {
+            it.copy(id = "", recordedAt = 0, localDate = null, zoneId = null) == entry
+        } ?: ZonedDateTime.now().let { tap ->
+            entry.copy(
+                id = UUID.randomUUID().toString(),
+                recordedAt = tap.toInstant().toEpochMilli(),
+                localDate = tap.toLocalDate(),
+                zoneId = tap.zone.id,
+            )
+        }
         pendingEntries[kind] = pending
         state = state.copy(saving = true, issues = emptyList(), message = null)
         viewModelScope.launch {

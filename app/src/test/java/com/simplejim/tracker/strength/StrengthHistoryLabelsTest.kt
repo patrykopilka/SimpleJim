@@ -23,7 +23,9 @@ class StrengthHistoryLabelsTest {
         val utc = TimeZone.getTimeZone("UTC")
         val entry = SavedStrengthSet(time + 86_400_000L, time, "Squat", EnteredLoad(100.0, LoadUnit.Pounds), 5)
         assertEquals("100 lb, 5 reps, Jan 1, 2025", sourceSetLabel(entry, Locale.US, utc))
-        assertTrue(sourceSetLabel(entry.copy(sessionId = time), Locale.US, utc).contains("12:00:00"))
+        assertTrue(sourceSetLabel(entry.copy(sessionId = time, savedAt = time), Locale.US, utc).contains("12:00:00"))
+        val collided = entry.copy(sessionId = time + 1, savedAt = time, zoneId = "Asia/Tokyo")
+        assertTrue(sourceSetLabel(collided, Locale.US, utc).contains("9:00:00"))
     }
 
     @Test

@@ -11,6 +11,21 @@ import org.junit.Test
 
 class WorkoutDraftJsonTest {
     @Test
+    fun escapedSurrogatesMustFormPairsInEveryDraftTextField() {
+        val valid = """
+            {"version":1,"notes":"\ud83d\ude00 notes","exercises":[{"id":1,"name":"Row","sets":[
+             {"id":"set-key","weight":"102.","reps":"08"}]}]}
+        """.trimIndent()
+        assertEquals("😀 notes", WorkoutDraftJson.decode(valid).notes)
+        for (field in listOf(" notes", "Row", "set-key", "102.", "08")) {
+            for (escape in listOf("\\ud83d", "\\ude00")) {
+                val invalid = valid.replace(field, "$field$escape")
+                assertTrue("Accepted $field$escape", runCatching { WorkoutDraftJson.decode(invalid) }.isFailure)
+            }
+        }
+    }
+
+    @Test
     fun rawInputsAndIdsSurviveTwoWayRestore() {
         val draft = WorkoutDraft(
             notes = "Light day – warm up \n on the bike",
@@ -98,6 +113,16 @@ class WorkoutDraftJsonTest {
                  {"id":"same","weight":"95","reps":"8"},{"id":$badId,"weight":"95","reps":"8"}]}]}
             """.trimIndent()
             assertTrue(runCatching { WorkoutDraftJson.decode(payload) }.isFailure)
+        }
+    }
+
+    @Test
+    fun escapedNullAndWhitespaceSurviveButExtraContentIsNotPartOfADraft() {
+        val draft = WorkoutDraft("A\u0000B", listOf(DraftExercise(1)))
+        val valid = WorkoutDraftJson.encode(draft)
+        assertEquals(draft, WorkoutDraftJson.decode(" \n$valid\r\n\t "))
+        for (invalid in listOf(valid + valid, "$valid /* trailing */", "$valid\u0000", valid.replace("A", "A\u0000"))) {
+            assertTrue(runCatching { WorkoutDraftJson.decode(invalid) }.isFailure)
         }
     }
 

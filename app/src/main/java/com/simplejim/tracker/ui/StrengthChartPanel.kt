@@ -18,7 +18,7 @@ internal fun StrengthChartBrowser(history: ExerciseStrengthHistory, onOpenWorkou
 
 internal fun strengthMetrics(history: ExerciseStrengthHistory): List<ProgressMetric> = buildList {
     val sessions = history.sessions
-    fun StrengthSessionPoint.workout() = ChartWorkout.Strength(sessionId, performedAt)
+    fun StrengthSessionPoint.workout() = ChartWorkout.Strength(sessionId, performedAt, heaviestActual.localDate)
     val number = NumberFormat.getNumberInstance()
     val estimate = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
     val scientific = DecimalFormat("0.###E0")

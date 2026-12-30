@@ -272,4 +272,48 @@ class StrengthTimelineTest {
             assertEquals(1.0, snapshot.chest(), 0.0)
         }
     }
+
+    @Test
+    fun travellingWestKeepsTheRecordedFirstDayAndDoesNotWaitForMidnightToScore() {
+        val here = LocalDate.of(2026, 12, 31)
+        val there = here.plusDays(1)
+        val at = Instant.parse("2026-12-31T23:30:00Z")
+        // Very early Jan 1 in Tokyo occurred before the New York Dec 31 session.
+        val away = session(1, "2026-12-31T15:15:00Z", 140.0, "Paused Bench Press")
+            .copy(localDate = there, zoneId = "Asia/Tokyo")
+        val home = session(2, "2026-12-31T23:00:00Z", 115.0, "Paused Bench Press")
+            .copy(localDate = here, zoneId = newYork.id)
+        val future = session(3, "2026-12-31T23:30:00.001Z", 200.0, "Paused Bench Press")
+            .copy(localDate = here, zoneId = newYork.id)
+        val lifter = LifterProfile("F", 35, BigDecimal("65"), "kg")
+        fun scores(vararg log: WorkoutSession) =
+            foundationalTimeline(log.toList(), lifter, emptyMap(), at, newYork)
+
+        val onlyAway = scores(away)
+        assertEquals(there, onlyAway.first.getValue(StrengthGroup.CHEST).day)
+        val result = scores(future, home, away)
+        val source = result.current.lifts.getValue(Lift.BENCH).source
+        assertEquals(there, source.day)
+        assertEquals(source, result.recent.lifts.getValue(Lift.BENCH).source)
+        val first = result.first.getValue(StrengthGroup.CHEST)
+        assertEquals(here, first.day)
+        assertEquals(home.id, first.sources.single().source.key.sessionId)
+        val matched = result.matchedWork.getValue(source.key).getValue(StrengthRange.ALL_TIME)
+        assertEquals(here, matched.earlier.day)
+        assertEquals(there, matched.current.day)
+        assertEquals(future.performedAt, result.nextSessionAt)
+    }
+
+    @Test
+    fun replayAtMonthCutoffSortsByStoredDayEvenWhenTimestampsAreReversed() {
+        val cutoff = LocalDate.of(2026, 11, 22)
+        val after = session(1, "2026-11-22T16:00:00Z", 95.0)
+            .copy(localDate = cutoff.plusDays(1), zoneId = "Asia/Tokyo")
+        val on = session(2, "2026-11-22T21:00:00Z", 40.0)
+            .copy(localDate = cutoff, zoneId = newYork.id)
+        val result = timeline(listOf(on, after))
+        assertEquals(timeline(listOf(on)).current, result.past.getValue(StrengthRange.ONE_MONTH))
+        assertEquals(timeline(listOf(on)).current.chest(), result.past.getValue(StrengthRange.ALL_TIME).chest(), 0.0)
+        assertTrue(result.current.chest() > result.past.getValue(StrengthRange.ONE_MONTH).chest())
+    }
 }

@@ -48,9 +48,9 @@ import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.cardio.DisplayedDistance
 import com.simplejim.tracker.cardio.DistanceUnit
-import com.simplejim.tracker.cardio.TimedDistanceEntry
 import com.simplejim.tracker.cardio.StairMachineEntry
 import com.simplejim.tracker.cardio.canChart
+import com.simplejim.tracker.cardio.paceForHistory
 import java.math.BigDecimal
 import java.text.DateFormat
 import java.util.Date
@@ -257,28 +257,23 @@ internal fun CardioHistoryRecord(
             val summary = details ?: "Details unavailable. The saved entry is unchanged."
             if (inCalendar) {
                 Text(summary, style = MaterialTheme.typography.bodyMedium)
-                Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(time), style = MaterialTheme.typography.bodySmall)
+                Text(DateFormat.getTimeInstance(DateFormat.SHORT).inZone(entry.zoneId).format(time), style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(summary)
-                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(time))
+                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).inZone(entry.zoneId).format(time))
             }
         }
     }
 }
 
 internal fun cardioDetails(entry: CardioEntry, kind: CardioKind?): String? {
-    if (kind == null || entry.durationSeconds <= 0) return null
+    if (entry.detailsIncomplete || kind == null || entry.durationSeconds <= 0) return null
     return when (kind) {
         CardioKind.TREADMILL, CardioKind.OUTDOOR_RUN, CardioKind.OUTDOOR_WALK -> {
             val unit = DistanceUnit.entries.firstOrNull { it.name == entry.distanceUnit } ?: return null
             val amount = entry.distanceThousandths?.takeIf { it > 0 } ?: return null
             val distance = DisplayedDistance(amount, unit)
-            val pace = try {
-                TimedDistanceEntry(entry.durationSeconds, distance).averagePaceSecondsPerEnteredUnit()
-            } catch (_: ArithmeticException) {
-                // A corrupt duration can put the derived pace outside Long range.
-                return null
-            }
+            val pace = entry.paceForHistory(distance) ?: return null
             listOf(
                 "${decimal(distance.thousandths)} ${unit.shortLabel()}",
                 "${clock(pace)}/${unit.shortLabel()} average",

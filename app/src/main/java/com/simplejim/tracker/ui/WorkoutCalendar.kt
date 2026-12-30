@@ -106,18 +106,13 @@ internal fun WorkoutCalendar(
     val today = remember(revision) { LocalDate.now(zone) }
     val current = YearMonth.from(today)
     var month by rememberSaveable {
-        // Both lists are newest first. A backdated lift stays in focus until a newer save.
-        val latestCardio = cardio.entries.firstOrNull()?.recordedAt
-        val time = if (lastSaved != null && (latestCardio == null || lastSaved.id >= latestCardio)) {
-            lastSaved.performedAt
-        } else listOfNotNull(history.firstOrNull()?.performedAt, latestCardio).maxOrNull()
-        val start = time?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val start = calendarStart(lastSaved, history.firstOrNull(), cardio.entries.firstOrNull(), zone)
         mutableStateOf(YearMonth.from(start ?: today))
     }
     var selected by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var focus by rememberSaveable { mutableStateOf<ChartWorkout?>(null) }
     fun openWorkout(workout: ChartWorkout) {
-        val date = Instant.ofEpochMilli(workout.timestamp).atZone(zone).toLocalDate()
+        val date = workout.localDate ?: Instant.ofEpochMilli(workout.timestamp).atZone(zone).toLocalDate()
         month = YearMonth.from(date)
         selected = date
         focus = workout
@@ -195,6 +190,7 @@ private fun MonthGrid(
     onDay: (LocalDate) -> Unit,
 ) {
     val locale = fullDate.locale
+    val latest = remember(days, today) { YearMonth.from(maxOf(today, days.keys.maxOrNull() ?: today)) }
     val dates = remember(month) { (1..month.lengthOfMonth()).map(month::atDay) }
     val active = dates.mapNotNull(days::get)
     val start = WeekFields.of(locale).firstDayOfWeek
@@ -218,7 +214,7 @@ private fun MonthGrid(
             IconButton(onClick = { onMonth(month.minusMonths(1)) }, enabled = month > YearMonth.of(1970, 1)) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month")
             }
-            IconButton(onClick = { onMonth(month.plusMonths(1)) }, enabled = month < YearMonth.from(today)) {
+            IconButton(onClick = { onMonth(month.plusMonths(1)) }, enabled = month < latest) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
             }
         }
@@ -360,8 +356,9 @@ private fun WorkoutDayDialog(
                         itemsIndexed(day.sessions, key = { _, session -> session.id }) { index, session ->
                             val name = if (day.cardio.isEmpty()) "Workout" else "Strength"
                             val workout = if (day.sessions.size == 1) name else "$name ${day.sessions.size - index}"
-                            val title = if (isBackdatedWorkout(session.id, session.performedAt)) workout else {
-                                val time = Instant.ofEpochMilli(session.performedAt).atZone(ZoneId.systemDefault())
+                            val title = if (isBackdatedWorkout(session.savedAt, session.performedAt)) workout else {
+                                val zone = session.zoneId?.let { ZoneId.of(it) } ?: ZoneId.systemDefault()
+                                val time = Instant.ofEpochMilli(session.performedAt).atZone(zone)
                                 "$workout · ${time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))}"
                             }
                             HistorySessionCard(session, title, onChart, highlighted = index == target)

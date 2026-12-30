@@ -8,12 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [WorkoutSessionEntity::class, WorkoutDraftEntity::class, CardioEntryEntity::class],
-    version = 3,
-    exportSchema = false,
+    entities = [
+        ExerciseRow::class, ExerciseAliasRow::class, WorkoutRow::class,
+        WorkoutExerciseRow::class, SetEntryRow::class, CardioEntryRow::class, LegacyUnreadableRow::class,
+    ],
+    version = 4,
+    exportSchema = true,
 )
 abstract class WorkoutDatabase : RoomDatabase() {
-    abstract fun workoutDao(): WorkoutDao
     internal abstract fun cardioRows(): CardioRowDao
 
     fun cardioDao(): CardioDao = RoomCardioStore(cardioRows())
@@ -39,17 +41,47 @@ abstract class WorkoutDatabase : RoomDatabase() {
             }
         }
 
+        val INITIALIZE = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.initializeDraft()
+            }
+        }
+
+        fun MIGRATION_3_4(context: Context): Migration = UpgradeToFour(context)
+
         @Volatile
         private var instance: WorkoutDatabase? = null
+        private val safeOpen = PreservingOpenHelper()
+        val unavailable = safeOpen.unavailable
 
         fun getInstance(context: Context): WorkoutDatabase {
             return instance ?: synchronized(this) {
+                val upgrade = UpgradeToFour(context.applicationContext)
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     WorkoutDatabase::class.java,
                     "simple_jim.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).openHelperFactory(safeOpen)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, upgrade)
+                    .addCallback(object : Callback() {
+                        override fun onOpen(db: SupportSQLiteDatabase) = upgrade.opened()
+                    })
+                    .addCallback(INITIALIZE)
+                    .build().also { instance = it }
             }
         }
+    }
+}
+
+/** Complete the open, including any upgrade, before constructing a screen that can save. */
+object WorkoutStorage {
+    val unavailable = WorkoutDatabase.unavailable
+
+    fun prepare(context: Context) {
+        WorkoutDatabase.getInstance(context).openHelper.writableDatabase
+    }
+
+    fun close(context: Context) {
+        WorkoutDatabase.getInstance(context).close()
     }
 }

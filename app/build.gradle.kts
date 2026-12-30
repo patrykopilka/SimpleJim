@@ -22,6 +22,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    sourceSets.getByName("androidTest").assets.directories.add("../data/schemas")
+
     buildTypes {
         debug {
             // Android Studio uses each developer's own debug key and optional private assets.
@@ -121,6 +123,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.json)
     androidTestImplementation(libs.room.runtime)
+    // The test APK shares the debug app runtime. Room migration bundles require serialization 1.8.1.
+    debugImplementation(libs.serialization.core)
+    androidTestImplementation(libs.room.testing)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.junit)

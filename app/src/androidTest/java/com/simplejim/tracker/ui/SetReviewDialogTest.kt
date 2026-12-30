@@ -11,6 +11,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.simplejim.tracker.data.ReviewFixture
+import com.simplejim.tracker.data.ReviewStore
+import com.simplejim.tracker.data.WorkoutRepository
 import com.simplejim.tracker.model.WorkoutExercise
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.model.WorkoutSet
@@ -19,6 +22,7 @@ import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.SetKey
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,6 +39,7 @@ class SetReviewDialogTest {
     private val preferences = context.getSharedPreferences(store, Context.MODE_PRIVATE)
     private val press = WorkoutExercise("Bench Press", listOf(WorkoutSet(135.0, 5)))
     private val workout = WorkoutSession(12, 1_700_000_000_000L, "", listOf(press))
+    private val bench = """[{"name":"Bench Press","sets":[{"weight":135,"reps":5}]}]"""
     private val key = SetKey(12, 0, 0)
 
     @After
@@ -43,11 +48,19 @@ class SetReviewDialogTest {
     }
 
     @Test
-    fun explicitTechniqueAndEffortSurviveReopeningAndResetRemovesBoth() {
-        val history = listOf(workout)
-        val reviews = SetReviews(history, preferences)
+    fun explicitTechniqueAndEffortSurviveReopeningAndResetRemovesBoth() = ReviewFixture().use { f ->
+        f.session(12, bench)
+        val db = f.open()
+        val history = runBlocking { WorkoutRepository(db).loadWorkouts() }
+        val legacyIds = history.filter { it.legacyBench }.mapTo(mutableSetOf()) { it.id }
+        val reviews = ReviewViewModel(ReviewStore(db))
+        fun awaitChoice(expected: Confirmation?) {
+            compose.waitUntil(5_000) { reviews.canWrite && reviews.snapshot?.confirmations(history)?.get(key) == expected }
+            assertEquals(expected, runBlocking { ReviewStore(db).read().confirmations(history)[key] })
+        }
+        awaitChoice(null)
         compose.setContent {
-            SimpleJimTheme { SetReviewDialog(history, reviews, legacyBenchSessions(preferences, history)) {} }
+            SimpleJimTheme { SetReviewDialog(history, reviews, legacyIds) {} }
         }
         compose.onNodeWithText("Bench Press").assertExists()
         compose.onNodeWithText("135 lb × 5", substring = true).assertExists()
@@ -55,36 +68,39 @@ class SetReviewDialogTest {
         compose.onNodeWithText("Reset").assertIsNotEnabled()
         compose.onNodeWithText("Tested to failure").assertDoesNotExist()
         compose.onNodeWithText("Yes").performClick()
+        awaitChoice(Confirmation(true))
         compose.onNodeWithText("Tested to failure").assertIsOff().performClick()
+        awaitChoice(Confirmation(true, true))
         compose.onNodeWithText("Tested to failure").assertIsOn()
-        compose.runOnIdle {
-            assertEquals(Confirmation(true, true), SetReviews(history, preferences).confirmations[key])
-        }
-        compose.onNodeWithText("No").performClick().assertIsSelected()
+        compose.onNodeWithText("No").performClick()
+        awaitChoice(Confirmation(false))
+        compose.onNodeWithText("No").assertIsSelected()
         compose.onNodeWithText("Tested to failure").assertDoesNotExist()
-        compose.runOnIdle {
-            assertEquals(Confirmation(false), SetReviews(history, preferences).confirmations[key])
-        }
         compose.onNodeWithText("Reset").performClick()
-        compose.runOnIdle {
-            assertTrue(reviews.confirmations.isEmpty())
-            assertTrue(SetReviews(history, preferences).confirmations.isEmpty())
-        }
+        awaitChoice(null)
+        assertTrue(runBlocking { ReviewStore(f.open()).read().confirmations(history).isEmpty() })
     }
 
     @Test
-    fun duplicateSetsHaveIndependentReviewsAndChangedSourcesCannotInheritThem() {
-        val duplicate = press.copy(sets = press.sets + press.sets)
-        val saved = workout.copy(exercises = listOf(duplicate))
-        val reviews = SetReviews(listOf(saved), preferences)
-        reviews.update(key, Confirmation(true, true))
-        val copy = key.copy(setIndex = 1)
-        reviews.update(copy, Confirmation(false))
-        val changed = duplicate.copy(sets = listOf(WorkoutSet(140.0, 5), duplicate.sets[1]))
-        val edited = saved.copy(exercises = listOf(changed))
-        assertEquals(mapOf(copy to Confirmation(false)), SetReviews(listOf(edited), preferences).confirmations)
-        assertTrue(SetReviews(listOf(saved.copy(hasUnreadableDetails = true)), preferences).confirmations.isEmpty())
-        assertEquals(reviews.confirmations, SetReviews(listOf(saved), preferences).confirmations)
+    fun duplicateSetsHaveIndependentReviewsAndChangedSourcesCannotInheritThem() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(12, """[{"name":"Bench Press","sets":[{"weight":135,"reps":5},{"weight":135,"reps":5}]}]""")
+            val db = f.open()
+            val saved = WorkoutRepository(db).loadWorkouts().single()
+            val duplicate = saved.exercises.single()
+            val reviews = ReviewStore(db)
+            reviews.updateSet(saved.id, requireNotNull(duplicate.sets[0].setId), Confirmation(true, true))
+            val copy = key.copy(setIndex = 1)
+            reviews.updateSet(saved.id, requireNotNull(duplicate.sets[1].setId), Confirmation(false))
+            val changed = duplicate.copy(sets = listOf(WorkoutSet(140.0, 5), duplicate.sets[1]))
+            val edited = saved.copy(exercises = listOf(changed))
+            val original = reviews.read().confirmations(listOf(saved))
+            assertEquals(mapOf(key to Confirmation(true, true), copy to Confirmation(false)), original)
+            val reopened = ReviewStore(f.open()).read()
+            assertEquals(mapOf(copy to Confirmation(false)), reopened.confirmations(listOf(edited)))
+            assertTrue(reopened.confirmations(listOf(saved.copy(hasUnreadableDetails = true))).isEmpty())
+            assertEquals(original, reopened.confirmations(listOf(saved)))
+        }
     }
 
     @Test
@@ -97,7 +113,15 @@ class SetReviewDialogTest {
         val restored = legacyBenchSessions(context.getSharedPreferences(store, 0), history)
         assertEquals(saved, restored)
         assertEquals(listOf(key), reviewableSets(history, workout.performedAt, restored).map { it.key })
-        assertTrue(SetReviews(history, preferences).confirmations.isEmpty())
+        ReviewFixture().use { f ->
+            f.session(12, bench)
+            f.session(13, bench, newer.performedAt)
+            f.preference("bench_rollout") { putStringSet("bench_session_ids", setOf("12")) }
+            val db = f.open()
+            val loaded = runBlocking { WorkoutRepository(db).loadWorkouts() }
+            assertEquals(saved, loaded.filter { it.legacyBench }.map { it.id }.toSet())
+            assertTrue(runBlocking { ReviewStore(db).read().confirmations(loaded).isEmpty() })
+        }
     }
 
     @Test

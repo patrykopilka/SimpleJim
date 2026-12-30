@@ -3,6 +3,7 @@ package com.simplejim.tracker.strength
 import com.simplejim.tracker.isBackdatedWorkout
 import java.text.DateFormat
 import java.text.NumberFormat
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -15,7 +16,7 @@ internal fun sourceSetLabel(
     locale: Locale = Locale.getDefault(),
     timeZone: TimeZone = TimeZone.getDefault(),
 ): String {
-    val date = strengthDateTime(source.performedAt, locale, timeZone, source.sessionId)
+    val date = strengthDateTime(source, locale, timeZone)
     return "${setSummary(source)}, $date"
 }
 
@@ -41,12 +42,20 @@ internal fun estimateLabel(
 }
 
 internal fun strengthDateTime(
+    source: SavedStrengthSet,
+    locale: Locale = Locale.getDefault(),
+    timeZone: TimeZone = TimeZone.getDefault(),
+): String = strengthDateTime(
+    source.performedAt, locale, source.zoneId?.let { TimeZone.getTimeZone(ZoneId.of(it)) } ?: timeZone, source.savedAt,
+)
+
+internal fun strengthDateTime(
     timestamp: Long,
     locale: Locale = Locale.getDefault(),
     timeZone: TimeZone = TimeZone.getDefault(),
-    sessionId: Long = timestamp,
+    savedAt: Long = timestamp,
 ): String {
-    val format = if (isBackdatedWorkout(sessionId, timestamp)) {
+    val format = if (isBackdatedWorkout(savedAt, timestamp)) {
         DateFormat.getDateInstance(DateFormat.MEDIUM, locale)
     } else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale)
     format.timeZone = timeZone

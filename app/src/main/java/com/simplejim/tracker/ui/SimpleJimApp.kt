@@ -86,7 +86,6 @@ import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.model.WorkoutExercise
 import com.simplejim.tracker.model.WorkoutSession
-import com.simplejim.tracker.isBackdatedWorkout
 import com.simplejim.tracker.motion.HowToButton
 import com.simplejim.tracker.scoring.isLegacyBenchName
 import com.simplejim.tracker.standards.ExerciseCatalog
@@ -107,19 +106,16 @@ import com.simplejim.tracker.ui.theme.Masthead
 import com.simplejim.tracker.ui.theme.SetLine
 import com.simplejim.tracker.ui.theme.logBorder
 import com.simplejim.tracker.ui.theme.logEdge
-import java.text.DateFormat
-import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun SimpleJimApp(
     viewModel: SimpleJimViewModel,
     cardioViewModel: CardioViewModel,
+    reviews: ReviewViewModel,
     appearance: Appearance,
     onAppearanceChange: (Appearance) -> Unit,
     onDesignChange: (Design) -> Unit,
@@ -179,14 +175,14 @@ internal fun SimpleJimApp(
 
             when (selected) {
                 SimpleJimTab.Home -> {
-                    val reviews = rememberSetReviews(state.history)
+                    ReviewNotice(reviews, showHistory = true)
                     var reviewing by rememberSaveable { mutableStateOf(false) }
-                    if (reviewing) SetReviewDialog(state.history, reviews, state.legacyBenchSessionIds) { reviewing = false }
+                    if (reviewing && reviews.snapshot != null) SetReviewDialog(state.history, reviews, state.legacyBenchSessionIds) { reviewing = false }
                     StrengthHome(
                         modifier = Modifier.weight(1f),
-                        timeline = if (state.historyReady) {
+                        timeline = if (state.historyReady && reviews.snapshot != null) {
                             rememberHomeTimeline(
-                                state.history, lifter, reviews.confirmations, state.legacyBenchSessionIds,
+                                state.history, lifter, reviews.confirmations(state.history), state.legacyBenchSessionIds,
                             )?.strength
                         } else null,
                         selectedRange = range,
@@ -213,6 +209,7 @@ internal fun SimpleJimApp(
                     )
                 }
                 SimpleJimTab.Athlete -> AthleteScreen(
+                    reviews = reviews,
                     modifier = Modifier.weight(1f),
                     state = state,
                     lifter = lifter,
@@ -1022,11 +1019,4 @@ private fun StatusCard(
             }
         }
     }
-}
-
-private fun formatSessionDate(session: WorkoutSession): String {
-    val format = if (isBackdatedWorkout(session.id, session.performedAt)) {
-        DateFormat.getDateInstance(DateFormat.MEDIUM)
-    } else SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault())
-    return format.format(Date(session.performedAt))
 }

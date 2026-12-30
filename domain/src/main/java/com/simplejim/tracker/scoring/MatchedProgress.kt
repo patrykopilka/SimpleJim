@@ -30,12 +30,12 @@ internal fun matchedWorkByRange(
 ): Map<StrengthRange, MatchedProgress> {
     val matches = performances.filter { source.sameTaskAs(it) }
 
-    fun latestOn(day: LocalDate): Performance? {
+    fun latestOn(day: LocalDate, through: LocalDate = day): Performance? {
         val start = day.minusDays(RECENT_DAYS)
-        return matches.asSequence().filter { it.day in start..day }.maxWithOrNull(latestWork)
+        return matches.asSequence().filter { it.day in start..through }.maxWithOrNull(latestWork)
     }
 
-    val current = latestOn(today) ?: return emptyMap()
+    val current = latestOn(today, LocalDate.MAX) ?: return emptyMap()
     return buildMap {
         for (range in StrengthRange.entries) {
             // All starts at the first matching day, independently of the group's first rating.

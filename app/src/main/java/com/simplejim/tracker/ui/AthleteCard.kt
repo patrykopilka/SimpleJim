@@ -49,6 +49,7 @@ import com.simplejim.tracker.ui.theme.logEdge
 
 @Composable
 internal fun AthleteScreen(
+    reviews: ReviewViewModel,
     modifier: Modifier,
     state: SimpleJimUiState,
     lifter: LifterProfile?,
@@ -59,23 +60,23 @@ internal fun AthleteScreen(
     onRangeChange: (StrengthRange?) -> Unit,
     onNavigate: (SimpleJimTab) -> Unit,
 ) {
-    val reviews = rememberSetReviews(state.history)
-    val runReviews = rememberRunReviews()
+    val runReviews = reviews.snapshot?.runs.orEmpty()
     val cardio = cardioViewModel.state
     LaunchedEffect(cardioViewModel) { cardioViewModel.refresh() }
-    val home = if (state.historyReady) {
+    val home = if (state.historyReady && reviews.snapshot != null) {
         rememberHomeTimeline(
-            state.history, lifter, reviews.confirmations, state.legacyBenchSessionIds,
-            cardio.entries.takeIf { cardio.historyReady }, runReviews.reviews,
+            state.history, lifter, reviews.confirmations(state.history), state.legacyBenchSessionIds,
+            cardio.entries.takeIf { cardio.historyReady }, runReviews,
         )
     } else null
     var reviewingRuns by rememberSaveable { mutableStateOf(false) }
     if (reviewingRuns && home?.running != null) {
         RunReviewDialog(
             runs = home.running.runs,
-            onReview = runReviews::update,
+            onReview = reviews::updateRun,
+            reviews = reviews,
             onDismiss = { reviewingRuns = false },
-            enabled = home.runReviews == runReviews.reviews,
+            enabled = home.runReviews == runReviews && reviews.canWrite,
             bestRuns = setOfNotNull(home.athlete?.allTime?.run?.entry?.id, home.athlete?.recent?.run?.entry?.id),
         )
     }
@@ -84,6 +85,7 @@ internal fun AthleteScreen(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        ReviewNotice(reviews, showHistory = true)
         if (home == null) {
             if (!state.historyReady && state.draftStorageError != null) {
                 Text("Could not load saved sets. Open Track to retry.")
@@ -114,7 +116,7 @@ internal fun AthleteScreen(
             TextButton(onClick = { onNavigate(SimpleJimTab.Home) }) { Text("Set up your profile on Home") }
         }
         val athlete = lifter?.adultAthlete()
-        if (athlete != null && home.runReviews == runReviews.reviews) {
+        if (athlete != null && home.runReviews == runReviews) {
             Vo2Card(
                 Modifier.padding(top = 12.dp).widthIn(max = 570.dp).fillMaxWidth(),
                 athlete, home, vo2Reading, onSaveVo2,

@@ -58,12 +58,13 @@ internal fun WorkoutDateField(
     var picking by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val isToday = date == null || date == today
     val formatted = (date ?: today).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
     val classic = LocalDesign.current == Design.Classic
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = if (classic) RoundedCornerShape(14.dp) else MaterialTheme.shapes.small,
-        color = if (date == null) colors.surfaceVariant else colors.secondaryContainer,
+        color = if (isToday) colors.surfaceVariant else colors.secondaryContainer,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -78,13 +79,17 @@ internal fun WorkoutDateField(
                 Column(Modifier.weight(1f)) {
                     if (classic) Text("Workout date", style = type.labelMedium, color = colors.onSurfaceVariant)
                     Text(
-                        if (date == null) "Today · $formatted" else "Backdated · $formatted",
+                        when {
+                            isToday -> "Today · $formatted"
+                            date != null && date < today -> "Backdated · $formatted"
+                            else -> formatted
+                        },
                         style = type.titleSmall, color = colors.onSurface,
                     )
                 }
-                if (date == null) Text("Change", style = type.labelLarge, color = colors.secondary)
+                if (isToday) Text("Change", style = type.labelLarge, color = colors.secondary)
             }
-            if (date != null) {
+            if (!isToday) {
                 TextButton(onClick = { onDateChange(null) }, enabled = enabled, modifier = Modifier.padding(end = 4.dp)) {
                     Text("Today")
                 }

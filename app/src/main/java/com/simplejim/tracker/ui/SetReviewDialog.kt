@@ -45,7 +45,7 @@ import com.simplejim.tracker.scoring.Lift
 import com.simplejim.tracker.scoring.Movement
 import com.simplejim.tracker.scoring.SetKey
 import com.simplejim.tracker.scoring.Variation
-import com.simplejim.tracker.scoring.scoringMovement
+import com.simplejim.tracker.data.reviewableMovement
 import com.simplejim.tracker.standards.standardNumber
 import java.text.DateFormat
 import java.util.Date
@@ -56,6 +56,8 @@ internal data class ReviewSet(
     val name: String,
     val set: WorkoutSet,
     val movement: Movement,
+    val savedAt: Long,
+    val zoneId: String?,
 )
 
 internal fun reviewableSets(
@@ -67,12 +69,11 @@ internal fun reviewableSets(
         if (session.hasUnreadableDetails || session.id <= 0 || session.performedAt !in 1L..now) continue
         for ((index, exercise) in session.exercises.withIndex()) {
             // Ask about every potentially eligible lift. This alone never confirms the set.
-            val movement = scoringMovement(exercise.name, true, session.id in legacyBenchSessionIds) ?: continue
-            val bodyweight = movement == Lift.PULL_UP || movement == Variation.CHIN_UP || movement == Variation.DIP
             for ((position, set) in exercise.sets.withIndex()) {
-                if (set.reps !in 1..10 || !set.weight.isFinite() || set.weight < 0) continue
-                if (set.weight == 0.0 && !bodyweight) continue
-                add(ReviewSet(SetKey(session.id, index, position), session.performedAt, exercise.name, set, movement))
+                val movement = reviewableMovement(
+                    exercise.name, session.id in legacyBenchSessionIds, set.weight, set.reps,
+                ) ?: continue
+                add(ReviewSet(SetKey(session.id, index, position), session.performedAt, exercise.name, set, movement, session.savedAt, session.zoneId))
             }
         }
     }
@@ -81,10 +82,11 @@ internal fun reviewableSets(
 @Composable
 internal fun SetReviewDialog(
     history: List<WorkoutSession>,
-    reviews: SetReviews,
+    reviews: ReviewViewModel,
     legacyBenchSessionIds: Set<Long>,
     onDismiss: () -> Unit,
 ) {
+    val choices = reviews.confirmations(history)
     val sets = remember(history, legacyBenchSessionIds) {
         reviewableSets(history, System.currentTimeMillis(), legacyBenchSessionIds)
     }
@@ -104,6 +106,7 @@ internal fun SetReviewDialog(
                     Text("Review sets", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = onDismiss) { Text("Done") }
                 }
+                ReviewNotice(reviews, showSets = true)
                 if (sets.size > 6) {
                     OutlinedTextField(
                         value = query,
@@ -127,10 +130,10 @@ internal fun SetReviewDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        items(results, key = { it.key.toString() }) { row ->
+                        items(results, key = { it.set.setId ?: it.key.toString() }) { row ->
                             HorizontalDivider()
-                            ReviewChoice(row, reviews.confirmations[row.key] ?: Confirmation()) {
-                                reviews.update(row.key, it)
+                            ReviewChoice(row, choices[row.key] ?: Confirmation(), reviews.canWrite && row.set.setId != null) {
+                                reviews.updateSet(row.key.sessionId, requireNotNull(row.set.setId), it)
                             }
                         }
                     }
@@ -142,30 +145,31 @@ internal fun SetReviewDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReviewChoice(row: ReviewSet, current: Confirmation, update: (Confirmation) -> Unit) {
-    val formatter = if (isBackdatedWorkout(row.key.sessionId, row.performedAt)) {
+private fun ReviewChoice(row: ReviewSet, current: Confirmation, enabled: Boolean, update: (Confirmation) -> Unit) {
+    val formatter = if (isBackdatedWorkout(row.savedAt, row.performedAt)) {
         DateFormat.getDateInstance(DateFormat.MEDIUM)
     } else {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
     }
-    val date = formatter.format(Date(row.performedAt))
+    val date = formatter.inZone(row.zoneId).format(Date(row.performedAt))
     val description = "Set ${row.key.setIndex + 1} · ${standardNumber(row.set.weight)} lb × ${row.set.reps}"
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(row.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         Text("$date  ·  $description", style = MaterialTheme.typography.bodySmall)
         Text(row.movement.techniqueQuestion(), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = current.standardMet == true, onClick = {
+            FilterChip(enabled = enabled, selected = current.standardMet == true, onClick = {
                 update(current.copy(standardMet = true))
             }, label = { Text("Yes") })
-            FilterChip(selected = current.standardMet == false, onClick = {
+            FilterChip(enabled = enabled, selected = current.standardMet == false, onClick = {
                 update(Confirmation(false))
             }, label = { Text("No") })
-            TextButton(enabled = current.standardMet != null, onClick = { update(Confirmation()) }) { Text("Reset") }
+            TextButton(enabled = enabled && current.standardMet != null, onClick = { update(Confirmation()) }) { Text("Reset") }
         }
         if (current.standardMet == true) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                    enabled = enabled,
                     value = current.testedToFailure,
                     role = Role.Checkbox,
                     onValueChange = { update(current.copy(testedToFailure = it)) },

@@ -19,8 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.compose.ui.test.performImeAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -88,11 +87,9 @@ class WorkoutLoggingSmokeTest {
             compose.onAllNodes(hasSetTextAction() and hasText("8")).assertCountEquals(2)
             secondReps.performTextReplacement("6")
 
-            // The fixed save dock is deliberately hidden while the keyboard is showing.
-            scenario.onActivity { activity ->
-                ViewCompat.getWindowInsetsController(activity.window.decorView)
-                    ?.hide(WindowInsetsCompat.Type.ime())
-            }
+            // Finish input via the last reps field's Done action. On Android 8 a
+            // window-level hide request can race the field opening its keyboard.
+            secondReps.performImeAction()
             compose.waitUntil(timeoutMillis = 5_000) {
                 compose.onAllNodesWithText("Save Workout", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
@@ -106,8 +103,10 @@ class WorkoutLoggingSmokeTest {
                 repository.loadWorkouts().filter { workout -> workout.exercises.any { it.name == name } }
             }
             assertEquals(1, saved.size)
-            assertNull(runBlocking { repository.readDraft().payloadJson })
-            assertEquals(listOf(WorkoutSet(95.0, 8), WorkoutSet(95.0, 6)), saved.single().exercises.single().sets)
+            assertNull(runBlocking { repository.readDraft().draft })
+            val sets = saved.single().exercises.single().sets
+            assertEquals(listOf(WorkoutSet(95.0, 8), WorkoutSet(95.0, 6)), sets.map { it.copy(setId = null) })
+            assertEquals(2, sets.mapNotNull { it.setId }.distinct().size)
             assertHistoryCard(name)
             compose.onNode(hasContentDescription("View $name chart")).performClick()
             compose.waitUntil(5000) { compose.onAllNodesWithText("Personal record").fetchSemanticsNodes().isNotEmpty() }

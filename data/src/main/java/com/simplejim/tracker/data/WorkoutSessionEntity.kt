@@ -1,19 +1,13 @@
 package com.simplejim.tracker.data
 
-import androidx.room.ColumnInfo
-import androidx.room.Entity
-import androidx.room.PrimaryKey
 import com.simplejim.tracker.model.WorkoutSession
 import org.json.JSONException
 
-@Entity(tableName = "workout_sessions")
+// Legacy JSON fixture model. The active Room entities are in StorageRows.kt.
 data class WorkoutSessionEntity(
-    @PrimaryKey
     val id: Long,
-    @ColumnInfo(name = "performed_at")
     val performedAt: Long,
     val notes: String,
-    @ColumnInfo(name = "exercises_json")
     val exercisesJson: String,
 )
 
