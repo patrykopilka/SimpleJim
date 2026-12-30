@@ -91,7 +91,8 @@ private fun CardioEntry.changes(next: CardioEntry, tap: Instant): ContentValues 
                 put("incline_thousandths", next.inclineThousandths)
             }
         }
-        if (size() > 0 || detailsIncomplete) {
+        // Changing only the date cannot repair unreadable measurements or change reviews.
+        if (size() > 0) {
             // A corrected run needs a fresh review. An explicit exclusion still applies.
             put("confirmed", false)
             put("all_out", false)

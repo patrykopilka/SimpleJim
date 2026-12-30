@@ -156,14 +156,20 @@ class CardioChangesTest {
                    WHERE l.source='cardio_entries' AND c.entry_key='partial' AND l.resolved_at IS NULL""",
             ).use { it.simpleQueryForString() }
             val bytes = archived()
+            val original = db.openCardioEdit("partial")
+            assertTrue(original.entry.detailsIncomplete)
+            // Blank incline is valid input. Moving the activity alone must not make
+            // the original damaged incline eligible for scores or the chart.
+            db.saveCardioEdit(original, original.entry.copy(localDate = LocalDate.of(2023, 3, 20)))
             val edit = db.openCardioEdit("partial")
             assertTrue(edit.entry.detailsIncomplete)
+            assertFalse(edit.entry.canChart(CardioKind.TREADMILL))
             val token = db.saveCardioEdit(edit, edit.entry.copy(inclineThousandths = 0))
             val corrected = dao.entries().single()
             assertTrue(corrected.canChart(CardioKind.TREADMILL))
             assertEquals(bytes, archived())
             db.undoCardio(token)
-            assertEquals(edit.entry.copy(revision = 2), dao.entries().single())
+            assertEquals(edit.entry.copy(revision = edit.entry.revision + 2), dao.entries().single())
             assertFalse(dao.entries().single().canChart(CardioKind.TREADMILL))
             assertEquals(bytes, archived())
         }
