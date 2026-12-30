@@ -1,6 +1,5 @@
 package com.simplejim.tracker.data
 
-import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.DraftExercise
@@ -106,10 +105,7 @@ class StrengthHistoryRepositoryTest {
                 }
                 db.version = 1
             }
-            val database = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
-                .addMigrations(WorkoutDatabase.MIGRATION_4_5,
-                    WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, isolatedMigration(context, name),
-                ).build()
+            val database = isolatedStorage(context, name)
             try {
                 test(database)
             } finally {

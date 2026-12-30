@@ -93,10 +93,7 @@ class LargeHistoryMigrationTest {
         }
     }
 
-    private fun open() = Room.databaseBuilder(target, WorkoutDatabase::class.java, name)
-        .addMigrations(WorkoutDatabase.MIGRATION_4_5, WorkoutDatabase.MIGRATION_3_4(input))
-        .addCallback(WorkoutDatabase.INITIALIZE)
-        .build()
+    private fun open() = WorkoutDatabase.buildStorage(Room.databaseBuilder(target, WorkoutDatabase::class.java, name), input)
 
     private fun count(db: SupportSQLiteDatabase, field: String, from: String): Int =
         db.query("SELECT COUNT($field) FROM $from").use {

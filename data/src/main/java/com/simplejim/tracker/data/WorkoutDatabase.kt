@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExerciseRow::class, ExerciseAliasRow::class, WorkoutRow::class,
         WorkoutExerciseRow::class, SetEntryRow::class, CardioEntryRow::class, LegacyUnreadableRow::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class WorkoutDatabase : RoomDatabase() {
@@ -56,10 +56,16 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
         val MIGRATION_4_5: Migration = UpgradeToFive
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cardio_entry ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         /** The framework may reopen SQLite during migration. Require a new Room instance after import. */
         fun buildStorage(builder: Builder<WorkoutDatabase>, context: Context): WorkoutDatabase {
             val upgrade = UpgradeToFour(context)
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, upgrade, MIGRATION_4_5)
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, upgrade, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) = upgrade.opened()
                 })
