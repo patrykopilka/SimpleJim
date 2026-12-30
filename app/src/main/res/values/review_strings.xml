@@ -4,4 +4,16 @@
     <string name="history_incomplete">Some saved details could not be read. The originals are preserved.</string>
     <string name="review_failed">Could not confirm the saved reviews. Reload to check your choices.</string>
     <string name="review_retry">Reload reviews</string>
+    <string name="cleanup_reopen">Restart SimpleJim to finish checking older workouts before editing or deleting them.</string>
+    <string name="cleanup_warning">We couldn’t finish checking older workouts. You can still log workouts and view history. Editing and deleting are paused.</string>
+    <string name="cleanup_retry">Retry check</string>
+    <string name="review_issues">Review recovery issues</string>
+    <string name="review_preserved">Dismissing a warning keeps the original data and leaves your current choices unchanged.</string>
+    <string name="issue_sets">Some old technique or effort choices couldn’t be matched. Check saved lifts in Review sets.</string>
+    <string name="issue_bench">Some old bench press records couldn’t be verified as paused. Check the exercise names in History.</string>
+    <string name="issue_runs">Some old run choices couldn’t be matched. Check your runs in Athlete under Review run.</string>
+    <string name="dismiss_sets">Dismiss set warning</string>
+    <string name="dismiss_bench">Dismiss bench warning</string>
+    <string name="dismiss_runs">Dismiss run warning</string>
+    <string name="review_close">Close</string>
 </resources>

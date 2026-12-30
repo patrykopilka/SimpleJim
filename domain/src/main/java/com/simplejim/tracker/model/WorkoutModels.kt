@@ -27,7 +27,13 @@ data class WorkoutSession(
     val localDate: LocalDate? = null,
     val zoneId: String? = null,
     val legacyBench: Boolean = false,
+    // A session can contain both an old Bench Press set and newly added, ordinary sets.
+    val legacyBenchSetIds: Set<String> = emptySet(),
 ) {
+    fun countsAsLegacyBench(set: WorkoutSet, legacySessionIds: Set<Long>): Boolean =
+        set.setId?.let { it in legacyBenchSetIds } ?: (legacyBench || id in legacySessionIds)
+
+
     fun day(zone: ZoneId): LocalDate =
         localDate ?: Instant.ofEpochMilli(performedAt).atZone(zone).toLocalDate()
 }

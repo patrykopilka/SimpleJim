@@ -1,6 +1,10 @@
 package com.simplejim.tracker.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.R
+import com.simplejim.tracker.data.RecoveryStatus
+import com.simplejim.tracker.data.ReviewIssue
 import com.simplejim.tracker.data.ReviewSnapshot
 import com.simplejim.tracker.data.ReviewStore
 import com.simplejim.tracker.model.WorkoutSession
@@ -33,11 +39,25 @@ internal class ReviewViewModel(private val store: ReviewStore) : ViewModel() {
     private var busy by mutableStateOf(false)
     val canWrite: Boolean get() = !busy && !failed && snapshot != null
 
+    val recoveryReady get() = !failed && snapshot?.recovery == RecoveryStatus.Ready
+    private var reloadRequested = false
+
     init {
-        refresh()
+        retryRecovery()
     }
 
-    fun refresh() = commit {}
+    fun retryRecovery() = commit { store.retryRecovery() }
+
+    fun dismiss(issue: ReviewIssue) {
+        if (canWrite) commit { store.dismiss(issue) }
+    }
+
+    fun refresh() {
+        // A saved workout may now contain different values with the same set IDs.
+        // Invalidate old confirmations before publishing new scores, even during a write.
+        snapshot = null
+        if (busy) reloadRequested = true else commit {}
+    }
 
     fun updateSet(session: Long, setId: String, choice: Confirmation) {
         if (canWrite) commit { store.updateSet(session, setId, choice) }
@@ -54,13 +74,18 @@ internal class ReviewViewModel(private val store: ReviewStore) : ViewModel() {
         viewModelScope.launch {
             try {
                 write()
-                snapshot = store.read()
+                val result = store.read()
+                if (!reloadRequested) snapshot = result
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 failed = true
             } finally {
                 busy = false
+                if (reloadRequested) {
+                    reloadRequested = false
+                    refresh()
+                }
             }
         }
     }
@@ -80,19 +105,66 @@ internal fun ReviewNotice(
     showRuns: Boolean = false,
 ) {
     val saved = reviews.snapshot
-    val message = when {
-        reviews.failed -> R.string.review_failed
-        saved == null -> return
-        (showSets || showHistory) && saved.setWarning || (showRuns || showHistory) && saved.runWarning ->
-            R.string.review_incomplete
-        showHistory && saved.historyWarning -> R.string.history_incomplete
-        else -> return
+    if (reviews.failed) {
+        NoticeText(R.string.review_failed)
+        TextButton(onClick = reviews::refresh) { Text(stringResource(R.string.review_retry)) }
+        return
     }
+    if (saved == null) return
+    if (showHistory) {
+        when (saved.recovery) {
+            RecoveryStatus.Ready -> Unit
+            RecoveryStatus.Reopen -> NoticeText(R.string.cleanup_reopen)
+            RecoveryStatus.Retry -> {
+                NoticeText(R.string.cleanup_warning)
+                TextButton(onClick = reviews::retryRecovery, enabled = reviews.canWrite) {
+                    Text(stringResource(R.string.cleanup_retry))
+                }
+            }
+        }
+    }
+    val issues = saved.issues.filter { issue ->
+        showHistory || if (issue == ReviewIssue.Runs) showRuns else showSets
+    }
+    if (issues.isNotEmpty()) {
+        NoticeText(R.string.review_incomplete)
+        var opened by remember { mutableStateOf(false) }
+        TextButton(onClick = { opened = true }) { Text(stringResource(R.string.review_issues)) }
+        if (opened) RecoveryIssues(issues, reviews) { opened = false }
+    } else if (showHistory && saved.historyWarning) {
+        NoticeText(R.string.history_incomplete)
+    }
+}
+
+@Composable
+private fun NoticeText(message: Int) {
     Text(
         stringResource(message), modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
     )
-    if (reviews.failed) {
-        TextButton(onClick = reviews::refresh) { Text(stringResource(R.string.review_retry)) }
-    }
+}
+
+@Composable
+private fun RecoveryIssues(issues: List<ReviewIssue>, reviews: ReviewViewModel, close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.review_issues)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.review_preserved))
+                for (issue in issues) {
+                    val (message, action) = when (issue) {
+                        ReviewIssue.Sets -> R.string.issue_sets to R.string.dismiss_sets
+                        ReviewIssue.Bench -> R.string.issue_bench to R.string.dismiss_bench
+                        ReviewIssue.Runs -> R.string.issue_runs to R.string.dismiss_runs
+                    }
+                    Text(stringResource(message), Modifier.padding(top = 16.dp))
+                    TextButton(onClick = { reviews.dismiss(issue) }, enabled = reviews.canWrite) {
+                        Text(stringResource(action))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.review_close)) } },
+    )
 }

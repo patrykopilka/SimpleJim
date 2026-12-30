@@ -71,7 +71,7 @@ internal fun reviewableSets(
             // Ask about every potentially eligible lift. This alone never confirms the set.
             for ((position, set) in exercise.sets.withIndex()) {
                 val movement = reviewableMovement(
-                    exercise.name, session.id in legacyBenchSessionIds, set.weight, set.reps,
+                    exercise.name, session.countsAsLegacyBench(set, legacyBenchSessionIds), set.weight, set.reps,
                 ) ?: continue
                 add(ReviewSet(SetKey(session.id, index, position), session.performedAt, exercise.name, set, movement, session.savedAt, session.zoneId))
             }

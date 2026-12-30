@@ -14,13 +14,23 @@ import com.simplejim.tracker.scoring.scoringMovement
 
 internal data class StoredChoice(val session: Long, val choice: Confirmation)
 
+// Each 1.1 issue represents one original XML file, possibly split across many parts.
+enum class ReviewIssue(internal val key: String) {
+    Sets("set_reviews"), Runs("run_reviews"), Bench("bench_rollout");
+
+    internal val source get() = "prefs_$key"
+}
+
 class ReviewSnapshot internal constructor(
     private val sets: Map<String, StoredChoice>,
     val runs: Map<String, RunReview>,
-    val setWarning: Boolean,
-    val runWarning: Boolean,
+    val issues: Set<ReviewIssue>,
     val historyWarning: Boolean,
+    val recovery: RecoveryStatus,
 ) {
+    val setWarning get() = ReviewIssue.Sets in issues || ReviewIssue.Bench in issues
+    val runWarning get() = ReviewIssue.Runs in issues
+
     /** SetKey is a position in this exact scoring view, never a database write address. */
     fun confirmations(history: List<WorkoutSession>): Map<SetKey, Confirmation> = buildMap {
         if (sets.isEmpty()) return@buildMap
@@ -51,8 +61,12 @@ fun reviewableMovement(name: String, legacyBench: Boolean, weight: Double, reps:
     return movement.takeUnless { weight == 0.0 && !bodyweight }
 }
 
-class ReviewStore(private val database: WorkoutDatabase) {
-    constructor(context: Context) : this(WorkoutDatabase.getInstance(context))
+class ReviewStore(private val database: WorkoutDatabase, private val source: Context? = null) {
+    constructor(context: Context) : this(WorkoutDatabase.getInstance(context), context.applicationContext)
+
+    suspend fun retryRecovery() {
+        source?.let { database.cleanupRecovery(it) }
+    }
 
     private suspend fun <T> transaction(action: (SupportSQLiteDatabase) -> T): T =
         database.withTransaction { action(database.openHelper.writableDatabase) }
@@ -93,10 +107,38 @@ class ReviewStore(private val database: WorkoutDatabase) {
         }
         ReviewSnapshot(
             sets, runs,
-            setWarning = "prefs_set_reviews" in warnings || "prefs_bench_rollout" in warnings,
-            runWarning = "prefs_run_reviews" in warnings,
+            issues = ReviewIssue.entries.filterTo(mutableSetOf()) { it.source in warnings },
             historyWarning = warnings.any { !it.startsWith("prefs_") },
+            recovery = when {
+                db.recoveryComplete() -> RecoveryStatus.Ready
+                database.needsReopen -> RecoveryStatus.Reopen
+                else -> RecoveryStatus.Retry
+            },
         )
+    }
+
+    /** Acknowledgement never imports a choice. Resolve only this original and keep all bytes. */
+    suspend fun dismiss(issue: ReviewIssue) = transaction { db ->
+        val target = "source=? AND original_key=? AND resolved_at IS NULL AND deleted_at IS NULL"
+        val parts = db.query(
+            "SELECT part,part_count FROM legacy_unreadable WHERE $target ORDER BY part",
+            arrayOf(issue.source, issue.key),
+        ).use { rows ->
+            var count = 0
+            while (rows.moveToNext()) {
+                check(rows.getLong(0) == count.toLong() && rows.getLong(1) == rows.count.toLong())
+                count++
+            }
+            count
+        }
+        val now = System.currentTimeMillis()
+        db.compileStatement("UPDATE legacy_unreadable SET resolved_at=?, updated_at=? WHERE $target").use {
+            it.bindLong(1, now)
+            it.bindLong(2, now)
+            it.bindString(3, issue.source)
+            it.bindString(4, issue.key)
+            check(it.executeUpdateDelete() == parts)
+        }
     }
 
     suspend fun updateSet(session: Long, setId: String, value: Confirmation) {
@@ -104,7 +146,7 @@ class ReviewStore(private val database: WorkoutDatabase) {
         transaction { db ->
             val now = System.currentTimeMillis()
             db.query(
-                """SELECT ${inlineText("e.recorded_name")}, e.legacy_paused_bench, e.id,
+                """SELECT ${inlineText("e.recorded_name")}, e.legacy_paused_bench AND s.original_position IS NOT NULL, e.id,
                           s.load_thousandths, s.load_exact_text, s.reps
                    $COMPLETED_SETS AND s.id=? AND w.session_key=? AND w.session_key>0
                    AND w.performed_at BETWEEN 1 AND ?""",
@@ -127,6 +169,15 @@ class ReviewStore(private val database: WorkoutDatabase) {
                 write.bindLong(3, now)
                 write.bindString(4, setId)
                 check(write.executeUpdateDelete() == 1)
+            }
+            // A review or reset after an edit makes the earlier Undo stale, even on a frozen clock.
+            db.compileStatement(
+                """UPDATE workout SET revision=COALESCE(revision,0)+1, updated_at=?
+                   WHERE session_key=? AND COALESCE(revision,0) BETWEEN 0 AND 9223372036854775806""",
+            ).use {
+                it.bindLong(1, now)
+                it.bindLong(2, session)
+                check(it.executeUpdateDelete() == 1)
             }
         }
     }
