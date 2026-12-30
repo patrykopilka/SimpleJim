@@ -44,12 +44,14 @@ private fun SupportSQLiteDatabase.ambiguousCardioRows(): Set<Long> {
     }
 }
 
-internal fun SupportSQLiteDatabase.migrateCardio(zone: ZoneId, now: Long) {
+// Iterate actual table rows on both migration and cleanup. Looking up an old ID through
+// its index can silently retrieve the wrong row after a bit flip.
+internal fun SupportSQLiteDatabase.forEachLegacyCardio(
+    visit: (row: Long, entry: CardioEntry?, reason: String?) -> Unit,
+) {
     val charset = textCharset()
     val ambiguous = ambiguousCardioRows()
     var after: Long? = null
-    var copied = 0L
-    var quarantined = 0L
     while (true) {
         val where = if (after == null) "" else "WHERE rowid>?"
         val args = after?.let { arrayOf<Any>(it) } ?: emptyArray()
@@ -61,33 +63,49 @@ internal fun SupportSQLiteDatabase.migrateCardio(zone: ZoneId, now: Long) {
                 val row = rows.getLong(0)
                 after = row
                 val entry = rows.readCardio(charset)
-                if (entry == null || row in ambiguous) {
-                    preserveCardio(row, null, now, if (row in ambiguous) "ambiguous activity ID" else "unreadable header")
-                    quarantined++
-                } else {
-                    val uuid = UUID.randomUUID().toString()
-                    val malformedUnit = !rows.isNull(6) && entry.distanceUnit == null
-                    val damaged = rows.getInt(10) != 0 || malformedUnit || !entry.readableDetails()
-                    execSQL(
-                        """INSERT INTO cardio_entry
-                            (id,entry_key,from_v3,recorded_at,kind,duration_seconds,distance_thousandths,
-                             distance_unit,incline_thousandths,floor_thousandths,level_thousandths,
-                             local_date,zone,zone_inferred,counts,confirmed,all_out,source,
-                             details_incomplete,created_at,updated_at)
-                           VALUES(?,?,1,?,?,?,?,?,?,?,?,?,?,1,1,0,0,'manual',?,?,?)""",
-                        arrayOf<Any?>(
-                            uuid, entry.id, entry.recordedAt, entry.kind, entry.durationSeconds,
-                            entry.distanceThousandths, entry.distanceUnit, entry.inclineThousandths,
-                            entry.floorThousandths, entry.levelThousandths, entry.day(zone).toString(),
-                            zone.id, if (damaged) 1 else 0, now, now,
-                        ),
-                    )
-                    if (damaged) preserveCardio(row, uuid, now, "unreadable details")
-                    copied++
+                when {
+                    row in ambiguous -> visit(row, null, "ambiguous activity ID")
+                    entry == null -> visit(row, null, "unreadable header")
+                    else -> {
+                        val malformedUnit = !rows.isNull(6) && entry.distanceUnit == null
+                        val damaged = rows.getInt(10) != 0 || malformedUnit || !entry.readableDetails()
+                        visit(row, entry, if (damaged) "unreadable details" else null)
+                    }
                 }
             }
         }
         if (batch < 128) break
+    }
+}
+
+internal fun SupportSQLiteDatabase.migrateCardio(zone: ZoneId, now: Long) {
+    val charset = textCharset()
+    var copied = 0L
+    var quarantined = 0L
+    forEachLegacyCardio { row, entry, reason ->
+        val uuid = entry?.let { UUID.randomUUID().toString() }
+        if (entry == null) {
+            quarantined++
+        } else {
+            execSQL(
+                """INSERT INTO cardio_entry
+                    (id,entry_key,from_v3,recorded_at,kind,duration_seconds,distance_thousandths,
+                     distance_unit,incline_thousandths,floor_thousandths,level_thousandths,
+                     local_date,zone,zone_inferred,counts,confirmed,all_out,source,
+                     details_incomplete,created_at,updated_at)
+                   VALUES(?,?,1,?,?,?,?,?,?,?,?,?,?,1,1,0,0,'manual',?,?,?)""",
+                arrayOf<Any?>(
+                    uuid, entry.id, entry.recordedAt, entry.kind, entry.durationSeconds,
+                    entry.distanceThousandths, entry.distanceUnit, entry.inclineThousandths,
+                    entry.floorThousandths, entry.levelThousandths, entry.day(zone).toString(),
+                    zone.id, if (reason != null) 1 else 0, now, now,
+                ),
+            )
+            copied++
+        }
+        if (reason != null) {
+            preserve("cardio_entries", "rowid:$row", cardioPayload(row), reason, now, cardioId = uuid)
+        }
     }
     fun count(sql: String) = compileStatement("SELECT count(*) FROM $sql").use { it.simpleQueryForLong() }
     check(copied + quarantined == count("cardio_entries NOT INDEXED"))
@@ -133,7 +151,7 @@ private class Field(val column: String, val type: String, val size: Int, val lit
 // The first line lists column:storage-class:byte-count in source order. The concatenated
 // fields follow, including the complete ID. Text uses the database encoding, integers
 // use SQLite's decimal representation and malformed REALs use round-trip ASCII.
-private fun SupportSQLiteDatabase.preserveCardio(row: Long, id: String?, now: Long, reason: String) {
+internal fun SupportSQLiteDatabase.cardioPayload(row: Long): RecoveryPayload {
     val metadata = columns.joinToString(",") {
         "typeof($it),length(CAST($it AS BLOB)),CASE WHEN typeof($it)='real' THEN $it END"
     }
@@ -149,7 +167,7 @@ private fun SupportSQLiteDatabase.preserveCardio(row: Long, id: String?, now: Lo
     val data = listOf(Field("", "", header.size, header)) + fields
     val encoding = textCharset().name()
     val size = data.fold(0) { n, field -> Math.addExact(n, field.size) }
-    parts("cardio_entries", "rowid:$row", size, reason, now, null, id, "cardio-v1-$encoding") { offset ->
+    return RecoveryPayload(size, "cardio-v1-$encoding") { offset ->
         val bytes = ByteArray(minOf(CHUNK_BYTES, size - offset))
         var start = 0
         for (field in data) {

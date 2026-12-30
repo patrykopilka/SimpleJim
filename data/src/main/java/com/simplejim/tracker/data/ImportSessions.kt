@@ -2,6 +2,8 @@ package com.simplejim.tracker.data
 
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteStatement
+import com.simplejim.tracker.strength.strengthExerciseKey
+import java.nio.charset.Charset
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -17,50 +19,60 @@ private const val INSERT_SET = """INSERT INTO set_entry
 private fun legacyBytes(column: String) =
     "CASE WHEN typeof($column)='text' AND length(CAST($column AS BLOB))<=131072 THEN CAST($column AS BLOB) END"
 
-internal fun SupportSQLiteDatabase.migrateSessions(zone: ZoneId, now: Long) {
+internal fun SupportSQLiteDatabase.forEachLegacySession(
+    untimed: (key: Long) -> Unit,
+    timed: (key: Long, at: Long, readableNote: Boolean, decoded: DecodedExercises) -> Unit,
+) {
     val charset = textCharset()
     val source = """SELECT id,CASE WHEN typeof(performed_at)='integer' THEN performed_at END,
                            ${legacyBytes("notes")},${legacyBytes("exercises_json")}
                     FROM workout_sessions ORDER BY id"""
-    compileStatement(INSERT_SET).use { insert ->
-        query(source).use { rows ->
-            while (rows.moveToNext()) {
-                val key = rows.getLong(0)
-                if (rows.isNull(1)) {
-                    preserveUntimedSession(key, now)
-                    continue
-                }
-                val date = Instant.ofEpochMilli(rows.getLong(1)).atZone(zone).toLocalDate()
-                fun text(index: Int, column: String) = if (rows.isNull(index)) {
-                    largeText("workout_sessions", column, key)
-                } else {
-                    rows.getBlob(index).exactText(charset)
-                }
-                val readableNote = text(2, "notes") != null
-                val raw = text(3, "exercises_json")
-                val decoded = try {
-                    raw?.let(::exercisesFromJson)
-                } catch (_: JSONException) {
-                    null
-                } ?: DecodedExercises(emptyList(), true)
-                val id = UUID.randomUUID().toString()
-                execSQL(
-                    """INSERT INTO workout (id,status,from_v3,session_key,saved_at,performed_at,local_date,
-                           zone,zone_inferred,notes,details_incomplete,created_at,updated_at)
-                       SELECT ?,'done',1,id,id,performed_at,?,?,1,
-                           CASE WHEN ? THEN notes ELSE '' END,?,?,?
-                       FROM workout_sessions WHERE id=?""",
-                    arrayOf<Any>(id, date.toString(), zone.id, readableNote, decoded.incomplete, now, now, key),
-                )
-                if (!readableNote) {
-                    preserveColumn("workout_sessions", "notes", key, "unreadable or oversized note", now, id, source = "workout_notes")
-                }
-                if (decoded.incomplete) {
-                    preserveColumn("workout_sessions", "exercises_json", key, "incomplete exercises", now, id)
-                }
-                importExercises(id, decoded, now, insert)
-                verifyExercises(id, decoded)
+    query(source).use { rows ->
+        while (rows.moveToNext()) {
+            val key = rows.getLong(0)
+            if (rows.isNull(1)) {
+                untimed(key)
+                continue
             }
+            fun text(index: Int, column: String) = if (rows.isNull(index)) {
+                largeText("workout_sessions", column, key)
+            } else {
+                rows.getBlob(index).exactText(charset)
+            }
+            val readableNote = text(2, "notes") != null
+            val raw = text(3, "exercises_json")
+            val decoded = try {
+                raw?.let(::exercisesFromJson)
+            } catch (_: JSONException) {
+                null
+            } ?: DecodedExercises(emptyList(), true)
+            timed(key, rows.getLong(1), readableNote, decoded)
+        }
+    }
+}
+
+internal fun SupportSQLiteDatabase.migrateSessions(zone: ZoneId, now: Long) {
+    val charset = textCharset()
+    compileStatement(INSERT_SET).use { insert ->
+        forEachLegacySession({ preserveUntimedSession(it, now) }) { key, at, readableNote, decoded ->
+            val date = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+            val id = UUID.randomUUID().toString()
+            execSQL(
+                """INSERT INTO workout (id,status,from_v3,session_key,saved_at,performed_at,local_date,
+                       zone,zone_inferred,notes,details_incomplete,created_at,updated_at)
+                   SELECT ?,'done',1,id,id,performed_at,?,?,1,
+                       CASE WHEN ? THEN notes ELSE '' END,?,?,?
+                   FROM workout_sessions WHERE id=?""",
+                arrayOf<Any>(id, date.toString(), zone.id, readableNote, decoded.incomplete, now, now, key),
+            )
+            if (!readableNote) {
+                preserveColumn("workout_sessions", "notes", key, "unreadable or oversized note", now, id, source = "workout_notes")
+            }
+            if (decoded.incomplete) {
+                preserveColumn("workout_sessions", "exercises_json", key, "incomplete exercises", now, id)
+            }
+            importExercises(id, decoded, now, insert)
+            verifyExercises(id, decoded, charset)
         }
     }
     verifySessions()
@@ -129,26 +141,50 @@ private fun SupportSQLiteDatabase.importExercises(
     }
 }
 
-// Verify actual stored values against the single v3 decode before releasing this session.
-private fun SupportSQLiteDatabase.verifyExercises(id: String, decoded: DecodedExercises) {
+// Verify both the initial conversion and the cold reopen. SQLite cursors can coerce
+// missing positions to zero and truncate large integers, so check storage types too.
+internal fun SupportSQLiteDatabase.verifyExercises(id: String, decoded: DecodedExercises, charset: Charset) {
     query(
-        """SELECT e.id,e.position,e.original_position,${inlineText("e.recorded_name")},
-                  s.position,s.original_position,s.load_thousandths,s.load_exact_text,s.load_unit,s.reps,s.done,s.warm_up
+        """SELECT e.id,e.position,e.original_position,${legacyBytes("e.recorded_name")},
+                  s.position,s.original_position,s.load_thousandths,s.load_exact_text,s.reps,
+                  e.deleted_at IS NULL AND s.deleted_at IS NULL AND s.done=1 AND s.warm_up=0
+                    AND s.load_unit='lb' AND typeof(e.position)='integer' AND typeof(e.original_position)='integer'
+                    AND typeof(s.position)='integer' AND typeof(s.original_position)='integer'
+                    AND typeof(s.reps)='integer' AND typeof(s.load_thousandths) IN ('integer','null')
+                    AND typeof(s.load_exact_text) IN ('text','null'),
+                  d.id,${legacyBytes("d.strength_key")}
            FROM workout_exercise e LEFT JOIN set_entry s ON s.workout_exercise_id=e.id
+           LEFT JOIN exercise d ON d.id=e.exercise_id AND d.deleted_at IS NULL
            WHERE e.workout_id=? ORDER BY e.position,s.position""",
         arrayOf(id),
     ).use { rows ->
+        // Unicode case conversion can make a generated strength key larger than the
+        // imported name. Compare large values inside SQLite without a CursorWindow limit.
+        fun matches(index: Int, table: String, column: String, key: String, expected: String): Boolean {
+            if (!rows.isNull(index)) return rows.getBlob(index).contentEquals(expected.toByteArray(charset))
+            return query(
+                """SELECT 1 FROM $table WHERE id=? AND typeof($column)='text'
+                   AND CAST($column AS BLOB)=CAST(? AS BLOB)""",
+                arrayOf(key, expected),
+            ).use { it.moveToFirst() }
+        }
+
         decoded.exercises.forEachIndexed { position, exercise ->
             val original = decoded.positions[position]
+            var occurrence: String? = null
             exercise.sets.forEachIndexed { index, set ->
-                check(rows.moveToNext() && rows.getInt(1) == position && rows.getInt(2) == original.exercise)
+                check(rows.moveToNext() && rows.getInt(9) == 1)
+                check(rows.getLong(1) == position.toLong() && rows.getLong(2) == original.exercise.toLong())
                 if (index == 0) {
-                    check(requiredText(rows, 3, "workout_exercise", "recorded_name", rows.getString(0)) == exercise.name)
+                    occurrence = checkNotNull(rows.getString(0))
+                    check(matches(3, "workout_exercise", "recorded_name", occurrence, exercise.name))
+                    val definition = checkNotNull(rows.getString(10))
+                    check(matches(11, "exercise", "strength_key", definition, strengthExerciseKey(exercise.name)))
                 }
-                check(rows.getInt(4) == index && rows.getInt(5) == original.sets[index])
+                check(rows.getString(0) == occurrence)
+                check(rows.getLong(4) == index.toLong() && rows.getLong(5) == original.sets[index].toLong())
                 val load = storedLoad(if (rows.isNull(6)) null else rows.getLong(6), rows.getString(7))
-                check(load.toBits() == set.weight.toBits() && rows.getString(8) == "lb" && rows.getInt(9) == set.reps)
-                check(rows.getInt(10) == 1 && rows.getInt(11) == 0)
+                check(load.toBits() == set.weight.toBits() && rows.getLong(8) == set.reps.toLong())
             }
         }
         check(!rows.moveToNext())

@@ -10,7 +10,7 @@ import java.nio.file.Files
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
-private const val MAX_REVIEW_INPUT_BYTES = 8 * 1024 * 1024
+internal const val MAX_REVIEW_INPUT_BYTES = 8 * 1024 * 1024
 private const val SETS = "set_reviews"
 private const val RUNS = "run_reviews"
 private const val BENCH = "bench_rollout"
@@ -32,7 +32,7 @@ internal class LegacyReviews private constructor(
     companion object {
         fun capture(context: Context): LegacyReviews {
             val files = try {
-                readInputs(context)
+                readReviewFiles(context)
             } catch (failure: IOException) {
                 throw ReviewInputFailure(failure)
             } catch (failure: SecurityException) {
@@ -127,7 +127,7 @@ internal class LegacyReviews private constructor(
 }
 
 /** Budget all six files before allocating any source array. A size change must abort the snapshot. */
-private fun readInputs(context: Context): Map<String, ByteArray> {
+internal fun readReviewFiles(context: Context): Map<String, ByteArray> {
     val directory = context.dataDir.toPath().resolve("shared_prefs")
     var remaining = MAX_REVIEW_INPUT_BYTES
     val sizes = mutableMapOf<String, Int>()
@@ -183,6 +183,19 @@ private class Input(
         if (source != null && (malformed || !complete)) {
             db.preserve("prefs_$name", name, source, reason, now, encoding = "android-preferences-xml-v1")
         }
+    }
+}
+
+/** Only the frozen committed copy has a declared XML status. An interrupted file
+ * may contain arbitrary bytes. Never interpret either one as current choices. */
+internal fun verifyReviewSnapshot(bytes: ByteArray, reason: String) {
+    when (reason) {
+        "absent" -> check(bytes.isEmpty())
+        "unreadable" -> check(readTypedMap(bytes) == null)
+        "empty" -> check(readTypedMap(bytes)?.isEmpty() == true)
+        "present", "unmatched" -> check(readTypedMap(bytes)?.isNotEmpty() == true)
+        "backup" -> checkNotNull(readTypedMap(bytes))
+        else -> error("Unknown review snapshot")
     }
 }
 
