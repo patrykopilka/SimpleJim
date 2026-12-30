@@ -86,6 +86,7 @@ import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
 import com.simplejim.tracker.WorkoutAction
 import com.simplejim.tracker.WorkoutInputs
+import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.model.WorkoutExercise
@@ -132,6 +133,30 @@ internal fun SimpleJimApp(
     var range by rememberSaveable(lifter) { mutableStateOf<StrengthRange?>(null) }
     val strength = viewModel.strengthHistory
     val editor = viewModel.editing
+    val cardioReady = reviews.recoveryReady && reviews.canWrite && cardioViewModel.state.historyReady &&
+        !cardioViewModel.state.saving && !cardioViewModel.changeBusy && !viewModel.changeBusy && !state.draftBusy
+    val onCardioChange: ((CardioEntry, WorkoutAction) -> Unit)? = if (cardioReady) {
+        { entry, action -> cardioViewModel.beginChange(entry, action == WorkoutAction.Delete) }
+    } else null
+    // The calendar shows one Undo, for the latest change across both types of workout.
+    fun cardioChanged() {
+        viewModel.dismissUndo()
+        reviews.refresh()
+    }
+    fun workoutChanged() {
+        cardioViewModel.dismissUndo()
+        reviews.refresh()
+    }
+    val cardioUndo: @Composable () -> Unit = {
+        cardioViewModel.undo?.let { change ->
+            UndoBar(
+                stringResource(if (change.deletion) R.string.cardio_deleted else R.string.cardio_updated),
+                undo = { cardioViewModel.undoChange(reviews::refresh) },
+                dismiss = cardioViewModel::dismissUndo,
+                enabled = cardioReady,
+            )
+        }
+    }
     BackHandler(enabled = state.selectedTab == SimpleJimTab.History && strength.isOpen) {
         viewModel.goBackFromStrengthHistory()
     }
@@ -264,7 +289,7 @@ internal fun SimpleJimApp(
                         if (!keyboardVisible) {
                             SaveBar(
                                 date = null,
-                                onSaveWorkout = { viewModel.saveChanges(reviews::refresh) },
+                                onSaveWorkout = { viewModel.saveChanges(::workoutChanged) },
                                 enabled = !viewModel.changeBusy && !editor.stale && editor.changed && reviews.recoveryReady,
                                 editing = true,
                             )
@@ -287,8 +312,11 @@ internal fun SimpleJimApp(
                             cardio = cardioViewModel.state,
                             onRetryCardio = cardioViewModel::refresh,
                             onStrengthHistory = viewModel::openStrengthHistory,
-                            pendingWorkout = viewModel.pendingCalendarWorkout,
+                            pendingWorkout = viewModel.pendingCalendarWorkout ?: cardioViewModel.focusEntry?.let {
+                                ChartWorkout.Cardio(it.id, it.recordedAt, it.localDate)
+                            },
                             onWorkoutOpened = {
+                                cardioViewModel.entryFocused()
                                 viewModel.calendarWorkoutOpened()
                                 viewModel.workoutFocused()
                             },
@@ -297,11 +325,13 @@ internal fun SimpleJimApp(
                             ) {
                                 viewModel::requestChange
                             } else null,
+                            onCardioChange = onCardioChange,
                             focusWorkoutId = viewModel.focusWorkoutId.takeUnless { viewModel.changeBusy },
                             undoBar = {
+                                cardioUndo()
                                 viewModel.change?.let { change ->
-                                    WorkoutUndoBar(
-                                        change,
+                                    UndoBar(
+                                        stringResource(if (change.deleted) R.string.workout_deleted else R.string.workout_updated),
                                         undo = { viewModel.undoChanges(reviews::refresh) },
                                         dismiss = viewModel::dismissUndo,
                                     )
@@ -317,9 +347,15 @@ internal fun SimpleJimApp(
                     }
                 }
 
-                SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel, viewModel::openCalendarWorkout)
+                SimpleJimTab.Cardio -> {
+                    if (!reviews.recoveryReady) ReviewNotice(reviews, showHistory = true)
+                    CardioScreen(
+                        Modifier.weight(1f), cardioViewModel, viewModel::openCalendarWorkout, onCardioChange, cardioUndo,
+                    )
+                }
             }
-            WorkoutChangeDialogs(viewModel, reviews::refresh)
+            WorkoutChangeDialogs(viewModel, ::workoutChanged)
+            CardioChangeDialogs(cardioViewModel, cardioReady, ::cardioChanged)
             if (selected == SimpleJimTab.Track && state.draftReady && !keyboardVisible) {
                 SaveBar(date = state.draftDate, onSaveWorkout = viewModel::saveWorkout, enabled = !state.draftBusy)
             }
@@ -909,6 +945,7 @@ internal fun HistoryScreen(
     onChange: ((Long, WorkoutAction) -> Unit)? = null,
     focusWorkoutId: Long? = null,
     undoBar: @Composable () -> Unit = {},
+    onCardioChange: ((CardioEntry, WorkoutAction) -> Unit)? = null,
 ) {
     val scroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -925,6 +962,7 @@ internal fun HistoryScreen(
                 history.firstOrNull { it.id == id }?.let { ChartWorkout.Strength(id, it.performedAt, it.localDate) }
             },
             onChange = onChange,
+            onCardioChange = onCardioChange,
             undoBar = undoBar,
             onWorkoutOpened = {
                 calendar = true
