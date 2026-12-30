@@ -32,7 +32,7 @@ Start a new conversation for each one.
 | A review | `Review pull request 41 and follow AGENTS.md.` |
 | Review problems fixed | `Address the review on pull request 41 and follow AGENTS.md.` |
 | An overview | `What is done, in progress, and waiting for me? Use docs/roadmap.md and the open pull requests.` |
-| To merge | `Pull request 41 works on my phone. Check that it meets AGENTS.md, then merge it.` |
+| To merge | `Check that pull request 41 meets AGENTS.md, then merge it.` |
 
 Ask a different AI to review than the one that built it.
 
