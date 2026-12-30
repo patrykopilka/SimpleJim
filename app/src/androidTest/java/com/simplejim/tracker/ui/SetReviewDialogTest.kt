@@ -53,7 +53,7 @@ class SetReviewDialogTest {
         val db = f.open()
         val history = runBlocking { WorkoutRepository(db).loadWorkouts() }
         val legacyIds = history.filter { it.legacyBench }.mapTo(mutableSetOf()) { it.id }
-        val reviews = ReviewViewModel(ReviewStore(db))
+        val reviews = ReviewViewModel(ReviewStore(db)) {}
         fun awaitChoice(expected: Confirmation?) {
             compose.waitUntil(5_000) { reviews.canWrite && reviews.snapshot?.confirmations(history)?.get(key) == expected }
             assertEquals(expected, runBlocking { ReviewStore(db).read().confirmations(history)[key] })

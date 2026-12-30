@@ -189,11 +189,11 @@ private fun readPerformances(
     for (session in history) {
         if (session.hasUnreadableDetails || session.id <= 0 || session.performedAt !in 1L..through) continue
         val day = session.day(zone)
-        val legacyBench = session.legacyBench || session.id in legacyBenchSessionIds
         for ((exerciseIndex, exercise) in session.exercises.withIndex()) {
             for ((setIndex, set) in exercise.sets.withIndex()) {
                 val key = SetKey(session.id, exerciseIndex, setIndex)
                 val confirmation = confirmations[key] ?: Confirmation()
+                val legacyBench = session.countsAsLegacyBench(set, legacyBenchSessionIds)
                 val movement = scoringMovement(exercise.name, confirmation.standardMet, legacyBench) ?: continue
                 val entered = EnteredLoad(set.weight, LoadUnit.Pounds).toKilograms()
                 val total = movement.totalLoadKg(entered, athlete.bodyweightKg) ?: continue

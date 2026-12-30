@@ -13,9 +13,12 @@ internal fun DateFormat.inZone(zoneId: String?) = apply {
     if (zoneId != null) timeZone = TimeZone.getTimeZone(ZoneId.of(zoneId))
 }
 
-internal fun formatSessionDate(session: WorkoutSession, locale: Locale = Locale.getDefault()): String {
-    val format = if (isBackdatedWorkout(session.savedAt, session.performedAt)) {
+internal fun formatSessionDate(session: WorkoutSession, locale: Locale = Locale.getDefault()): String =
+    formatWorkoutTime(session.savedAt, session.performedAt, session.zoneId, locale)
+
+internal fun formatWorkoutTime(savedAt: Long, performedAt: Long, zoneId: String?, locale: Locale = Locale.getDefault()): String {
+    val format = if (isBackdatedWorkout(savedAt, performedAt)) {
         DateFormat.getDateInstance(DateFormat.MEDIUM, locale)
     } else SimpleDateFormat("MMM d, yyyy 'at' h:mm a", locale)
-    return format.inZone(session.zoneId).format(Date(session.performedAt))
+    return format.inZone(zoneId).format(Date(performedAt))
 }

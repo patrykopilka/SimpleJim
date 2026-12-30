@@ -41,7 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -66,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.simplejim.tracker.ChartWorkout
+import com.simplejim.tracker.WorkoutAction
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.model.WorkoutSession
@@ -95,6 +95,8 @@ internal fun WorkoutCalendar(
     onRetryCardio: (() -> Unit)?,
     pendingWorkout: ChartWorkout?,
     onWorkoutOpened: () -> Unit,
+    onChange: ((Long, WorkoutAction) -> Unit)?,
+    undoBar: @Composable () -> Unit,
     onChart: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -126,13 +128,20 @@ internal fun WorkoutCalendar(
         }
     }
     val context = LocalContext.current.applicationContext
-    val days = produceState<Map<LocalDate, WorkoutDay>?>(null, history, cardio.entries, zone, catalog) {
-        // Resolve the guides before publishing dots so known lifts never flash as Other.
+    // Retire the old cards immediately. A deleted or moved workout must not be actionable
+    // while the new month grid and muscle groups are being calculated.
+    val projection = remember(history, cardio.entries, zone, catalog) {
+        mutableStateOf<Map<LocalDate, WorkoutDay>?>(null)
+    }
+    LaunchedEffect(projection) {
         if (!catalog.loading) {
             val motions = if (history.isEmpty()) null else loadMotionCatalog(context)
-            value = withContext(Dispatchers.Default) { workoutDays(history, zone, motions, catalog, cardio.entries) }
+            projection.value = withContext(Dispatchers.Default) {
+                workoutDays(history, zone, motions, catalog, cardio.entries)
+            }
         }
-    }.value
+    }
+    val days = projection.value
     val chart = chartKind
     if (chart != null) {
         CardioChartScreen(modifier, cardio, chart, "Back to workout", onRetryCardio, ::openWorkout) { chartKind = null }
@@ -159,13 +168,16 @@ internal fun WorkoutCalendar(
             }
         }
     }
-    if (days != null && pendingWorkout == null) selected?.let { date ->
+    val date = selected
+    if (days != null && pendingWorkout == null && date != null) {
         key(date, focus) {
-            WorkoutDayDialog(fullDate.format(date), days[date], focus, onChart, onCardioChart = { chartKind = it }) {
+            WorkoutDayDialog(fullDate.format(date), days[date], focus, onChart, { chartKind = it }, onChange, undoBar) {
                 selected = null
                 focus = null
             }
         }
+    } else {
+        undoBar()
     }
 }
 
@@ -333,6 +345,8 @@ private fun WorkoutDayDialog(
     focus: ChartWorkout?,
     onChart: (String) -> Unit,
     onCardioChart: (CardioKind) -> Unit,
+    onChange: ((Long, WorkoutAction) -> Unit)?,
+    undoBar: @Composable () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -348,7 +362,7 @@ private fun WorkoutDayDialog(
                 // The muscle key precedes the strength and cardio cards. Keep their normal order.
                 val target = remember(day, focus) { day?.indexOfWorkout(focus) }
                 val scroll = rememberLazyListState(initialFirstVisibleItemIndex = target?.plus(1) ?: 0)
-                LazyColumn(state = scroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(Modifier.weight(1f, fill = false), state = scroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (day == null) {
                         item { Text("No workouts logged on this day.", style = MaterialTheme.typography.bodyMedium) }
                     } else {
@@ -361,7 +375,7 @@ private fun WorkoutDayDialog(
                                 val time = Instant.ofEpochMilli(session.performedAt).atZone(zone)
                                 "$workout · ${time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))}"
                             }
-                            HistorySessionCard(session, title, onChart, highlighted = index == target)
+                            HistorySessionCard(session, title, onChart, highlighted = index == target, onChange = onChange)
                         }
                         itemsIndexed(day.cardio, key = { _, entry -> entry.id }) { index, entry ->
                             CardioHistoryRecord(
@@ -371,6 +385,7 @@ private fun WorkoutDayDialog(
                         }
                     }
                 }
+                undoBar()
             }
         }
     }

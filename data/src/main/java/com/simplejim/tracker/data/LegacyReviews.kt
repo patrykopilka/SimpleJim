@@ -10,7 +10,7 @@ import java.nio.file.Files
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
-private const val MAX_REVIEW_INPUT_BYTES = 8 * 1024 * 1024
+internal const val MAX_REVIEW_INPUT_BYTES = 8 * 1024 * 1024
 private const val SETS = "set_reviews"
 private const val RUNS = "run_reviews"
 private const val BENCH = "bench_rollout"
@@ -32,7 +32,7 @@ internal class LegacyReviews private constructor(
     companion object {
         fun capture(context: Context): LegacyReviews {
             val files = try {
-                readInputs(context)
+                readReviewFiles(context)
             } catch (failure: IOException) {
                 throw ReviewInputFailure(failure)
             } catch (failure: SecurityException) {
@@ -47,31 +47,15 @@ internal class LegacyReviews private constructor(
 
     /** All writes are in Room's upgrade transaction. No mutable state survives a retry. */
     fun apply(db: SupportSQLiteDatabase, now: Long) {
-        val assumed = bench.values[BENCH_IDS] as? Set<*>
-        val ids = assumed?.mapNotNull { (it as? String)?.toLongOrNull() }?.toSet()?.takeIf {
-            it.size == assumed.size && bench.values.size == 1
-        }
-        val captureInitial = !bench.malformed && bench.values.isEmpty()
-        val unmatched = ids.orEmpty().toMutableSet()
-        db.compileStatement("UPDATE workout_exercise SET legacy_paused_bench=1 WHERE id=?").use { update ->
-            db.query(
-                """SELECT e.id, w.session_key, ${inlineText("e.recorded_name")} FROM workout_exercise e
-                   JOIN workout w ON w.id=e.workout_id WHERE w.status='done' AND w.from_v3=1""",
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val key = cursor.getLong(1)
-                    if (!captureInitial && ids?.contains(key) != true) continue
-                    val id = cursor.getString(0)
-                    val name = db.requiredText(cursor, 2, "workout_exercise", "recorded_name", id)
-                    if (isLegacyBenchName(name)) {
-                        update.bindString(1, id)
-                        check(update.executeUpdateDelete() == 1)
-                        unmatched.remove(key)
-                    }
+        val complete = db.compileStatement("UPDATE workout_exercise SET legacy_paused_bench=1 WHERE id=?").use { update ->
+            db.benchEligibility(bench) { id, eligible, _ ->
+                if (eligible) {
+                    update.bindString(1, id)
+                    check(update.executeUpdateDelete() == 1)
                 }
             }
         }
-        bench.retain(db, now, captureInitial || (ids != null && unmatched.isEmpty()))
+        bench.retain(db, now, complete)
         sets.retain(db, now, importSets(db) == sets.values.size)
         runs.retain(db, now, importRuns(db) == runs.values.size)
     }
@@ -127,7 +111,7 @@ internal class LegacyReviews private constructor(
 }
 
 /** Budget all six files before allocating any source array. A size change must abort the snapshot. */
-private fun readInputs(context: Context): Map<String, ByteArray> {
+internal fun readReviewFiles(context: Context): Map<String, ByteArray> {
     val directory = context.dataDir.toPath().resolve("shared_prefs")
     var remaining = MAX_REVIEW_INPUT_BYTES
     val sizes = mutableMapOf<String, Int>()
@@ -183,6 +167,55 @@ private class Input(
         if (source != null && (malformed || !complete)) {
             db.preserve("prefs_$name", name, source, reason, now, encoding = "android-preferences-xml-v1")
         }
+    }
+}
+
+// An absent list captures the original bench occurrences. A present empty set
+// selects none. An invalid list never grants credit, even to a valid-looking ID.
+private fun SupportSQLiteDatabase.benchEligibility(
+    bench: Input,
+    visit: (id: String, eligible: Boolean, stored: Boolean) -> Unit,
+): Boolean {
+    val assumed = bench.values[BENCH_IDS] as? Set<*>
+    val ids = assumed?.mapNotNull { (it as? String)?.toLongOrNull() }?.toSet()?.takeIf {
+        it.size == assumed.size && bench.values.size == 1
+    }
+    val captureInitial = !bench.malformed && bench.values.isEmpty()
+    val unmatched = ids.orEmpty().toMutableSet()
+    query(
+        """SELECT e.id, w.session_key, ${inlineText("e.recorded_name")}, e.legacy_paused_bench
+           FROM workout_exercise e JOIN workout w ON w.id=e.workout_id
+           WHERE w.status='done' AND w.from_v3=1""",
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            val id = cursor.getString(0)
+            val key = cursor.getLong(1)
+            val eligible = (captureInitial || ids?.contains(key) == true) &&
+                isLegacyBenchName(requiredText(cursor, 2, "workout_exercise", "recorded_name", id))
+            if (eligible) unmatched.remove(key)
+            check(cursor.getType(3) == android.database.Cursor.FIELD_TYPE_INTEGER && cursor.getLong(3) in 0L..1L)
+            visit(id, eligible, cursor.getLong(3) == 1L)
+        }
+    }
+    return captureInitial || (ids != null && unmatched.isEmpty())
+}
+
+/** Only the frozen committed copy has a declared XML status. An interrupted file
+ * may contain arbitrary bytes. Bench eligibility was fixed at import, whereas
+ * set and run review choices may legitimately have changed since then. */
+internal fun SupportSQLiteDatabase.verifyReviewSnapshot(name: String, bytes: ByteArray, reason: String) {
+    val input = Input(name, bytes.takeUnless { reason == "absent" })
+    when (reason) {
+        "absent" -> check(bytes.isEmpty())
+        "unreadable" -> check(input.malformed)
+        "empty" -> check(!input.malformed && input.values.isEmpty())
+        "present", "unmatched" -> check(input.values.isNotEmpty())
+        "backup" -> check(!input.malformed)
+        else -> error("Unknown review snapshot")
+    }
+    if (name == BENCH) {
+        val complete = benchEligibility(input) { _, eligible, stored -> check(eligible == stored) }
+        check(complete == (reason != "unreadable" && reason != "unmatched"))
     }
 }
 

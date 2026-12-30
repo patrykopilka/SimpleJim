@@ -87,7 +87,7 @@ internal fun AthleteScreen(
     ) {
         ReviewNotice(reviews, showHistory = true)
         if (home == null) {
-            if (!state.historyReady && state.draftStorageError != null) {
+            if (state.historyLoadFailed) {
                 Text("Could not load saved sets. Open Track to retry.")
                 TextButton(onClick = { onNavigate(SimpleJimTab.Track) }) { Text("Open Track") }
             } else {

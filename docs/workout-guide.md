@@ -39,6 +39,23 @@ Dismiss the keyboard to reveal the **Save Workout** bar and tap it when finished
 
 History opens after database confirmation. Session cards display the recorded exercises and sets without recalculating them. Tap **Chart** beside an exercise to [see your progress](strength-history.md#reading-the-chart). Choose **Reps** for the most reps in one set or expand **Records by rep count** to see your heaviest set at each rep count. You can also choose an exercise from **Strength history**.
 
+## Edit, delete and undo a workout
+
+1. Find the workout in **History** or tap its day in **Calendar**. Open the three-dot menu on that workout.
+2. Choose **Edit workout**. Use the usual Track fields to correct the date, exercises, sets or notes. Hide the keyboard and tap **Save changes**. To leave the original alone, use **Cancel** or Back, then **Discard changes** if asked.
+3. To remove the whole workout, choose **Delete workout** instead. Check the date and lift before confirming **Delete**.
+4. Tap **Undo** in History or the calendar to put the previous version back, including its reviews. This works for the latest change. Dismissing the message, saving another workout or ending the app process can remove the offer. A newer review or edit of the same workout prevents Undo from overwriting it.
+
+Your unfinished Track draft stays separate. The saved workout opens as a temporary copy. Unsaved corrections are lost if the process ends. Saving refreshes scores, records, charts and the calendar. A change to the lift, weight or reps clears the affected set reviews. Check those sets again under **Review sets**.
+
+The menu covers strength workouts. Cardio changes and a longer-term **Recently deleted** screen are planned separately.
+
+### When older data needs checking
+
+If the menu is missing after an upgrade, check **History** or **Home** for a notice. Restart the app if prompted so it can compare the old and new records. If the check fails, you can still log workouts and read healthy history. Use **Retry check**. If the warning persists, keep the installation and its data intact.
+
+**Review recovery issues** explains any older set, run or bench choices the app could not verify. You can dismiss each warning separately after checking it. Dismissing keeps the original data and leaves your current choices alone.
+
 ## Workout calendar
 
 Open **History → Calendar**. The calendar starts in the month of the workout you just saved or your most recent session. Use the arrows to change months and **Today** to return to the current month.

@@ -416,6 +416,6 @@ class WorkoutDraftMigrationTest {
 
     private fun open(name: String) = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
         .addCallback(WorkoutDatabase.INITIALIZE)
-        .addMigrations(WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, isolatedMigration(context, name))
+        .addMigrations(WorkoutDatabase.MIGRATION_4_5, WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, isolatedMigration(context, name))
         .build()
 }

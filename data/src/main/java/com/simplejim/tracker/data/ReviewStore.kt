@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.simplejim.tracker.model.WorkoutSession
+import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.scoring.Lift
 import com.simplejim.tracker.scoring.Movement
@@ -12,15 +13,34 @@ import com.simplejim.tracker.scoring.SetKey
 import com.simplejim.tracker.scoring.Variation
 import com.simplejim.tracker.scoring.scoringMovement
 
+/** What the reviewer actually saw. A correction can keep the same set ID. */
+data class ReviewObservation(
+    val name: String,
+    val set: WorkoutSet,
+    val movement: Movement,
+    val performedAt: Long,
+    val choice: Confirmation,
+)
+
 internal data class StoredChoice(val session: Long, val choice: Confirmation)
+
+// Each 1.1 issue represents one original XML file, possibly split across many parts.
+enum class ReviewIssue(internal val key: String) {
+    Sets("set_reviews"), Runs("run_reviews"), Bench("bench_rollout");
+
+    internal val source get() = "prefs_$key"
+}
 
 class ReviewSnapshot internal constructor(
     private val sets: Map<String, StoredChoice>,
     val runs: Map<String, RunReview>,
-    val setWarning: Boolean,
-    val runWarning: Boolean,
+    val issues: Set<ReviewIssue>,
     val historyWarning: Boolean,
+    val recovery: RecoveryStatus,
 ) {
+    val setWarning get() = ReviewIssue.Sets in issues || ReviewIssue.Bench in issues
+    val runWarning get() = ReviewIssue.Runs in issues
+
     /** SetKey is a position in this exact scoring view, never a database write address. */
     fun confirmations(history: List<WorkoutSession>): Map<SetKey, Confirmation> = buildMap {
         if (sets.isEmpty()) return@buildMap
@@ -51,8 +71,12 @@ fun reviewableMovement(name: String, legacyBench: Boolean, weight: Double, reps:
     return movement.takeUnless { weight == 0.0 && !bodyweight }
 }
 
-class ReviewStore(private val database: WorkoutDatabase) {
-    constructor(context: Context) : this(WorkoutDatabase.getInstance(context))
+class ReviewStore(private val database: WorkoutDatabase, private val source: Context? = null) {
+    constructor(context: Context) : this(WorkoutDatabase.getInstance(context), context.applicationContext)
+
+    suspend fun retryRecovery() {
+        source?.let { database.cleanupRecovery(it) }
+    }
 
     private suspend fun <T> transaction(action: (SupportSQLiteDatabase) -> T): T =
         database.withTransaction { action(database.openHelper.writableDatabase) }
@@ -60,9 +84,16 @@ class ReviewStore(private val database: WorkoutDatabase) {
     suspend fun read(): ReviewSnapshot = transaction { db ->
         val sets = mutableMapOf<String, StoredChoice>()
         db.query(
-            "SELECT s.id, w.session_key, s.technique_ok, s.to_failure $COMPLETED_SETS AND s.technique_ok IS NOT NULL",
+            """SELECT s.id, CASE WHEN typeof(w.session_key)='integer' THEN w.session_key END,
+                      s.technique_ok, s.to_failure, w.from_v3=1
+               $COMPLETED_SETS AND s.technique_ok IS NOT NULL""",
         ).use { cursor ->
             while (cursor.moveToNext()) {
+                // A review for an unreadable import must not hide the warning or other choices.
+                if (cursor.isNull(1)) {
+                    check(cursor.getInt(4) == 1 && db.verifyingOriginals())
+                    continue
+                }
                 val value = Confirmation(cursor.getInt(2) == 1, cursor.getInt(3) == 1)
                 sets[cursor.getString(0)] = StoredChoice(cursor.getLong(1), value)
             }
@@ -93,19 +124,52 @@ class ReviewStore(private val database: WorkoutDatabase) {
         }
         ReviewSnapshot(
             sets, runs,
-            setWarning = "prefs_set_reviews" in warnings || "prefs_bench_rollout" in warnings,
-            runWarning = "prefs_run_reviews" in warnings,
+            issues = ReviewIssue.entries.filterTo(mutableSetOf()) { it.source in warnings },
             historyWarning = warnings.any { !it.startsWith("prefs_") },
+            recovery = when {
+                db.recoveryComplete() -> RecoveryStatus.Ready
+                database.needsReopen -> RecoveryStatus.Reopen
+                else -> RecoveryStatus.Retry
+            },
         )
     }
 
-    suspend fun updateSet(session: Long, setId: String, value: Confirmation) {
+    /** Acknowledgement never imports a choice. Resolve only this original and keep all bytes. */
+    suspend fun dismiss(issue: ReviewIssue) = transaction { db ->
+        val target = "source=? AND original_key=? AND resolved_at IS NULL AND deleted_at IS NULL"
+        val parts = db.query(
+            "SELECT part,part_count FROM legacy_unreadable WHERE $target ORDER BY part",
+            arrayOf(issue.source, issue.key),
+        ).use { rows ->
+            var count = 0
+            while (rows.moveToNext()) {
+                check(rows.getLong(0) == count.toLong() && rows.getLong(1) == rows.count.toLong())
+                count++
+            }
+            count
+        }
+        val now = System.currentTimeMillis()
+        db.compileStatement("UPDATE legacy_unreadable SET resolved_at=?, updated_at=? WHERE $target").use {
+            it.bindLong(1, now)
+            it.bindLong(2, now)
+            it.bindString(3, issue.source)
+            it.bindString(4, issue.key)
+            check(it.executeUpdateDelete() == parts)
+        }
+    }
+
+    suspend fun updateSet(
+        session: Long,
+        setId: String,
+        value: Confirmation,
+        expected: ReviewObservation? = null,
+    ) {
         require(!value.testedToFailure || value.standardMet == true)
         transaction { db ->
             val now = System.currentTimeMillis()
             db.query(
-                """SELECT ${inlineText("e.recorded_name")}, e.legacy_paused_bench, e.id,
-                          s.load_thousandths, s.load_exact_text, s.reps
+                """SELECT ${inlineText("e.recorded_name")}, e.legacy_paused_bench AND s.original_position IS NOT NULL, e.id,
+                          s.load_thousandths, s.load_exact_text, s.reps, w.performed_at, s.technique_ok, s.to_failure
                    $COMPLETED_SETS AND s.id=? AND w.session_key=? AND w.session_key>0
                    AND w.performed_at BETWEEN 1 AND ?""",
                 arrayOf<Any>(setId, session, now),
@@ -113,7 +177,13 @@ class ReviewStore(private val database: WorkoutDatabase) {
                 check(row.moveToFirst()) { "The reviewed set is no longer available" }
                 val name = db.requiredText(row, 0, "workout_exercise", "recorded_name", row.getString(2))
                 val weight = storedLoad(if (row.isNull(3)) null else row.getLong(3), row.getString(4))
-                checkNotNull(reviewableMovement(name, row.getInt(1) == 1, weight, row.getInt(5)))
+                val reps = row.getInt(5)
+                val movement = checkNotNull(reviewableMovement(name, row.getInt(1) == 1, weight, reps))
+                if (expected != null) {
+                    val choice = if (row.isNull(7)) Confirmation() else Confirmation(row.getInt(7) == 1, row.getInt(8) == 1)
+                    val current = ReviewObservation(name, WorkoutSet(weight, reps, setId), movement, row.getLong(6), choice)
+                    if (expected != current) throw WorkoutRevisionConflict()
+                }
             }
             db.compileStatement("UPDATE set_entry SET technique_ok=?, to_failure=?, updated_at=? WHERE id=?").use { write ->
                 val met = value.standardMet
@@ -127,6 +197,15 @@ class ReviewStore(private val database: WorkoutDatabase) {
                 write.bindLong(3, now)
                 write.bindString(4, setId)
                 check(write.executeUpdateDelete() == 1)
+            }
+            // A review or reset after an edit makes the earlier Undo stale, even on a frozen clock.
+            db.compileStatement(
+                """UPDATE workout SET revision=COALESCE(revision,0)+1, updated_at=?
+                   WHERE session_key=? AND COALESCE(revision,0) BETWEEN 0 AND 9223372036854775806""",
+            ).use {
+                it.bindLong(1, now)
+                it.bindLong(2, session)
+                check(it.executeUpdateDelete() == 1)
             }
         }
     }

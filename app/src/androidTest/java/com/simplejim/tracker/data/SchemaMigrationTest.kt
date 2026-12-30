@@ -23,6 +23,7 @@ class SchemaMigrationTest {
     @get:Rule val helper = MigrationTestHelper(instrumentation, WorkoutDatabase::class.java)
     private val tables = setOf("exercise", "exercise_alias", "workout", "workout_exercise",
         "set_entry", "cardio_entry", "legacy_unreadable")
+    private val latest = tables + setOf("recovery_state", "change_log")
     private val retained = setOf("workout_sessions", "workout_draft", "cardio_entries")
 
     private fun fixture(block: (String, Migration) -> Unit) {
@@ -68,11 +69,10 @@ class SchemaMigrationTest {
             db.execSQL("INSERT INTO cardio_entries VALUES('x',10,'UNKNOWN',2,NULL,NULL,NULL,NULL,NULL)")
             db.schema(legacy = true)
         }
-        val baseline = Room.databaseBuilder(context, WorkoutDatabase::class.java, "$name-new")
-            .addCallback(WorkoutDatabase.INITIALIZE).build()
+        val baseline = helper.createDatabase("$name-new", 4)
         val objects = "SELECT type||':'||name FROM sqlite_master WHERE type IN ('index','trigger','view') ORDER BY name"
         val fresh = try {
-            baseline.openHelper.writableDatabase.run {
+            baseline.run {
                 assertEquals(tables, applicationTables())
                 column(objects) to schema(legacy = false)
             }
@@ -106,6 +106,41 @@ class SchemaMigrationTest {
                 }
             }
             assertEquals(expected.size, offset)
+        }
+    }
+
+    @Test fun exportedFourUpgradesWithoutRetiringEvidenceAndMatchesFreshFive() = fixture { name, migration ->
+        val fresh = Room.databaseBuilder(context, WorkoutDatabase::class.java, "$name-new")
+            .addCallback(WorkoutDatabase.INITIALIZE).build()
+        val schema = try {
+            fresh.openHelper.writableDatabase.run {
+                assertEquals(latest, applicationTables())
+                assertEquals(listOf("ready"), column("SELECT phase FROM recovery_state"))
+                schema(legacy = false)
+            }
+        } finally {
+            fresh.close()
+            context.deleteDatabase("$name-new")
+        }
+        helper.createDatabase(name, 3).use { db ->
+            db.execSQL("INSERT INTO workout_sessions VALUES(21,42,'keep','[]')")
+        }
+        helper.runMigrationsAndValidate(name, 4, false, migration).close()
+        helper.runMigrationsAndValidate(name, 5, false, WorkoutDatabase.MIGRATION_4_5).use { db ->
+            assertEquals(latest + retained, db.applicationTables())
+            assertEquals(schema, db.schema(legacy = false))
+            assertEquals(listOf("verify"), db.column("SELECT phase FROM recovery_state"))
+            assertEquals(listOf("keep"), db.column("SELECT notes FROM workout_sessions WHERE id=21"))
+            assertEquals(listOf("keep"), db.column("SELECT notes FROM workout WHERE session_key=21"))
+            assertTrue(db.column("PRAGMA foreign_key_check").isEmpty())
+        }
+    }
+
+    @Test fun nativeFourHasNoLegacyWork() = fixture { name, _ ->
+        helper.createDatabase(name, 4).close()
+        helper.runMigrationsAndValidate(name, 5, true, WorkoutDatabase.MIGRATION_4_5).use { db ->
+            assertEquals(latest, db.applicationTables())
+            assertEquals(listOf("ready"), db.column("SELECT phase FROM recovery_state"))
         }
     }
 
@@ -263,12 +298,12 @@ class SchemaMigrationTest {
                 repeat(3) {
                     val storage = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
                         .addCallback(WorkoutDatabase.INITIALIZE)
-                        .addMigrations(WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, migration)
+                        .addMigrations(WorkoutDatabase.MIGRATION_4_5, WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, migration)
                         .build()
                     try {
                         val db = storage.openHelper.writableDatabase
-                        assertEquals(4, db.version)
-                        assertEquals(if (version == 0) tables else tables + retained, db.applicationTables())
+                        assertEquals(5, db.version)
+                        assertEquals(if (version == 0) latest else latest + retained, db.applicationTables())
                         val id = db.column("SELECT id FROM workout").single()
                         if (slot == null) slot = id
                         assertEquals(slot, id)

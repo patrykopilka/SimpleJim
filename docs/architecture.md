@@ -81,7 +81,7 @@ A small change outside the item's areas, such as adding one navigation entry, is
 
 ## 4. Data model
 
-Every workout, exercise, set, run and bodyweight entry is its own record with a permanent ID. Item 1.1 implements the [seven active tables](architecture-and-data.md#data-model) for existing features. Add the other tables with their owning features.
+Every workout, exercise, set, run and bodyweight entry is its own record with a permanent ID. Item 1.1 implements the [seven active tables](architecture-and-data.md#data-model) for existing features. Item 1.2 adds the workout change log and a local [recovery checkpoint](architecture-and-data.md#upgrade-from-version-4) so cleanup can resume after interruption. Add the other tables with their owning features.
 
 ### Rules for every table
 
@@ -340,7 +340,7 @@ The app ships the 102 exercises that have 3D guides, plus unlimited custom exerc
 - **`:domain`:** every formula has worked examples, boundary cases and missing-data cases.
 - **`:data`:** every migration, a full backup and restore round trip, import twice, import and undo, and interrupted writes.
 - **Screens:** logging, editing, undo and restore, at large text size and in light and dark.
-- Automatic tests run on every pull request. Visible changes are also tried by the owner on their phone.
+- Automatic tests run on every pull request. The owner can choose whether to try visible changes on their phone before approving a merge.
 - All test data is made up. Real exports, backups and personal details never enter the repository.
 
 When quality and speed conflict, quality wins for storage, backup and scores. Speed wins for looks.

@@ -47,7 +47,9 @@ class MainActivity : ComponentActivity() {
 
     private val cardioViewModel: CardioViewModel by viewModels()
     private val reviews: ReviewViewModel by viewModels {
-        viewModelFactory { initializer { ReviewViewModel(ReviewStore(application)) } }
+        viewModelFactory {
+            initializer { ReviewViewModel(ReviewStore(application), viewModel::reloadRecoveredHistory) }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

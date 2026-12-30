@@ -33,7 +33,7 @@ data class CommittedWorkout(val workout: WorkoutSession, val token: DraftToken)
 class WorkoutRepository(private val database: WorkoutDatabase) {
     constructor(context: Context) : this(WorkoutDatabase.getInstance(context))
 
-    private suspend fun <T> transaction(block: SupportSQLiteDatabase.() -> T): T =
+    internal suspend fun <T> transaction(block: SupportSQLiteDatabase.() -> T): T =
         database.withTransaction { database.openHelper.writableDatabase.block() }
 
     suspend fun loadWorkouts(): List<WorkoutSession> = transaction { completedSessions() }
@@ -98,10 +98,12 @@ class WorkoutRepository(private val database: WorkoutDatabase) {
         val day = Instant.ofEpochMilli(workout.performedAt).atZone(zone).toLocalDate()
         require(workout.localDate == null || workout.localDate == day)
 
-        val key = maxOf(workout.savedAt, Math.addExact(
-            compileStatement("SELECT COALESCE(MAX(session_key),0) FROM workout").use { it.simpleQueryForLong() },
-            1L,
-        ))
+        // SQLite orders a damaged binary key above every integer. Keep allocating after
+        // the highest numeric key, even if the clock moved backwards during recovery.
+        val lastKey = compileStatement(
+            "SELECT COALESCE(MAX(session_key),0) FROM workout WHERE typeof(session_key)='integer'",
+        ).use { it.simpleQueryForLong() }
+        val key = maxOf(workout.savedAt, Math.addExact(lastKey, 1L))
         saveDraftRows(token.id, draft, workout.savedAt)
         val next = promoteSlot(token, workout, key, day, zone)
         CommittedWorkout(completedSessions(token.id).single(), next)

@@ -10,7 +10,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.data.DraftRevisionConflict
 import com.simplejim.tracker.data.DraftToken
+import com.simplejim.tracker.data.WorkoutEdit
 import com.simplejim.tracker.data.WorkoutRepository
+import com.simplejim.tracker.data.WorkoutRevisionConflict
+import com.simplejim.tracker.data.deleteWorkout
+import com.simplejim.tracker.data.openEdit
+import com.simplejim.tracker.data.saveEdit
+import com.simplejim.tracker.data.undoWorkout
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.strength.ExerciseStrengthHistory
@@ -23,6 +29,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val DEFAULT_PRESET_EXERCISES = listOf(
     "Squat",
@@ -53,6 +61,7 @@ data class SimpleJimUiState(
     val draftExercises: List<DraftExercise> = emptyList(),
     val history: List<WorkoutSession> = emptyList(),
     val historyReady: Boolean = false,
+    val historyLoadFailed: Boolean = false,
     val legacyBenchSessionIds: Set<Long> = emptySet(),
     val validationMessage: String? = null,
     val lastSavedId: Long? = null,
@@ -99,7 +108,10 @@ internal data class StrengthHistoryState(
     }
 }
 
-class SimpleJimViewModel(application: Application) : AndroidViewModel(application) {
+class SimpleJimViewModel(
+    application: Application,
+    private val repository: WorkoutRepository = WorkoutRepository(application),
+) : AndroidViewModel(application) {
     private val comparisons = ComparisonPreferences(application)
     private var overallSex by mutableStateOf(comparisons.readGroup())
     internal var lifter by mutableStateOf(comparisons.readProfile())
@@ -128,7 +140,6 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private var idCounter = 1L
-    private val repository = WorkoutRepository(application)
     internal var strengthHistory by mutableStateOf(StrengthHistoryState())
         private set
     internal var pendingCalendarWorkout by mutableStateOf<ChartWorkout?>(null)
@@ -139,6 +150,9 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     private var draftToken: DraftToken? = null
     private val pendingSave = PendingWorkoutSave()
     private val draftCommands = Channel<DraftCommand>(Channel.UNLIMITED)
+    // Retry can run while Track is saving. Publish the read and the new workout in
+    // transaction order so neither drops the save nor adds its card twice.
+    private val historyMutex = Mutex()
 
     private sealed interface DraftCommand {
         data object Restore : DraftCommand
@@ -156,6 +170,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         viewModelScope.launch {
+            loadInitialHistory()
             for (command in draftCommands) {
                 try {
                     when (command) {
@@ -180,12 +195,13 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
                                 validationMessage = null,
                             )
                         }
-                        is DraftCommand.Save -> {
+                        is DraftCommand.Save -> historyMutex.withLock {
                             val saved = repository.commitWorkout(
                                 command.workout, requireNotNull(draftToken), command.draft,
                             )
                             draftToken = saved.token
                             pendingSave.clear()
+                            change = null
                             uiState = uiState.copy(
                                 draftBusy = false,
                                 draftStorageError = null,
@@ -231,10 +247,36 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         draftCommands.trySend(DraftCommand.Restore)
     }
 
-    private suspend fun restoreDraft() {
+    private suspend fun loadHistory() = historyMutex.withLock {
         val history = repository.loadWorkouts()
         val legacyBench = history.filter { it.legacyBench }.mapTo(mutableSetOf()) { it.id }
-        uiState = uiState.copy(history = history, historyReady = true, legacyBenchSessionIds = legacyBench)
+        uiState = uiState.copy(
+            history = history, historyReady = true, historyLoadFailed = false, legacyBenchSessionIds = legacyBench,
+        )
+    }
+
+    private suspend fun loadInitialHistory() {
+        try {
+            loadHistory()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            uiState = uiState.copy(historyLoadFailed = true)
+        }
+    }
+
+    internal fun retryInitialHistory() {
+        if (!uiState.historyLoadFailed) return
+        uiState = uiState.copy(historyLoadFailed = false)
+        viewModelScope.launch { loadInitialHistory() }
+    }
+
+    internal suspend fun reloadRecoveredHistory() {
+        loadHistory()
+        reloadStrengthHistory()
+    }
+
+    private suspend fun restoreDraft() {
         val stored = repository.readDraft(retryBlocked = uiState.canDiscardUnreadableDraft)
         draftToken = stored.token
         val draft = stored.draft
@@ -259,7 +301,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun retryDraftStorage() {
-        if (uiState.draftBusy) return
+        if (uiState.draftBusy || changeBusy) return
         if (uiState.draftReady) {
             persistDraft(currentDraft())
         } else {
@@ -269,6 +311,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun selectTab(tab: SimpleJimTab) {
+        if (changeBusy || editing != null || deleting != null) return
         if (tab != SimpleJimTab.History) {
             closeStrengthHistory()
             pendingCalendarWorkout = null
@@ -287,6 +330,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openStrengthHistory(exerciseName: String? = null) {
+        if (changeBusy) return
         strengthHistory = StrengthHistoryState.open(exerciseName)
         reloadStrengthHistory()
     }
@@ -330,9 +374,148 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         strengthHistory = StrengthHistoryState()
     }
 
-    fun updateNotes(notes: String) {
-        editDraft { copy(draftNotes = notes) }
+    internal var editing by mutableStateOf<SavedWorkoutEditor?>(null)
+        private set
+    internal var deleting by mutableStateOf<WorkoutEdit?>(null)
+        private set
+    internal var change by mutableStateOf<WorkoutChange?>(null)
+        private set
+    internal var changeBusy by mutableStateOf(false)
+        private set
+    internal var changeError by mutableStateOf<Int?>(null)
+        private set
+    internal var focusWorkoutId by mutableStateOf<Long?>(null)
+        private set
+
+    internal fun workoutFocused() {
+        focusWorkoutId = null
     }
+
+    internal fun requestChange(id: Long, action: WorkoutAction) {
+        if (uiState.draftBusy || changeBusy || editing != null || deleting != null || changeError != null) return
+        changeBusy = true
+        viewModelScope.launch {
+            try {
+                val source = repository.openEdit(id)
+                when (action) {
+                    WorkoutAction.Edit -> editing = SavedWorkoutEditor(source, uiState.history)
+                    WorkoutAction.Delete -> deleting = source
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                changeError = R.string.workout_open_error
+            } finally {
+                changeBusy = false
+            }
+        }
+    }
+
+    internal fun cancelChange() {
+        if (changeBusy) return
+        editing = null
+        deleting = null
+    }
+
+    internal fun dismissUndo() {
+        if (!changeBusy) change = null
+    }
+
+    internal fun dismissChangeError() {
+        // A committed change may have made the cached history unsafe for Repeat or Delete.
+        if (!changeBusy && changeError != R.string.workout_refresh_error) changeError = null
+    }
+
+    internal fun saveChanges(refreshReviews: () -> Unit) {
+        if (changeBusy) return
+        val editor = editing ?: return
+        if (editor.stale) return
+        val draft = editor.prepare() ?: return
+        applyChange(editor.original.sessionId, refreshReviews) {
+            WorkoutChange(repository.saveEdit(editor.original, draft), deleted = false)
+        }
+    }
+
+    internal fun confirmDelete(refreshReviews: () -> Unit) {
+        val target = deleting ?: return
+        applyChange(null, refreshReviews) {
+            WorkoutChange(repository.deleteWorkout(target), deleted = true)
+        }
+    }
+
+    internal fun undoChanges(refreshReviews: () -> Unit) {
+        val undo = change?.undo ?: return
+        applyChange(undo.sessionId, refreshReviews) {
+            repository.undoWorkout(undo)
+            null
+        }
+    }
+
+    // Keep the draft token, partial input and any pending autosaves independent of History.
+    // Publish a receipt only after commit. A subsequent read failure must never replay a write.
+    private fun applyChange(
+        focus: Long?,
+        refreshReviews: () -> Unit,
+        write: suspend () -> WorkoutChange?,
+    ) {
+        if (changeBusy || uiState.draftBusy) return
+        changeBusy = true
+        editing?.setBusy(true)
+        strengthSnapshotGate.beginWorkoutSave()
+        viewModelScope.launch {
+            try {
+                val result = write()
+                refreshReviews()
+                refreshHistory()
+                change = result
+                editing = null
+                deleting = null
+                uiState = uiState.copy(lastSavedId = null)
+                focusWorkoutId = focus
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: WorkoutRevisionConflict) {
+                editing?.stale = true
+                if (editing == null && deleting == null) change = null
+                deleting = null
+                changeError = R.string.workout_conflict
+                refreshReviews()
+                refreshHistory()
+            } catch (_: Exception) {
+                changeError = R.string.workout_change_error
+            } finally {
+                editing?.setBusy(false)
+                changeBusy = false
+                strengthSnapshotGate.finishWorkoutSave()
+                reloadStrengthHistory()
+            }
+        }
+    }
+
+    private suspend fun refreshHistory() {
+        try {
+            loadHistory()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            changeError = R.string.workout_refresh_error
+        }
+    }
+
+    internal fun retryHistory() {
+        if (changeBusy) return
+        changeBusy = true
+        changeError = null
+        viewModelScope.launch {
+            try {
+                refreshHistory()
+            } finally {
+                changeBusy = false
+            }
+        }
+    }
+
+    internal val draftInputs = WorkoutInputs(::nextId, ::editDraft)
 
     fun updateWorkoutDate(date: LocalDate?) {
         val now = Instant.now()
@@ -342,58 +525,6 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         editDraft { copy(draftDate = date?.takeUnless { it == now.atZone(zone).toLocalDate() }) }
-    }
-
-    fun addExercise() {
-        editDraft { copy(draftExercises = draftExercises + newDraftExercise()) }
-    }
-
-    fun addPresetExercise(name: String) {
-        editDraft { copy(draftExercises = draftExercises.withPreset(name, ::nextId)) }
-    }
-
-    fun removeExercise(exerciseId: Long) {
-        editDraft {
-            val remaining = draftExercises.filterNot { it.id == exerciseId }
-            copy(draftExercises = remaining.ifEmpty { listOf(newDraftExercise()) })
-        }
-    }
-
-    fun updateExerciseName(exerciseId: Long, name: String) {
-        updateExercise(exerciseId) { exercise ->
-            exercise.withNameInput(name)
-        }
-    }
-
-    fun addSet(exerciseId: Long) {
-        updateExercise(exerciseId) { exercise ->
-            exercise.copy(sets = exercise.sets + DraftSet())
-        }
-    }
-
-    fun copyLastSet(exerciseId: Long) {
-        updateExercise(exerciseId) { exercise ->
-            exercise.copy(sets = exercise.sets.withCopiedLastSet())
-        }
-    }
-
-    fun removeLastSet(exerciseId: Long) {
-        updateExercise(exerciseId) { exercise ->
-            val trimmedSets = if (exercise.sets.size > 1) exercise.sets.dropLast(1) else exercise.sets
-            exercise.copy(sets = trimmedSets)
-        }
-    }
-
-    fun updateSetWeight(exerciseId: Long, setId: String, weight: String) {
-        updateExercise(exerciseId) { exercise ->
-            exercise.editSet(setId) { it.withWeightInput(weight) }
-        }
-    }
-
-    fun updateSetReps(exerciseId: Long, setId: String, reps: String) {
-        updateExercise(exerciseId) { exercise ->
-            exercise.editSet(setId) { it.withRepsInput(reps) }
-        }
     }
 
     fun requestDraftReset() = requestDraftReplacement(DraftReplacementAction.Reset)
@@ -421,7 +552,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun canReplaceDraft(action: DraftReplacementAction): Boolean {
-        if (uiState.draftBusy) return false
+        if (uiState.draftBusy || changeBusy || editing != null) return false
         return when (action) {
             DraftReplacementAction.Reset -> uiState.draftReady || uiState.canDiscardUnreadableDraft
             DraftReplacementAction.Repeat -> uiState.draftReady && uiState.canRepeatLastWorkout
@@ -452,7 +583,7 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun saveWorkout() {
-        if (!uiState.draftReady || uiState.draftBusy || uiState.pendingDraftReplacement != null) return
+        if (!uiState.draftReady || uiState.draftBusy || changeBusy || editing != null || uiState.pendingDraftReplacement != null) return
         val draft = currentDraft()
         val session = pendingSave.prepare(draft) { message ->
             uiState = uiState.copy(validationMessage = message)
@@ -463,16 +594,8 @@ class SimpleJimViewModel(application: Application) : AndroidViewModel(applicatio
         draftCommands.trySend(DraftCommand.Save(session, draft))
     }
 
-    private fun updateExercise(exerciseId: Long, transform: (DraftExercise) -> DraftExercise) {
-        editDraft {
-            copy(draftExercises = draftExercises.map { exercise ->
-                if (exercise.id == exerciseId) transform(exercise) else exercise
-            })
-        }
-    }
-
     private fun editDraft(update: SimpleJimUiState.() -> SimpleJimUiState) {
-        if (!uiState.draftReady || uiState.draftBusy || uiState.pendingDraftReplacement != null) return
+        if (!uiState.draftReady || uiState.draftBusy || changeBusy || editing != null || uiState.pendingDraftReplacement != null) return
         val previous = currentDraft()
         uiState = uiState.update().copy(validationMessage = null)
         val next = currentDraft()

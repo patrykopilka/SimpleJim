@@ -72,6 +72,14 @@ class LargeHistoryMigrationTest {
                 try {
                     verifyHistory(reopened)
                     Log.i(TAG, "reopenThroughHistoryMs=${SystemClock.elapsedRealtime() - restart}")
+                    val cleanup = SystemClock.elapsedRealtime()
+                    check(reopened.cleanupRecovery(input))
+                    Log.i(TAG, "cleanupMs=${SystemClock.elapsedRealtime() - cleanup}")
+                    verifyHistory(reopened)
+                    val sql = reopened.openHelper.readableDatabase
+                    assertEquals(20, count(sql, "DISTINCT workout_id", "legacy_unreadable"))
+                    assertEquals(10_000, count(sql, "*", "set_entry WHERE technique_ok IS NOT NULL"))
+                    assertEquals(0, count(sql, "*", "legacy_unreadable WHERE source='recovery_review_inputs'"))
                 } finally {
                     reopened.close()
                 }
@@ -86,7 +94,7 @@ class LargeHistoryMigrationTest {
     }
 
     private fun open() = Room.databaseBuilder(target, WorkoutDatabase::class.java, name)
-        .addMigrations(WorkoutDatabase.MIGRATION_3_4(input))
+        .addMigrations(WorkoutDatabase.MIGRATION_4_5, WorkoutDatabase.MIGRATION_3_4(input))
         .addCallback(WorkoutDatabase.INITIALIZE)
         .build()
 

@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -79,9 +80,12 @@ import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftReplacementAction
 import com.simplejim.tracker.R
+import com.simplejim.tracker.SavedWorkoutEditor
 import com.simplejim.tracker.SimpleJimTab
 import com.simplejim.tracker.SimpleJimUiState
 import com.simplejim.tracker.SimpleJimViewModel
+import com.simplejim.tracker.WorkoutAction
+import com.simplejim.tracker.WorkoutInputs
 import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.model.WorkoutExercise
@@ -127,6 +131,7 @@ internal fun SimpleJimApp(
     val selected = state.selectedTab
     var range by rememberSaveable(lifter) { mutableStateOf<StrengthRange?>(null) }
     val strength = viewModel.strengthHistory
+    val editor = viewModel.editing
     BackHandler(enabled = state.selectedTab == SimpleJimTab.History && strength.isOpen) {
         viewModel.goBackFromStrengthHistory()
     }
@@ -164,7 +169,9 @@ internal fun SimpleJimApp(
                 .consumeWindowInsets(innerPadding)
                 .imePadding(),
         ) {
-            if (LocalDesign.current != Design.Classic) {
+            if (editor != null) {
+                EditWorkoutHeader(editor, viewModel::cancelChange)
+            } else if (LocalDesign.current != Design.Classic) {
                 Masthead(selected, keyboardVisible, viewModel::selectTab) {
                     AppearanceButton(appearance, onDesignChange, onAppearanceChange)
                 }
@@ -198,12 +205,12 @@ internal fun SimpleJimApp(
                         },
                         onTrack = { viewModel.selectTab(SimpleJimTab.Track) },
                         onAdd = {
-                            viewModel.addPresetExercise(it)
+                            viewModel.draftInputs.addPresetExercise(it)
                             viewModel.selectTab(SimpleJimTab.Track)
                         },
                         canAdd = state.draftReady && !state.draftBusy && state.pendingDraftReplacement == null &&
                             state.draftStorageError == null,
-                        loadFailed = !state.historyReady && state.draftStorageError != null,
+                        loadFailed = state.historyLoadFailed,
                         draftError = state.draftStorageError != null,
                         hasDraft = state.currentDraft().hasMeaningfulInput(),
                     )
@@ -230,25 +237,39 @@ internal fun SimpleJimApp(
                     state = state,
                     today = remember(rememberClockRevision()) { LocalDate.now() },
                     onDateChange = viewModel::updateWorkoutDate,
-                    onNotesChange = viewModel::updateNotes,
-                    onExerciseNameChange = viewModel::updateExerciseName,
-                    onSetWeightChange = viewModel::updateSetWeight,
-                    onSetRepsChange = viewModel::updateSetReps,
-                    onAddExercise = viewModel::addExercise,
-                    onAddPresetExercise = viewModel::addPresetExercise,
-                    onRemoveExercise = viewModel::removeExercise,
-                    onAddSet = viewModel::addSet,
-                    onCopyLastSet = viewModel::copyLastSet,
-                    onRemoveLastSet = viewModel::removeLastSet,
+                    inputs = viewModel.draftInputs,
                     onResetDraft = viewModel::requestDraftReset,
                     onRetryDraftStorage = viewModel::retryDraftStorage,
+                    onRetryHistory = viewModel::retryInitialHistory,
                     onRepeatLastWorkout = viewModel::requestRepeatLastWorkout,
                 )
 
                 SimpleJimTab.History -> {
                     val historyState = rememberSaveableStateHolder()
                     LaunchedEffect(cardioViewModel) { cardioViewModel.refresh() }
-                    if (strength.isOpen) {
+                    if (editor != null) {
+                        TrackScreen(
+                            catalog = catalog,
+                            dashboard = if (catalog.standards.isNotEmpty()) {
+                                rememberComparisonDashboard(state.history, catalog, referenceSex, lifter)
+                            } else null,
+                            keyboardVisible = keyboardVisible,
+                            modifier = Modifier.weight(1f),
+                            state = editor.state,
+                            today = remember(editor, rememberClockRevision()) { LocalDate.now(editor.zone) },
+                            onDateChange = editor::selectDate,
+                            inputs = editor.inputs,
+                            editor = editor,
+                        )
+                        if (!keyboardVisible) {
+                            SaveBar(
+                                date = null,
+                                onSaveWorkout = { viewModel.saveChanges(reviews::refresh) },
+                                enabled = !viewModel.changeBusy && !editor.stale && editor.changed && reviews.recoveryReady,
+                                editing = true,
+                            )
+                        }
+                    } else if (strength.isOpen) {
                         StrengthHistoryScreen(
                             modifier = Modifier.weight(1f),
                             state = strength,
@@ -258,6 +279,7 @@ internal fun SimpleJimApp(
                             onOpenWorkout = viewModel::openCalendarWorkout,
                         )
                     } else historyState.SaveableStateProvider("workouts") {
+                        if (!reviews.recoveryReady) ReviewNotice(reviews, showHistory = true)
                         HistoryScreen(
                             modifier = Modifier.weight(1f),
                             history = state.history,
@@ -266,11 +288,29 @@ internal fun SimpleJimApp(
                             onRetryCardio = cardioViewModel::refresh,
                             onStrengthHistory = viewModel::openStrengthHistory,
                             pendingWorkout = viewModel.pendingCalendarWorkout,
-                            onWorkoutOpened = viewModel::calendarWorkoutOpened,
+                            onWorkoutOpened = {
+                                viewModel.calendarWorkoutOpened()
+                                viewModel.workoutFocused()
+                            },
+                            onChange = if (state.historyReady && reviews.recoveryReady &&
+                                !state.draftBusy && !viewModel.changeBusy
+                            ) {
+                                viewModel::requestChange
+                            } else null,
+                            focusWorkoutId = viewModel.focusWorkoutId.takeUnless { viewModel.changeBusy },
+                            undoBar = {
+                                viewModel.change?.let { change ->
+                                    WorkoutUndoBar(
+                                        change,
+                                        undo = { viewModel.undoChanges(reviews::refresh) },
+                                        dismiss = viewModel::dismissUndo,
+                                    )
+                                }
+                            },
                             catalog = catalog,
                             historyStatus = when {
                                 state.historyReady -> null
-                                state.draftStorageError != null -> "Could not load workouts. Open Track to retry."
+                                state.historyLoadFailed -> "Could not load workouts. Open Track to retry."
                                 else -> "Loading workouts…"
                             },
                         )
@@ -279,6 +319,7 @@ internal fun SimpleJimApp(
 
                 SimpleJimTab.Cardio -> CardioScreen(Modifier.weight(1f), cardioViewModel, viewModel::openCalendarWorkout)
             }
+            WorkoutChangeDialogs(viewModel, reviews::refresh)
             if (selected == SimpleJimTab.Track && state.draftReady && !keyboardVisible) {
                 SaveBar(date = state.draftDate, onSaveWorkout = viewModel::saveWorkout, enabled = !state.draftBusy)
             }
@@ -339,7 +380,7 @@ private fun LiftLogStamp() {
 }
 
 @Composable
-private fun SaveBar(date: LocalDate?, onSaveWorkout: () -> Unit, enabled: Boolean) {
+private fun SaveBar(date: LocalDate?, onSaveWorkout: () -> Unit, enabled: Boolean, editing: Boolean = false) {
     val classic = LocalDesign.current == Design.Classic
     Surface(color = if (classic) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background) {
         Column {
@@ -351,8 +392,11 @@ private fun SaveBar(date: LocalDate?, onSaveWorkout: () -> Unit, enabled: Boolea
                     .heightIn(min = if (classic) 0.dp else 52.dp),
                 shape = if (classic) RoundedCornerShape(12.dp) else MaterialTheme.shapes.medium,
             ) {
-                val label = if (date == null) "Save Workout"
-                    else "Save Workout · ${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))}"
+                val label = when {
+                    editing -> stringResource(R.string.workout_save_changes)
+                    date == null -> "Save Workout"
+                    else -> "Save Workout · ${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))}"
+                }
                 val design = LocalDesign.current
                 val standard = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 val style = if (date != null && !classic) standard else when (design) {
@@ -375,19 +419,12 @@ private fun TrackScreen(
     state: SimpleJimUiState,
     today: LocalDate,
     onDateChange: (LocalDate?) -> Unit,
-    onNotesChange: (String) -> Unit,
-    onExerciseNameChange: (Long, String) -> Unit,
-    onSetWeightChange: (Long, String, String) -> Unit,
-    onSetRepsChange: (Long, String, String) -> Unit,
-    onAddExercise: () -> Unit,
-    onAddPresetExercise: (String) -> Unit,
-    onRemoveExercise: (Long) -> Unit,
-    onAddSet: (Long) -> Unit,
-    onCopyLastSet: (Long) -> Unit,
-    onRemoveLastSet: (Long) -> Unit,
-    onResetDraft: () -> Unit,
-    onRetryDraftStorage: () -> Unit,
-    onRepeatLastWorkout: () -> Unit,
+    inputs: WorkoutInputs,
+    editor: SavedWorkoutEditor? = null,
+    onResetDraft: () -> Unit = {},
+    onRetryDraftStorage: () -> Unit = {},
+    onRetryHistory: () -> Unit = {},
+    onRepeatLastWorkout: () -> Unit = {},
 ) {
     val classic = LocalDesign.current == Design.Classic
     Column(modifier = modifier.fillMaxWidth()) {
@@ -401,6 +438,9 @@ private fun TrackScreen(
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
             )
+        }
+        if (state.historyLoadFailed) {
+            TextButton(onClick = onRetryHistory) { Text(stringResource(R.string.workout_history_retry)) }
         }
         state.draftStorageError?.let { message ->
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -425,7 +465,20 @@ private fun TrackScreen(
             padding = 16.dp,
             verticalArrangement = Arrangement.spacedBy(if (classic) 12.dp else 9.dp),
         ) {
-            item {
+            if (editor != null) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            stringResource(if (editor.stale) R.string.workout_conflict else R.string.workout_edit_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (editor.stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (editor.original.incomplete) {
+                            Text(stringResource(R.string.workout_edit_incomplete), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            } else item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -466,7 +519,7 @@ private fun TrackScreen(
 
             item {
                 WorkoutDateField(
-                    date = state.draftDate,
+                    date = state.draftDate ?: editor?.original?.localDate,
                     today = today,
                     onDateChange = onDateChange,
                     enabled = !state.draftBusy && state.pendingDraftReplacement == null,
@@ -482,11 +535,11 @@ private fun TrackScreen(
                         state.history.flatMap { session -> session.exercises.map { it.name } }.distinct()
                     },
                     enabled = !state.draftBusy && state.pendingDraftReplacement == null,
-                    onAddPresetExercise = onAddPresetExercise,
+                    onAddPresetExercise = inputs::addPresetExercise,
                 )
             }
 
-            if (classic && state.canRepeatLastWorkout) {
+            if (editor == null && classic && state.canRepeatLastWorkout) {
                 item {
                     TextButton(onClick = onRepeatLastWorkout) { Text("Repeat Last Workout") }
                 }
@@ -515,19 +568,20 @@ private fun TrackScreen(
                         }
                     },
                     canRemoveExercise = state.draftExercises.size > 1,
-                    onNameChange = { onExerciseNameChange(exercise.id, it) },
-                    onWeightChange = { setId, weight -> onSetWeightChange(exercise.id, setId, weight) },
-                    onRepsChange = { setId, reps -> onSetRepsChange(exercise.id, setId, reps) },
-                    onAddSet = { onAddSet(exercise.id) },
-                    onCopyLastSet = { onCopyLastSet(exercise.id) },
-                    onRemoveLastSet = { onRemoveLastSet(exercise.id) },
-                    onRemoveExercise = { onRemoveExercise(exercise.id) },
+                    onNameChange = { inputs.updateExerciseName(exercise.id, it) },
+                    onWeightChange = { setId, weight -> inputs.updateSetWeight(exercise.id, setId, weight) },
+                    onRepsChange = { setId, reps -> inputs.updateSetReps(exercise.id, setId, reps) },
+                    onAddSet = { inputs.addSet(exercise.id) },
+                    onCopyLastSet = { inputs.copyLastSet(exercise.id) },
+                    onRemoveLastSet = { inputs.removeLastSet(exercise.id) },
+                    onRemoveExercise = { inputs.removeExercise(exercise.id) },
+                    onRemoveSet = if (editor != null) { setId -> inputs.removeSet(exercise.id, setId) } else null,
                 )
             }
 
             item {
                 OutlinedButton(
-                    onClick = onAddExercise,
+                    onClick = inputs::addExercise,
                     shape = if (classic) CircleShape else MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -538,7 +592,7 @@ private fun TrackScreen(
             item {
                 OutlinedTextField(
                     value = state.draftNotes,
-                    onValueChange = onNotesChange,
+                    onValueChange = inputs::updateNotes,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Workout notes (optional)") },
                     maxLines = 4,
@@ -546,7 +600,7 @@ private fun TrackScreen(
                 )
             }
 
-            item {
+            if (editor == null) item {
                 TextButton(onClick = onResetDraft, enabled = !state.draftBusy) { Text("Start Fresh") }
             }
         }
@@ -639,6 +693,7 @@ internal fun ExerciseEditorCard(
     onCopyLastSet: () -> Unit,
     onRemoveLastSet: () -> Unit,
     measurementHint: String? = null,
+    onRemoveSet: ((String) -> Unit)? = null,
     onRemoveExercise: () -> Unit,
 ) {
     val classic = LocalDesign.current == Design.Classic
@@ -715,6 +770,9 @@ internal fun ExerciseEditorCard(
                         reps = set.reps,
                         onWeightChange = { onWeightChange(set.id, it) },
                         onRepsChange = { onRepsChange(set.id, it) },
+                        onRemove = if (onRemoveSet != null && exercise.sets.size > 1) {
+                            { onRemoveSet(set.id) }
+                        } else null,
                     )
                 }
             }
@@ -730,7 +788,7 @@ internal fun ExerciseEditorCard(
                 ) { Text("Copy last set") }
                 HowToButton(exercise.name)
 
-                if (exercise.sets.size > 1) {
+                if (onRemoveSet == null && exercise.sets.size > 1) {
                     TextButton(onClick = onRemoveLastSet) {
                         Text(if (classic) "Remove last set" else "Remove last", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -742,6 +800,27 @@ internal fun ExerciseEditorCard(
 
 @Composable
 private fun SetEditorRow(
+    exerciseNumber: Int,
+    setNumber: Int,
+    hasNextSet: Boolean,
+    weight: String,
+    reps: String,
+    onWeightChange: (String) -> Unit,
+    onRepsChange: (String) -> Unit,
+    onRemove: (() -> Unit)?,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.weight(1f)) {
+            SetFields(exerciseNumber, setNumber, hasNextSet, weight, reps, onWeightChange, onRepsChange)
+        }
+        if (onRemove != null) IconButton(onClick = onRemove) {
+            Icon(Icons.Default.Close, stringResource(R.string.workout_remove_set, exerciseNumber, setNumber))
+        }
+    }
+}
+
+@Composable
+private fun SetFields(
     exerciseNumber: Int,
     setNumber: Int,
     hasNextSet: Boolean,
@@ -827,6 +906,9 @@ internal fun HistoryScreen(
     onRetryCardio: (() -> Unit)? = null,
     pendingWorkout: ChartWorkout? = null,
     onWorkoutOpened: () -> Unit = {},
+    onChange: ((Long, WorkoutAction) -> Unit)? = null,
+    focusWorkoutId: Long? = null,
+    undoBar: @Composable () -> Unit = {},
 ) {
     val scroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -839,7 +921,11 @@ internal fun HistoryScreen(
             lastSaved = history.getOrNull(savedIndex),
             cardio = cardio,
             onRetryCardio = onRetryCardio,
-            pendingWorkout = pendingWorkout,
+            pendingWorkout = pendingWorkout ?: focusWorkoutId?.let { id ->
+                history.firstOrNull { it.id == id }?.let { ChartWorkout.Strength(id, it.performedAt, it.localDate) }
+            },
+            onChange = onChange,
+            undoBar = undoBar,
             onWorkoutOpened = {
                 calendar = true
                 onWorkoutOpened()
@@ -848,6 +934,13 @@ internal fun HistoryScreen(
             onBack = { calendar = false },
         )
         return
+    }
+    if (focusWorkoutId != null) {
+        LaunchedEffect(focusWorkoutId) {
+            val target = history.indexOfFirst { it.id == focusWorkoutId }
+            if (target >= 0) scroll.scrollToItem(target + if (savedIndex < 0) 1 else 2)
+            onWorkoutOpened()
+        }
     }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -909,15 +1002,17 @@ internal fun HistoryScreen(
         }
 
         items(history, key = { it.id }) { session ->
-            HistorySessionCard(session, onChart = onStrengthHistory)
+            HistorySessionCard(session, onChart = onStrengthHistory, onChange = onChange)
         }
     }
+    undoBar()
 }
 
 @Composable
 internal fun HistorySessionCard(
     session: WorkoutSession, title: String = formatSessionDate(session), onChart: (String) -> Unit,
     highlighted: Boolean = false,
+    onChange: ((Long, WorkoutAction) -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().logEdge(),
@@ -926,11 +1021,15 @@ internal fun HistorySessionCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             if (highlighted) SelectedWorkoutLabel()
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (onChange != null) WorkoutOptions(title) { onChange(session.id, it) }
+            }
             if (session.notes.isNotEmpty()) {
                 Text(
                     text = session.notes,
