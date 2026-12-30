@@ -34,6 +34,8 @@ import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.ReviewStore
 import com.simplejim.tracker.data.WorkoutDatabase
 import com.simplejim.tracker.data.WorkoutRepository
+import com.simplejim.tracker.data.openEdit
+import com.simplejim.tracker.data.saveEdit
 import com.simplejim.tracker.scoring.Confirmation
 import com.simplejim.tracker.ui.theme.Appearance
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
@@ -126,7 +128,7 @@ class SavedWorkoutScreenTest {
         choose("Edit workout")
         compose.onNodeWithText("Save changes").assertIsNotEnabled()
         compose.onNodeWithText("Repeat last").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Remove set 1 from exercise 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Exercise 1, remove set 1").performScrollTo().performClick()
         compose.onNodeWithContentDescription(firstReps).assert(hasText("2"))
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Keep editing").performClick()
@@ -140,7 +142,7 @@ class SavedWorkoutScreenTest {
         show()
         val before = runBlocking { repository.loadWorkouts() to repository.readDraft() }
         choose("Edit workout")
-        compose.onNodeWithContentDescription("Remove set 1 from exercise 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Exercise 1, remove set 1").performScrollTo().performClick()
         changeReps("")
         compose.onNodeWithText("Can't save yet").assertIsDisplayed()
         assertEquals(before, runBlocking { repository.loadWorkouts() to repository.readDraft() })
@@ -163,11 +165,48 @@ class SavedWorkoutScreenTest {
         compose.onNodeWithContentDescription("Exercise 1, set 1, weight in pounds").assert(hasText("102."))
     }
 
+    @Test fun confirmDeleteDescribesTheLatestSavedWorkoutWhenTheListIsOld() {
+        show()
+        runBlocking {
+            val edit = repository.openEdit(repository.loadWorkouts().single().id)
+            val changed = edit.draft.exercises.single().withNameInput("Deadlift")
+            repository.saveEdit(edit, edit.draft.copy(exercises = listOf(changed)))
+        }
+        choose("Delete workout")
+        compose.onNodeWithText(" · Deadlift", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals("Deadlift", runBlocking { repository.loadWorkouts().single().exercises.single().name })
+    }
+
+    @Test fun failedRefreshAfterSaveOnlyReloadsAndNeverReplaysTheEdit() {
+        show()
+        val sql = database.openHelper.writableDatabase
+        val before = runBlocking { repository.loadWorkouts() }
+        choose("Edit workout")
+        // Make the post-commit read fail once, after the transaction has really succeeded.
+        sql.execSQL(
+            """CREATE TRIGGER break_day AFTER UPDATE OF revision ON workout WHEN NEW.status='done'
+               BEGIN UPDATE workout SET local_date='unreadable' WHERE id=NEW.id; END""",
+        )
+        changeReps("9")
+        waitFor("Reload history")
+        compose.onNodeWithText("Reload history").performClick()
+        waitFor("Reload history")
+        sql.execSQL("DROP TRIGGER break_day")
+        sql.execSQL("UPDATE workout SET local_date=? WHERE status='done'", arrayOf(day.toString()))
+        compose.onNodeWithText("Reload history").performClick()
+        waitFor("95.0 lb × 9  ·  120.0 lb × 2")
+        assertEquals(1L, sql.compileStatement("SELECT COUNT(*) FROM change_log").use { it.simpleQueryForLong() })
+        compose.onNodeWithText("Undo").performClick()
+        waitFor("95.0 lb × 5  ·  120.0 lb × 2")
+        assertEquals(before, runBlocking { repository.loadWorkouts() })
+    }
+
     @Test fun newerReviewPreventsSavingAnOlderEditEvenAfterDismissingTheWarning() {
         show()
         val before = runBlocking { repository.loadWorkouts() to repository.readDraft() }
         choose("Edit workout")
-        compose.onNodeWithContentDescription("Remove set 1 from exercise 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Exercise 1, remove set 1").performScrollTo().performClick()
         val session = before.first.single()
         val id = requireNotNull(session.exercises.single().sets.last().setId)
         runBlocking { store.updateSet(session.id, id, Confirmation(false)) }

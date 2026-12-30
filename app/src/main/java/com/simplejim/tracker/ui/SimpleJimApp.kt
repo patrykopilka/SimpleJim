@@ -278,6 +278,7 @@ internal fun SimpleJimApp(
                             onOpenWorkout = viewModel::openCalendarWorkout,
                         )
                     } else historyState.SaveableStateProvider("workouts") {
+                        if (!reviews.recoveryReady) ReviewNotice(reviews, showHistory = true)
                         HistoryScreen(
                             modifier = Modifier.weight(1f),
                             history = state.history,
