@@ -6,7 +6,7 @@
 
 Use disposable Android 8 and 16 emulators with invented data only. Keep a separate fixture for in-place updates. The [standard device suite](#run-the-current-debug-suite) starts with an empty editor. For a storage-only run, pass `-e package com.simplejim.tracker.data` to the instrumentation command. The test APK includes the [Room exports](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/). No personal database, catalog or signing key is needed.
 
-- Verify clean creation and upgrades from 1, 2 and 3. Compare schema objects, readable records, exact legacy values, independent reviews and recovery bytes. Include invalid text bytes in cardio IDs, kinds, units and exercise JSON, binary JSON and an invisible exercise name. Check reordering and reuse of a soft-deleted set position with identical measurements. Reviews must follow only their own set IDs. Reopen twice. Test mismatched or corrupt preferences without touching the real settings files.
+- Verify clean creation and upgrades from 1, 2, 3 and 4 through schema 5. Compare schema objects, readable records, exact legacy values, independent reviews and recovery bytes. Include invalid text bytes in cardio IDs, kinds, units and exercise JSON, binary JSON and an invisible exercise name. Check reordering and reuse of a soft-deleted set position with identical measurements. Reviews must follow only their own set IDs. Reopen twice. Test mismatched or corrupt preferences without touching the real settings files.
 - Run `DamagedRecordMigrationTest` on both versions. It flips one bit in each of the three closed test tables. Check that changing only the run ID leaves the index stale and that a collision preserves both rows without transferring reviews. Also test invalid revisions, unreadable workout times, and paired and unpaired JSON escapes. Compare healthy data, warnings and recovery bytes on both opens.
 - Repeat simultaneous first opens with independent fixtures. Verify that every open finds one draft slot, foreign keys are enabled on the writer and a separate reader, and an orphan insert fails.
 - Prepare a Save just before midnight with no date and with today selected. Advance the test clock and change zone before writing. Replay after a lost result. Both saved times must equal the original tap, both labels must include the time and the session count must stay correct. A separately selected earlier day still displays just the date.
@@ -25,6 +25,18 @@ The initial in-place rehearsal on each emulator used the same debug package and 
 | Android 16, 2,048 MiB RAM | 3.85 s | 2.06 s | 0.39 s | 183 MiB | 27.3 MiB | 20.9 MiB | 4 ms |
 
 The source was about 6.3 MiB. The roughly 100 ms sampler can miss peaks and filesystem space includes other device activity. Use these as regression baselines on comparable emulators. Investigate a doubling in time or memory, a main-thread wait over 100 ms, or any unexplained change in a stored value. Do not infer a safe free-space minimum or phone launch time from these samples. Keep the [real-history and cleanup gates](work/1.1.md#before-real-history-or-later-features).
+
+## Room 4 → 5 and saved workout changes
+
+Run the full device suite on both Android versions for this storage change. Use the Android 8 gate above. Check all of the following with invented records.
+
+- Compare a fresh database with the exported version 4 upgrade. Include both a database created on version 4 and one with retained version 3 sources. An earlier version that converts directly to 5 must wait for a cold reopen before cleanup.
+- Use `RetainedSourcesTest` and `RecoveryCleanupTest` to interrupt both sides of cleanup, change a preserved field, repair the fixture and retry. Check duplicate cardio IDs by physical row, damaged timestamps, draft counters and text, bench eligibility, large fields, newer reviews and later saves. A mismatch must preserve the sources and leave logging usable. Confirm that only matching obsolete files are removed.
+- Verify that Home and the affected review screens keep unresolved warnings across reopens. Interrupt a dismissal, retry it and compare the original bytes. Dismissing a warning must never change a review.
+- Leave a weight of `102.` and blank reps in Track. Edit a different workout. Try Cancel, Back and an invalid save. Correct a set, check the chart and Undo. Move the workout from the calendar, delete the last card and Undo. Check both themes and large text. Confirm the unfinished draft, identities and unaffected reviews survive.
+- Try an outdated edit, review and Undo. Interrupt a change or its reversal and check that the change log and workout roll back together. Fail a read after a successful save and confirm that reloading never repeats the write.
+
+**In-place rehearsal for 1.2.** On Android 8 and 16, an isolated debug package on the 1.1 build converted a synthetic version 3 fixture to 4. Updating that package to the 1.2 build and cold opening twice preserved a `102.0625` lb set, a draft at revision 17 with `102.` and blank reps, and a confirmed 5 km run. The checkpoint reached ready, temporary review inputs and old tables were gone, and both database and foreign key checks passed.
 
 ## Exercise chart checks
 

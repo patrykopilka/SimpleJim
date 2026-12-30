@@ -19,6 +19,7 @@ Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/the
 - **Copy or repeat:** copy the immediately preceding set if it is complete, or bring the previous workout into a new editable draft.
 - **Resume:** edits autosave locally as a draft, including unfinished sets. A draft does not count as a completed workout.
 - **Finish:** tap **Save Workout** to add the session to **History**. **Start Fresh** clears only the current draft.
+- **Correct a workout.** Open the three-dot menu on a workout in History or the calendar to [edit, delete or undo](docs/workout-guide.md#edit-delete-and-undo-a-workout). Your unfinished Track draft stays separate.
 - **History:** open the [workout calendar](docs/workout-guide.md#workout-calendar) to see muscle groups and cardio by day. Tap a date for the saved workouts or **Chart** beside an exercise or cardio activity to see progress. **Strength history** also lets you browse lifts, switch between heaviest weight, most reps and estimated 1RM, and expand **Records by rep count**.
 
 [Exercise charts](docs/strength-history.md#reading-the-chart) open on your latest 12 sessions. Tap any point, including the record star, to open that workout in the calendar. Drag across the chart to compare sessions, choose **Personal record** to inspect your best result or choose **All** for a longer history.

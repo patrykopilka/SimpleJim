@@ -61,14 +61,14 @@ For maintainers, the GitHub environment `simplejim-test` allows only the `main` 
 
 ## Safe in-place update
 
-The original 1.2.0 release used Room schema 2. The current app uses schema 4 with the 1 → 2 draft, 2 → 3 cardio and [3 → 4 structured history](architecture-and-data.md#upgrade-from-version-3) migrations. Release metadata still specifies code 4.
+The original 1.2.0 release used Room schema 2. The current app uses schema 5 with the 1 → 2 draft, 2 → 3 cardio, [3 → 4 structured history](architecture-and-data.md#upgrade-from-version-3) and [4 → 5 workout changes](architecture-and-data.md#upgrade-from-version-4) migrations. Release metadata still specifies code 4.
 
 No external tables are needed to build or test the app. The optional debug catalog uses `templates.tsv` and `standards.tsv` in the ignored `app/src/debug/assets/private-standards/` directory. The optional `browse.txt` in that folder lists one exact template name per line for the default picker. A missing, empty, duplicate or unknown-name list falls back to the full catalog. The app still uses every table for Compare. Keep all three files and any APK containing them private. Without catalog assets, Home, Quick add and browsing previously logged exercises still work.
 
 Use a dedicated fixture for the checks below. A future release needs separate approval, a higher version code and verified signing continuity.
 
 - Verify a new APK comes from the expected build and is signed with the **same key** as the installed app. A locally built debug APK normally uses that development environment's debug key; it is not necessarily the same as another build's. If Android reports an incompatible signature or the installer does not offer an in-place **Update**, stop. **Do not uninstall or clear app storage.** Ask for the matching build or use a disposable test device.
-- Rehearse 1 → 3, 2 → 3 and machine-only → outdoor updates on synthetic history first. See the [migration protocol](android-smoke.md#test-the-in-place-history-migration-before-upgrading-personal-data) and [data invariants](architecture-and-data.md#database-migration-1--2).
+- Rehearse upgrades from schemas 1, 2, 3 and 4 to 5 on synthetic history. After a conversion from schema 3 or earlier, reopen the app from a stopped process and check Home for recovery warnings. See the [migration protocol](android-smoke.md#test-the-in-place-history-migration-before-upgrading-personal-data) and [data invariants](architecture-and-data.md#database-migration-1--2).
 - Install the verified fixture update **over** the matching fixture. Open **History** first and confirm existing sessions are visible. An interrupted edit may not have reached disk; do not force-stop while **Saving draft…** is shown if those recent changes matter.
 - Never install an older build over a migrated database. There is no downgrade migration. There is no in-app export/restore workflow yet, and a system backup is not a promised recovery path.
 

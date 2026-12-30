@@ -30,7 +30,7 @@ The app uses plain models for workouts, drafts and cardio. Integration tests in 
 
 ## Data model
 
-Room version 4 has [seven active tables](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/4.json). Each has a permanent UUID and creation, update and optional deletion times.
+[Room version 5](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/5.json) keeps the [seven tables from version 4](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/4.json) and adds two for changes and recovery. Each has a permanent UUID and creation, update and optional deletion times.
 
 | Table | What is stored |
 | --- | --- |
@@ -41,6 +41,8 @@ Room version 4 has [seven active tables](../data/schemas/com.simplejim.tracker.d
 | `set_entry` | Ordered sets with a raw draft input or completed load and reps. Each completed set owns its technique and effort choices. |
 | `cardio_entry` | Original activity key, time, day, zone, measurements in entered units and independent run review flags. Unsaved cardio stays in memory. |
 | `legacy_unreadable` | Linked or unlinked recovery bytes, split into parts up to 512 KiB. Also holds temporary copies of the three review inputs, separate from warnings. |
+| `change_log` | The previous live workout, exercises, sets and reviews as versioned JSON, with the workout ID and time of the change. |
+| `recovery_state` | One local checkpoint for verification and pending file removal. |
 
 Pressing **Save** captures an instant and zone once. For today or no selected day, that instant is both the save time and performance time. A retry of unchanged input reuses it. Only an earlier selected day changes the performance time. A separate unique numeric key orders ties even if the clock moves backward. Dates stay on the recorded day during travel. Scores still wait for the actual instant. Existing observations lacked a zone, so the upgrade freezes the day visible on that device and marks the zone as inferred.
 
@@ -48,11 +50,19 @@ Loads use integer thousandths of pounds when that round-trips exactly. Other val
 
 The editor token includes its UUID, state and revision. Writes are ordered and checked in a single transaction. Raw input such as `102.` and blank reps survives closing the app once the edit commits. Saving promotes the same UUID, keeps entered set IDs, removes blank placeholders and creates a new empty slot with the next revision. A blocked draft requires recovery or explicit reset. An ordinary discard removes draft rows only. Resetting a damaged draft retires its row without breaking the recovery link.
 
-`ReviewStore` attaches a choice to the saved set ID after checking its session and eligibility. Scoring receives positions rebuilt from the current display. Repeat starts with fresh IDs and no inherited reviews or bench exception. The private profile, comparison and appearance settings remain separate.
+`ReviewStore` attaches a choice to the saved set ID after checking its session and eligibility. The review screen also supplies the lift, set measurements, movement, time and prior choice for a comparison inside the write transaction. Scoring receives positions rebuilt from the current display. Repeat starts with fresh IDs and no inherited reviews or bench exception. The private profile, comparison and appearance settings remain separate.
+
+## Saved workout changes
+
+History and the calendar open an in-memory copy with its own Track inputs. Closing it leaves both the saved workout and the autosaved editor slot alone. Only an explicit save writes the copy.
+
+`WorkoutChanges.kt` checks recovery and the current workout revision inside the transaction. `WorkoutVersions.kt` records the prior version before the edit or soft deletion. Unchanged rows keep their UUIDs, recorded names, exact loads and reviews. New sets get fresh IDs. Changing a lift, weight or reps clears the affected reviews. Only original sets in an eligible legacy occurrence retain the bench exception. Date changes use the recorded zone. Other changes preserve the time and day.
+
+Delete marks the workout with `deleted_at` and keeps its children and recovery links. Edits mark removed rows the same way. Undo checks the receipt, snapshot and revision, restores the previous live rows and consumes the receipt in one transaction. A review, reset, later edit or Undo advances the revision. The current screen offers one immediate Undo. The 30-day restoration screen belongs to item 1.6.
 
 ## Upgrade from version 3
 
-Startup opens storage off the UI thread before enabling writers. The Android open helper enables foreign keys for the whole connection pool before creation or migration, including readers opened later. Room runs the conversion in one transaction. It reads version 3 exercise JSON once per workout, matches set choices using original positions and values, and preserves the original cardio keys. Only this upgrade reads `set_reviews`, `run_reviews` and `bench_rollout`. A committed backup file takes precedence after an interrupted preference write. A present empty bench list grants no exceptions. Unreadable input never grants one. An absent list captures matching old occurrences before any new save.
+Startup opens storage off the UI thread before enabling writers. The Android open helper enables foreign keys for the whole connection pool before creation or migration, including readers opened later. Room runs the conversion in one transaction. It reads version 3 exercise JSON once per workout, matches set choices using original positions and values, and preserves the original cardio keys. Only this upgrade imports choices from `set_reviews`, `run_reviews` and `bench_rollout`. A committed backup file takes precedence after an interrupted preference write. A present empty bench list grants no exceptions. Unreadable input never grants one. An absent list captures matching old occurrences before any new save.
 
 On failure the app keeps the source and offers a retry for recoverable errors. A corruption callback blocks further use and never requests deletion. A marker outside system backup and SQLite side files help detect a missing or truncated database. An older install with no marker or side files can be indistinguishable from a first launch. Preferences alone cannot prove that a database was previously present. Never uninstall, clear storage or downgrade to recover a database.
 
@@ -64,9 +74,17 @@ On failure the app keeps the source and offers a retry for recoverable errors. A
 - **Drafts.** An unreadable payload stays blocked even on retry. A readable draft with a negative, non-integer or exhausted revision gets a new slot UUID at revision zero. The old counter is preserved under `workout_draft_revision` and a warning is shown. This exception applies only during import. A missing slot or overflow in the live editor still fails safely.
 - **Cardio.** Import and verification both read the original table rows. A changed ID can leave a stale copy in the old SQLite index even when `quick_check` passes. Keep a unique, readable table ID and preserve any unmatched review without applying it. When two rows claim the same ID, preserve each by its own `rowid` for recovery and leave both out of history. An unreadable ID or kind also goes to recovery only. A damaged distance unit leaves a visible incomplete activity.
 
-Only upgraded installs retain `workout_sessions`, `workout_draft` and `cardio_entries`. No normal screen reads or updates them. Oversized notes and unreadable details have separate recovery paths. Readable fields up to 4 MiB can be assembled from bounded byte slices. A larger legacy note leaves the sets usable. A larger draft is protected and blocked. The six review XML files, including interrupted-write backups, have a combined 8 MiB read budget. Exceeding it stops conversion and preserves the originals. Cardio text fields over 64 KiB go to recovery with the source record. Warnings read only metadata. Recovery does not guarantee repair.
+During recovery, upgraded installs temporarily retain `workout_sessions`, `workout_draft` and `cardio_entries`. No normal screen reads or updates them. Oversized notes and unreadable details have separate recovery paths. Readable fields up to 4 MiB can be assembled from bounded byte slices. A larger legacy note leaves the sets usable. A larger draft is protected and blocked. The six review XML files, including interrupted-write backups, have a combined 8 MiB read budget. Exceeding it stops conversion and preserves the originals. Cardio text fields over 64 KiB go to recovery with the source record. Warnings read only metadata. Recovery does not guarantee repair.
 
-Before editing, deletion, backup or release with real histories, follow the [cleanup requirements](work/1.1.md#before-real-history-or-later-features). The extra copies occupy space and may travel with the database in a system backup.
+## Upgrade from version 4
+
+The migration adds the two tables without dropping originals. Fresh installations and version 4 installations with no legacy sources start ready. After conversion from version 3, verification waits for a new database instance on a cold reopen. The [1.1 recovery requirements](work/1.1.md#before-real-history-or-later-features) apply even when skipping versions.
+
+1. **Verify.** Compare immutable imported facts, original keys, positions, bench eligibility and preserved bytes. Read the old cardio table directly, including duplicate IDs by row. Check links and open the current draft without rewriting it. Keep newer draft changes, reviews, resets and new records. A mismatch rolls back cleanup and leaves a warning and retry on Home. Healthy logging remains available. Database corruption still blocks access.
+2. **Remove redundant copies.** In the same transaction, remove the three old tables, temporary `recovery_review_inputs` and resolved draft-only recovery children before any unreferenced retired parents. Keep unresolved originals and their links. Record fingerprints for obsolete review files. After commit, remove only matching old preference files and their interrupted-write copies. A retry resumes this step safely. There is no startup vacuum or promise of physical erasure.
+3. **Ready.** Allow saved changes only after both steps succeed. Dismissing a set, run or bench warning marks just that issue resolved and retains its bytes. It never changes a choice or bypasses the check.
+
+**Backup boundary.** Item 1.4 must check the ready state before backup and restore. Exclude temporary preference snapshots and local cleanup state from user backups. Keep recovery bytes out of spreadsheets and ordinary exports. Full recovery requires an encrypted section that preserves the original bytes, part order, resolution state and record links. If it cannot be protected, explain the limitation before export and never silently omit it from a full backup. Verify a separate restorable recovery point and Android backup and transfer behavior before any real-history upgrade. These rehearsals use invented data only.
 
 ## Database migration 1 → 2
 
