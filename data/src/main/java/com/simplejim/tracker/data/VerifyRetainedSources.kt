@@ -11,6 +11,9 @@ import java.time.ZoneId
  */
 internal fun SupportSQLiteDatabase.verifyRetainedSources() {
     try {
+        // The live editor must still open. Do not retry a blocked draft or
+        // compare this potentially newer draft against the migration input.
+        readSlot(retryBlocked = false)
         val copies = RecoveryCopies(this)
         verifyImportedWorkouts(copies)
         verifyImportedCardio(copies)
@@ -151,7 +154,7 @@ private fun SupportSQLiteDatabase.verifyReviewInputs(copies: RecoveryCopies) {
         remaining -= data.size
         val bytes = data.asRecoveryPayload("android-preferences-xml-v1")
         copies.match(SNAPSHOT, name, bytes, reason)
-        verifyReviewSnapshot(data, reason)
+        verifyReviewSnapshot(name, data, reason)
         if (reason == "unreadable" || reason == "unmatched") {
             copies.match("prefs_$name", name, bytes, reason)
         }

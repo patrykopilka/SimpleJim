@@ -126,6 +126,10 @@ class RetainedSourcesTest {
             val changed = draft.copy(notes = "continued")
             val token = repo.writeDraft(repo.readDraft().token, changed)
             f.damagedCopy("workout_draft_revision", "1")
+            f.mismatch(
+                "UPDATE workout SET local_date='broken' WHERE draft_state='editing'",
+                "UPDATE workout SET local_date=NULL WHERE draft_state='editing'",
+            )
             assertTrue(f.open().cleanupRecovery(f.source))
             val restored = WorkoutRepository(f.open()).readDraft()
             assertEquals(token, restored.token)
@@ -172,6 +176,45 @@ class RetainedSourcesTest {
             f.damagedCopy("recovery_review_inputs", "run_reviews")
             assertTrue(f.open().cleanupRecovery(f.source))
             assertFalse(ReviewStore(f.open()).read().runWarning)
+        }
+    }
+
+    @Test fun changedBenchEligibilityHoldsCleanupUntilEachOccurrenceMatchesTheFrozenChoice() = runBlocking<Unit> {
+        val bench = squat.replace("Squat", "Bench Press")
+        val subset = """<map><set name="bench_session_ids"><string>1</string></set></map>"""
+        val cases = listOf<Pair<String?, Set<Int>>>(
+            null to setOf(1, 2),
+            """<map><set name="bench_session_ids"/></map>""" to emptySet(),
+            "<map>" to emptySet(),
+            subset.replace("</set>", "<string>bad</string></set>") to emptySet(),
+            subset to setOf(1),
+        )
+        for ((xml, eligible) in cases) ReviewFixture().use { f ->
+            f.session(1, "[$bench,$squat,$bench]")
+            f.session(2, "[$bench]")
+            if (xml != null) f.prefs.resolve("bench_rollout.xml").writeText(xml)
+            if (xml == subset) {
+                // The committed backup takes precedence over the interrupted main file.
+                f.prefs.resolve("bench_rollout.xml.bak").writeText(subset)
+                f.prefs.resolve("bench_rollout.xml").writeText("<map/>")
+            }
+            f.open().openHelper.writableDatabase
+            fun flip(filter: String) = "UPDATE workout_exercise SET legacy_paused_bench=1-legacy_paused_bench WHERE $filter"
+            for (filter in listOf(
+                "position=2", "recorded_name='Squat'", "workout_id=(SELECT id FROM workout WHERE session_key=2)",
+            )) {
+                f.mismatch(flip(filter), flip(filter))
+            }
+            assertTrue(f.open().cleanupRecovery(f.source))
+            f.open().openHelper.readableDatabase.query(
+                """SELECT w.session_key, e.position, e.legacy_paused_bench FROM workout_exercise e
+                   JOIN workout w ON w.id=e.workout_id""",
+            ).use { rows ->
+                assertEquals(4, rows.count)
+                while (rows.moveToNext()) {
+                    assertEquals(rows.getInt(0) in eligible && rows.getInt(1) != 1, rows.getInt(2) == 1)
+                }
+            }
         }
     }
 
