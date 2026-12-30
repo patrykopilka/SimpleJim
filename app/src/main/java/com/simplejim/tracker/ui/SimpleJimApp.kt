@@ -951,7 +951,9 @@ internal fun HistoryScreen(
     val scope = rememberCoroutineScope()
     val savedIndex = if (lastSavedId == null) -1 else history.indexOfFirst { it.id == lastSavedId }
     var calendar by rememberSaveable { mutableStateOf(false) }
-    val calendarReady = historyStatus == null && (cardio.historyReady || cardio.historyUnavailable)
+    // Keep an open month and day mounted while a committed change reloads cardio.
+    // The action handlers remain unavailable until the new history is ready.
+    val calendarReady = historyStatus == null && (calendar || cardio.historyReady || cardio.historyUnavailable)
     if ((calendar || pendingWorkout != null) && calendarReady) {
         WorkoutCalendar(
             modifier, history, catalog,

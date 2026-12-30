@@ -80,6 +80,7 @@ private fun SupportSQLiteDatabase.verifyImportedCardio(copies: RecoveryCopies) {
             query(
                 """SELECT id, local_date, zone FROM cardio_entry
                    WHERE from_v3=1 AND zone_inferred=1 AND deleted_at IS NULL AND entry_key=?
+                     AND $CARDIO_STATE_VALID AND typeof(local_date)='text' AND typeof(zone)='text'
                      AND recorded_at=? AND kind=? AND duration_seconds=? AND distance_thousandths IS ?
                      AND distance_unit IS ? AND incline_thousandths IS ? AND floor_thousandths IS ?
                      AND level_thousandths IS ? AND details_incomplete=?""",

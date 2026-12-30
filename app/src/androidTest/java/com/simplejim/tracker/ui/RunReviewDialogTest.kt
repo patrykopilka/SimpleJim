@@ -3,9 +3,12 @@ package com.simplejim.tracker.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
 import com.simplejim.tracker.scoring.RunReview
@@ -24,6 +27,33 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RunReviewDialogTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun reviewingAnOlderRunKeepsItInViewWithItsNewRevision() {
+        val entries = (1..20).map {
+            CardioEntryEntity("run-$it", 1700000000000L + it, "OUTDOOR_RUN", 1500L + it, 5000, "KILOMETER")
+        }
+        var cards by mutableStateOf(entries)
+        var reviews by mutableStateOf(emptyMap<String, RunReview>())
+        var shown: HomeTimeline? = null
+        compose.setContent {
+            SimpleJimTheme {
+                val home = rememberHomeTimeline(emptyList(), null, emptyMap(), emptySet(), cards, reviews)
+                shown = home
+                home?.running?.let { RunReviewDialog(it.runs, { _, _ -> }, {}) }
+            }
+        }
+        compose.waitUntil(8_000) { shown?.running != null }
+        compose.onNode(hasScrollToIndexAction()).performScrollToKey("run-1")
+        val last = compose.onNodeWithText("Outdoor run · 5 km in 25:01")
+        last.assertIsDisplayed()
+        compose.runOnIdle {
+            cards = entries.map { if (it.id == "run-1") it.copy(revision = 1) else it }
+            reviews = mapOf("run-1" to RunReview(excluded = true))
+        }
+        compose.waitUntil(8_000) { shown?.cardio == cards && shown?.runReviews == reviews }
+        last.assertIsDisplayed()
+        compose.onNodeWithText("Excluded from scoring").assertIsDisplayed()
+    }
 
     @Test
     fun allOutDoesNotReleaseAHeldRunAndExclusionOverridesConfirmationUntilReset() {

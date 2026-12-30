@@ -39,6 +39,7 @@ internal class HomeTimeline(
     val strength: FoundationalTimeline,
     val running: RunningHistory?,
     val runReviews: Map<String, RunReview>,
+    val cardio: List<CardioEntry>? = null,
 ) {
     val athlete = running?.let { AthleteTimeline(strength, it) }
 }
@@ -51,13 +52,20 @@ internal fun rememberHomeTimeline(
     legacyBenchSessionIds: Set<Long>,
     cardio: List<CardioEntry>? = null,
     runReviews: Map<String, RunReview> = emptyMap(),
-): HomeTimeline? = rememberProjection(
-    history, lifter, confirmations, legacyBenchSessionIds, cardio, refresh = runReviews,
-) { now, zone ->
-    val strength = foundationalTimeline(history, lifter, confirmations, now, zone, legacyBenchSessionIds)
-    val runs = cardio?.let { RunningHistory(it, lifter, now, zone, runReviews) }
-    val home = HomeTimeline(strength, runs, runReviews)
-    home to (home.athlete?.nextActivityAt ?: strength.nextSessionAt)
+): HomeTimeline? {
+    // A review changes only the revision. Recalculate without disposing the open
+    // dialog and its scroll position. A changed performance still retires old scores.
+    val measurements = remember(cardio) {
+        cardio?.map { if (it.revision == 0L) it else it.copy(revision = 0) }
+    }
+    return rememberProjection(
+        history, lifter, confirmations, legacyBenchSessionIds, measurements, refresh = cardio to runReviews,
+    ) { now, zone ->
+        val strength = foundationalTimeline(history, lifter, confirmations, now, zone, legacyBenchSessionIds)
+        val runs = cardio?.let { RunningHistory(it, lifter, now, zone, runReviews) }
+        val home = HomeTimeline(strength, runs, runReviews, cardio)
+        home to (home.athlete?.nextActivityAt ?: strength.nextSessionAt)
+    }
 }
 
 /** The optional Compare dialog keeps its own table bands and all-time best sets. */

@@ -74,11 +74,11 @@ internal fun AthleteScreen(
         RunReviewDialog(
             runs = home.running.runs,
             onReview = { run, choice ->
-                reviews.updateRun(run, choice, cardioViewModel::refresh)
+                reviews.updateRun(run, choice) { cardioViewModel.reviewChanged(run.entry.id) }
             },
             reviews = reviews,
             onDismiss = { reviewingRuns = false },
-            enabled = home.runReviews == runReviews && reviews.canWrite,
+            enabled = home.cardio == cardio.entries && home.runReviews == runReviews && reviews.canWrite,
             bestRuns = setOfNotNull(home.athlete?.allTime?.run?.entry?.id, home.athlete?.recent?.run?.entry?.id),
         )
     }

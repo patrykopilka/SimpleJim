@@ -76,6 +76,11 @@ internal class CardioViewModel(
         viewModelScope.launch { loadEntries() }
     }
 
+    suspend fun reviewChanged(id: String) {
+        if (undo?.id == id) dismissUndo()
+        loadEntries()
+    }
+
     fun beginChange(entry: CardioEntry, delete: Boolean) {
         if (editing != null || pendingDelete != null) return
         change {

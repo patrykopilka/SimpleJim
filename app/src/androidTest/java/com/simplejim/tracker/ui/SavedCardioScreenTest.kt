@@ -42,6 +42,7 @@ import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -121,7 +122,10 @@ class SavedCardioScreenTest {
         field("Distance (mi)").assert(hasText("1.234"))
         field("Incline (%) (optional)").assert(hasText("-1.125"))
         compose.onNode(dialog and hasText("km")).performScrollTo().performClick()
+        field("Distance (km)").assert(hasText("1.234"))
+        compose.waitForIdle()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        await("Keep editing")
         compose.onNodeWithText("Keep editing").performClick()
         field("Distance (km)").assert(hasText("1.234"))
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
@@ -167,7 +171,20 @@ class SavedCardioScreenTest {
     @Test fun calendarFollowsMovedStairsAndKeepsUndoAfterDeletingTheLastCardAtLargeType() = ReviewFixture().use { f ->
         f.sql("INSERT INTO cardio_entries VALUES('entry',1700000000000,'STAIRS',900,NULL,NULL,NULL,70500,0)")
         val db = f.convert()
-        f.show(db, history = true)
+        val real = db.cardioDao()
+        val allowRead = CompletableDeferred<Unit>()
+        val waiting = CompletableDeferred<Unit>()
+        val dao = object : CardioDao by real {
+            override suspend fun entries(): List<CardioEntry> {
+                val result = real.entries()
+                if (result.isEmpty()) {
+                    waiting.complete(Unit)
+                    allowRead.await()
+                }
+                return result
+            }
+        }
+        f.show(db, history = true, dao = dao)
         val full = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
         val day = full.format(requireNotNull(cardio.state.entries.single().localDate))
         compose.onNodeWithText("Calendar").performClick()
@@ -187,6 +204,15 @@ class SavedCardioScreenTest {
         assertEquals(1, runBlocking { db.cardioDao().entries().size })
         choose(delete = true, calendar = true)
         compose.onNodeWithText("Delete").performClick()
+        // Hold the post-delete read across a frame. Even a slow reload should
+        // leave the selected day mounted, with stale actions unavailable.
+        try {
+            compose.waitUntil(8_000) { waiting.isCompleted }
+            compose.onNodeWithText(day).assertExists()
+            compose.onNode(options).assertDoesNotExist()
+        } finally {
+            allowRead.complete(Unit)
+        }
         await("No workouts logged on this day.")
         assertTrue(runBlocking { db.cardioDao().entries().isEmpty() })
         undo()

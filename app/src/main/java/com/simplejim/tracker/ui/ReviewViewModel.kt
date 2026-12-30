@@ -73,7 +73,7 @@ internal class ReviewViewModel(
         }
     }
 
-    fun updateRun(run: RunPerformance, choice: RunReview, reload: () -> Unit) {
+    fun updateRun(run: RunPerformance, choice: RunReview, reload: suspend () -> Unit) {
         if (canWrite) commit {
             try {
                 store.updateRun(run.entry.id, choice, RunObservation(run.entry, run.review))
