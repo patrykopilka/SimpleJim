@@ -113,11 +113,14 @@ class SavedWorkoutScreenTest {
         waitFor(if (action == "Edit workout") "Save changes" else "Delete this workout?")
     }
 
-    private fun changeReps(value: String) {
+    private fun changeReps(value: String, lastSet: Int = 1) {
         compose.onNode(list).performScrollToNode(hasContentDescription(firstReps))
         val field = compose.onNodeWithContentDescription(firstReps)
         field.performTextReplacement(value)
-        field.performImeAction()
+        // Only the last reps field has Done. Next keeps a physical phone's keyboard open.
+        val lastReps = "Exercise 1, set $lastSet, reps"
+        compose.onNode(list).performScrollToNode(hasContentDescription(lastReps))
+        compose.onNodeWithContentDescription(lastReps).performClick().performImeAction()
         waitFor("Save changes")
         compose.onNodeWithText("Save changes").assertIsEnabled().performClick()
     }
@@ -188,7 +191,7 @@ class SavedWorkoutScreenTest {
             """CREATE TRIGGER break_day AFTER UPDATE OF revision ON workout WHEN NEW.status='done'
                BEGIN UPDATE workout SET local_date='unreadable' WHERE id=NEW.id; END""",
         )
-        changeReps("9")
+        changeReps("9", lastSet = 2)
         waitFor("Reload history")
         compose.onNodeWithText("Reload history").performClick()
         waitFor("Reload history")
