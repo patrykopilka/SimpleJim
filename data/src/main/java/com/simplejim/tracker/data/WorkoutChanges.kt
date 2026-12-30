@@ -33,15 +33,7 @@ class WorkoutEdit internal constructor(
 )
 
 /** Opaque handle to one committed change. No personal content goes into UI messages. */
-class WorkoutUndo internal constructor(
-    val sessionId: Long,
-    internal val workoutId: String,
-    internal val revision: Long,
-    internal val changeId: String,
-    internal val deletion: Boolean,
-    internal val byteCount: Int,
-    internal val checksum: ByteArray,
-)
+class WorkoutUndo internal constructor(val sessionId: Long, internal val change: LoggedChange)
 
 suspend fun WorkoutRepository.openEdit(sessionId: Long): WorkoutEdit = transaction {
     requireRecoveryComplete()
@@ -89,7 +81,7 @@ private suspend fun WorkoutRepository.changeWorkout(
     val undo = logWorkout(before, now, deletion = draft == null)
     val header = ContentValues().apply {
         put("updated_at", now)
-        put("revision", undo.revision)
+        put("revision", undo.change.revision)
     }
     if (draft == null) {
         // Every reader joins to this workout. Its original children stay intact for restoration.
@@ -120,24 +112,22 @@ private suspend fun WorkoutRepository.changeWorkout(
 
 suspend fun WorkoutRepository.undoWorkout(undo: WorkoutUndo) = transaction {
     requireRecoveryComplete()
+    val change = undo.change
     val before = readLoggedWorkout(undo)
     val now = System.currentTimeMillis()
     val header = before.headerValues().apply {
         putNull("deleted_at")
         put("updated_at", now)
-        put("revision", Math.addExact(undo.revision, 1L))
+        put("revision", Math.addExact(change.revision, 1L))
     }
-    advanceWorkout(undo.workoutId, undo.revision, undo.deletion, header)
-    if (!undo.deletion) {
+    advanceWorkout(change.entityId, change.revision, change.deletion, header)
+    if (!change.deletion) {
         // First hide the current rows, including anything added by the edit. Only
         // IDs in the old live version may return, never an earlier deleted sibling.
-        hideExercises(undo.workoutId, now)
+        hideExercises(change.entityId, now)
         restoreExercises(before, now)
     }
-    check(update("change_log", 0, ContentValues().apply {
-        put("deleted_at", now)
-        put("updated_at", now)
-    }, "id=? AND deleted_at IS NULL", arrayOf(undo.changeId)) == 1)
+    consumeChange(change, now)
 }
 
 // Review writes advance the same revision, including Reset. Wall time alone cannot
