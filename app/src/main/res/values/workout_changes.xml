@@ -1,0 +1,27 @@
+<resources>
+    <string name="workout_actions">Workout options for %1$s</string>
+    <string name="workout_edit">Edit workout</string>
+    <string name="workout_delete">Delete workout</string>
+    <string name="workout_delete_title">Delete this workout?</string>
+    <string name="workout_delete_prompt">%1$s\n\nThis removes the whole workout from History, scores and charts. You can undo it right away.</string>
+    <string name="workout_delete_confirm">Delete</string>
+    <string name="workout_cancel">Cancel</string>
+    <string name="workout_edit_hint">Only Save changes updates this workout. Changing a lift, weight or reps resets the review for the affected sets.</string>
+    <string name="workout_edit_incomplete">Only readable details are shown. The original unreadable data will be kept.</string>
+    <string name="workout_save_changes">Save changes</string>
+    <string name="workout_discard_title">Discard changes?</string>
+    <string name="workout_discard_body">The saved workout and your current draft will stay as they are.</string>
+    <string name="workout_discard">Discard changes</string>
+    <string name="workout_keep_editing">Keep editing</string>
+    <string name="workout_remove_set">Remove exercise %1$d, set %2$d</string>
+    <string name="workout_updated">Workout updated.</string>
+    <string name="workout_deleted">Workout deleted.</string>
+    <string name="workout_undo">Undo</string>
+    <string name="workout_dismiss">Dismiss</string>
+    <string name="workout_open_error">Could not open this workout. Please try again.</string>
+    <string name="workout_change_error">Could not apply this change. Please try again.</string>
+    <string name="workout_refresh_error">Could not refresh workout history. Reload it to see the latest changes.</string>
+    <string name="workout_retry">Reload history</string>
+    <string name="workout_conflict">This workout or one of its reviews changed. Your action was not applied. Reopen the workout to see the latest version.</string>
+    <string name="workout_working">Working on this workout…</string>
+</resources>
