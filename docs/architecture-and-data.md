@@ -30,7 +30,7 @@ The app uses plain models for workouts, drafts and cardio. Integration tests in 
 
 ## Data model
 
-[Room version 7](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/7.json) records whether a cardio time is known. [Version 6](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/6.json) adds cardio revisions to the nine tables in [version 5](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/5.json). Each has a permanent UUID and creation, update and optional deletion times.
+[Room version 8](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/8.json) adds portable settings and local backup progress. [Version 7](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/7.json) records whether a cardio time is known. [Version 6](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/6.json) adds cardio revisions to the nine tables in [version 5](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/5.json). Each has a permanent UUID and creation, update and optional deletion times.
 
 | Table | What is stored |
 | --- | --- |
@@ -43,6 +43,8 @@ The app uses plain models for workouts, drafts and cardio. Integration tests in 
 | `legacy_unreadable` | Linked or unlinked recovery bytes, split into parts up to 512 KiB. Also holds temporary copies of the three review inputs, separate from warnings. |
 | `change_log` | Versioned JSON for the previous workout and its exercises and sets, or the previous cardio entry. Includes reviews, record type, permanent ID and change time. |
 | `recovery_state` | One local checkpoint for verification and pending file removal. |
+| `app_settings` | A single portable row for profile and comparison choices, VO₂ reading and appearance. |
+| `backup_state` | A local counter for committed changes and the last generation successfully copied. |
 
 Pressing **Save** captures an instant and zone once. For today or no selected day, that instant is both the save time and performance time. A retry of unchanged input reuses it. Only an earlier selected day changes the performance time. A separate unique numeric key orders ties even if the clock moves backward. Dates stay on the recorded day during travel. Scores still wait for the actual instant. Existing observations lacked a zone, so the upgrade freezes the day visible on that device and marks the zone as inferred.
 
@@ -50,7 +52,7 @@ Loads use integer thousandths of pounds when that round-trips exactly. Other val
 
 The editor token includes its UUID, state and revision. Writes are ordered and checked in a single transaction. Raw input such as `102.` and blank reps survives closing the app once the edit commits. Saving promotes the same UUID, keeps entered set IDs, removes blank placeholders and creates a new empty slot with the next revision. A blocked draft requires recovery or explicit reset. An ordinary discard removes draft rows only. Resetting a damaged draft retires its row without breaking the recovery link.
 
-`ReviewStore` attaches a choice to the saved set ID after checking its session and eligibility. The review screen also supplies the lift, set measurements, movement, time and prior choice for a comparison inside the write transaction. Scoring receives positions rebuilt from the current display. Repeat starts with fresh IDs and no inherited reviews or bench exception. The private profile, comparison and appearance settings remain separate.
+`ReviewStore` attaches a choice to the saved set ID after checking its session and eligibility. The review screen also supplies the lift, set measurements, movement, time and prior choice for a comparison inside the write transaction. Scoring receives positions rebuilt from the current display. Repeat starts with fresh IDs and no inherited reviews or bench exception. The profile and appearance settings share the history transaction boundary for restore.
 
 ## Saved workout changes
 
@@ -88,7 +90,7 @@ While verification is pending, history checks field types and sizes before askin
 
 Reads after verification and checks of a newly saved workout remain strict. A failed history read has its own retry in Track, independent of draft restore. Reloading history preserves the live draft and its revision.
 
-**Backup boundary.** Item 1.4 must check the ready state before backup and restore. Exclude temporary preference snapshots and local cleanup state from user backups. Keep recovery bytes out of spreadsheets and ordinary exports. Full recovery requires an encrypted section that preserves the original bytes, part order, resolution state and record links. If it cannot be protected, explain the limitation before export and never silently omit it from a full backup. Verify a separate restorable recovery point and Android backup and transfer behavior before any real-history upgrade. These rehearsals use invented data only.
+**Backup boundary.** Both directions check recovery inside the transaction. Temporary preference snapshots and the local checkpoint stay out of user backups. Retained recovery bytes, including resolved parts, require encryption. Keep independent recovery points before upgrading real history. These rehearsals use invented records only.
 
 ## Upgrade from version 5
 
@@ -124,10 +126,26 @@ Before treating an upgrade as supported, [exercise a separate synthetic fixture]
 
 The additive migration creates `cardio_entries`. It leaves both strength tables intact. The outdoor changes reuse the same schema. Each activity keeps its own ID, timestamp, kind and duration in seconds. Distance, incline, floors and level use integer thousandths. The distance unit is stored separately. Pace and floors per minute are derived for display. The app skips calculating metrics for unreadable rows and keeps the original records. A machine-only build cannot display outdoor entries.
 
+## Upgrade from version 7
+
+Before the first production open of an older database, the app copies the closed database, any WAL and rollback journal and the relevant legacy preference files to private storage outside Android backup. It opens the copy for SQLite checks and verifies the version before allowing migration. Incomplete staging can be retried. The published recovery point stays private. It is for upgrade recovery and cannot be selected in the file picker.
+
+Version 8 reads the committed comparison and appearance XML during migration. A pending Android preference backup takes precedence. Unreadable files stop the upgrade. Missing choices keep their defaults and valid siblings of a partial profile are preserved. Existing history, reviews, draft, recovery state and change records stay in place. The old preferences never override newly restored settings. There is no downgrade migration.
+
+## Backup format and restore
+
+Format 1 is independent of Room versions. The ZIP holds a manifest and nine UTF-8 JSON Lines tables in a fixed parent-first order. It includes soft deletions, change snapshots, exact integer keys, original draft strings and recovery links. The manifest records format, app version, creation time, protection, row counts and SHA-256 digests. A ZIP comment checks the preceding bytes. Checksums catch damage. Only password protection authenticates a file. Archive size is bounded at 128 MiB before the envelope, with 256 MiB inflated and 24 Mi characters per row. Oversized data fails explicitly.
+
+Optional encryption uses PBKDF2-HMAC-SHA256 with 600,000 iterations and a fresh 16-byte salt. The SJLOCK01 header also includes an 8-byte random nonce prefix and an 8-byte big-endian ZIP length. Each 64 KiB chunk uses AES-256-GCM, the prefix plus a 4-byte big-endian chunk index as nonce, the header as associated data and a 16-byte tag. The phone keeps a Keystore-wrapped secret outside backups. The password itself opens a protected file on a different phone.
+
+The generation counter advances in the transaction that saves a finished entry, edit, deletion, Undo, review or settings change. Room notifications and initial open drive copies while the app runs. Draft typing alone never schedules one. Failed or interrupted writes leave the generation pending. Folder output uses a unique suffix after the local minute to avoid collisions. The writer reopens each file and compares its digest before acknowledging it or retiring older copies. Only tracked documents that still match their receipts are eligible for removal. A removal failure remains visible for retry.
+
+Restore stages the selected bytes privately. It validates the archive by restoring into a scratch database, then previews the counts beside the live data. Confirmation requires a successful independent safety copy, a matching generation and draft revision, completed recovery and flushed settings. Replacement uses one transaction followed by a fresh activity so old editors and Undo handles cannot survive. [See the full workflow](backup.md).
+
 ## Data and privacy
 
-The app requires no account and has no app backend, sync, telemetry, or declared `INTERNET` permission. Workout history and drafts live in the app’s private SQLite database. The app relies on Android’s application sandbox; it does not add independent database encryption or a workout export function.
+The app requires no account and has no app backend, sync, telemetry or declared `INTERNET` permission. Android’s application sandbox protects local Room data. The optional file password protects the portable archive only. The chosen folder and any app receiving a shared copy may have their own storage policies.
 
-The SimpleJim Test and SimpleJim Local manifests disable backup. The release manifest retains its existing Android backup setting. Depending on device settings and Android implementation, system backup or device transfer can include app data. This is distinct from SimpleJim running its own cloud service. Clearing app storage or uninstalling can remove local logs, and recovery through the platform is not guaranteed.
+SimpleJim Test and SimpleJim Local disable system backup. The release app limits [Android cloud backup](android-backup.md) to one checked archive on an encrypted transport. Device transfer is excluded. Clearing app storage or uninstalling can remove local logs and the remembered password. Keep a separate copy and password.
 
 Fixtures use a different application package and store only the synthetic workout data created in them. Do not execute automated smoke tests against personal history.

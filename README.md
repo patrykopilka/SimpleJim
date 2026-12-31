@@ -12,6 +12,8 @@ Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/the
 
 **Cardio** logs treadmill, stair machine, outdoor run and outdoor walk sessions. Enter duration as `mm:ss` or `hh:mm:ss`. Select miles or kilometres before entering distance. Stairs use floors and an optional level. **Save cardio** adds the activity to Cardio history. Only saved cardio entries survive process death. Track retains its separate strength draft. In **Cardio history**, tap **Chart** to see personal records and trends for that activity. Open the three-dot menu on the entry or in the calendar to [edit, delete or undo a cardio change](docs/workout-guide.md#edit-delete-and-undo-cardio).
 
+**More → Backup and restore** lets you [choose a folder, protect files with a password, send a copy or restore](docs/backup.md). SimpleJim checks the file before showing a preview and makes a separate safety copy before replacing data.
+
 ## Strength logging
 
 - **Track:** quick-add common lifts, name custom exercises, log sets in pounds, and optionally add workout notes.
@@ -56,7 +58,7 @@ The resulting debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Use this
 - [Overall plan](docs/architecture.md) and [roadmap](docs/roadmap.md)
 - [Rules for AI agents](AGENTS.md) and [prompts](docs/ai-prompts.md)
 
-SimpleJim does not send workouts to a SimpleJim service. Workouts and drafts are stored in local Room/SQLite. Android's own backup or device transfer may apply depending on device settings; see [data and privacy](docs/architecture-and-data.md#data-and-privacy).
+SimpleJim does not send workouts to a SimpleJim service. Workouts and drafts are stored in local Room/SQLite. Only the release app can offer a checked archive for [encrypted Android cloud backup](docs/android-backup.md).
 
 ## Licence
 

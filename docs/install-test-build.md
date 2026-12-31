@@ -1,6 +1,6 @@
 # Install SimpleJim Test on Android
 
-Use **SimpleJim Test** to try a proposed change on Android 8 or newer. Use made-up workouts. A test build can have bugs, and this version has no export or restore feature.
+Use **SimpleJim Test** to try a proposed change on Android 8 or newer. Use made-up workouts. Test builds can have bugs. The [backup and restore](backup.md) feature first appears in item 1.4. Keep these tests separate from real history.
 
 If a pull request changes how workouts are stored, try each revision on its own disposable emulator (a virtual phone) until the change is merged. Two revisions can use the same database version but store workouts differently.
 

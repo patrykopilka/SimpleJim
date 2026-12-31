@@ -7,7 +7,7 @@ With an adult profile, open **Athlete → VO₂ max**. Each source shows its own
 - **Watch or lab** — Choose **Add reading**, select the source, enter the relative value in mL/kg/min and set the measurement date. Enter a value from 25 to 60. The preview uses the last 90 days, including the day exactly 90 days ago. Use **Edit reading** to replace or remove the value. Older readings remain editable but stop generating projections.
 - **Saved run** — The app uses the latest qualifying outdoor run in the last 90 days. Its entire duration must be exactly 12 minutes and its distance must be 1–2 miles (1.609344–3.218688 km). The run must be marked **All-out effort** in **Review run**. Excluded runs and runs awaiting confirmation are skipped. Changing the review immediately changes eligibility.
 
-One watch or lab reading, its source and its date are stored in the app’s profile preferences. Removing your profile clears the reading. The app derives field estimates directly from history. Neither path creates a workout, modifies a cardio entry or writes an estimated score to the database. See [Android backup behavior](architecture-and-data.md).
+One watch or lab reading, its source and its date are stored with the profile in Room. Removing your profile clears the reading. The app derives field estimates directly from history. Neither path creates a workout, modifies a cardio entry or writes an estimated score to the database. See [Android backup behavior](architecture-and-data.md).
 
 ## How scores are calculated
 
