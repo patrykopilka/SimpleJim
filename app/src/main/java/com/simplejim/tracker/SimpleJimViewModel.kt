@@ -112,31 +112,31 @@ class SimpleJimViewModel(
     application: Application,
     private val repository: WorkoutRepository = WorkoutRepository(application),
 ) : AndroidViewModel(application) {
-    private val comparisons = ComparisonPreferences(application)
-    private var overallSex by mutableStateOf(comparisons.readGroup())
-    internal var lifter by mutableStateOf(comparisons.readProfile())
-        private set
-    internal val referenceSex: String get() = lifter?.sex ?: overallSex
+    private val comparisons = repository.settings
+    private var settings by mutableStateOf(comparisons.values.value)
+    internal val lifter get() = settings.profile
+    internal val referenceSex: String get() = lifter?.sex ?: settings.group
+    internal val vo2Reading get() = settings.vo2
 
-    internal var vo2Reading by mutableStateOf(comparisons.readVo2())
-        private set
+    internal fun reloadSettings() {
+        settings = comparisons.values.value
+    }
 
     internal fun saveVo2Reading(reading: Vo2Reading?) {
         if (reading != null && ((lifter?.age ?: 0) < 18 || !reading.isRecent(LocalDate.now()))) return
         comparisons.saveVo2(reading)
-        vo2Reading = reading
+        reloadSettings()
     }
 
     internal fun setLifterProfile(value: LifterProfile?) {
         comparisons.saveProfile(value)
-        if (value == null) vo2Reading = null
-        lifter = value
+        reloadSettings()
     }
 
     internal fun selectReferenceSex(group: String) {
         require(group == "M" || group == "F")
-        overallSex = group
         comparisons.saveGroup(group)
+        reloadSettings()
     }
 
     private var idCounter = 1L

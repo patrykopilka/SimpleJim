@@ -220,7 +220,7 @@ internal fun SupportSQLiteDatabase.verifyReviewSnapshot(name: String, bytes: Byt
 }
 
 /** Read only Android's string and string-set encodings. Other values are retained but never applied. */
-private fun readTypedMap(bytes: ByteArray): Map<String, Any>? = try {
+internal fun readTypedMap(bytes: ByteArray): Map<String, Any>? = try {
     val parser = Xml.newPullParser()
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
     parser.setInput(bytes.inputStream(), "UTF-8")

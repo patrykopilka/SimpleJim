@@ -88,7 +88,7 @@ class CardioMigrationTest {
 
     private suspend fun checkHistoryAndDraft(db: WorkoutDatabase, version: Int) {
         val sql = db.openHelper.readableDatabase
-        assertEquals(7, sql.version)
+        assertEquals(8, sql.version)
         // The three input tables stay intact, even after new cardio writes and reopens.
         sql.query("SELECT id, performed_at, notes, exercises_json FROM workout_sessions").use {
             assertTrue(it.moveToFirst())

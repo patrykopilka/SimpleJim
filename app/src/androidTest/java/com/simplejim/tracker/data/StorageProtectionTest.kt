@@ -74,7 +74,7 @@ class StorageProtectionTest {
 
     @Test fun emptyInterruptedInstallAndTruncatedPreviouslyOpenedFileDiffer() = fixture { name, file ->
         file.createNewFile()
-        open(name, PreservingOpenHelper()) { db -> assertEquals(7, db.version) }
+        open(name, PreservingOpenHelper()) { db -> assertEquals(8, db.version) }
         RandomAccessFile(file, "rw").use { it.setLength(0) }
         assertTrue(runCatching { open(name, PreservingOpenHelper()) {} }.isFailure)
         assertEquals(0L, file.length())
