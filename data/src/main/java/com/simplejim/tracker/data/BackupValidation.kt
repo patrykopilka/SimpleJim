@@ -35,10 +35,13 @@ internal fun SupportSQLiteDatabase.backupSummary(): BackupSummary {
 
 internal fun SupportSQLiteDatabase.validatePortableRows() {
     none("PRAGMA foreign_key_check")
+    // Leave room for the next save, including the immediate Undo of an edit.
+    none("SELECT 1 FROM cardio_entry WHERE revision NOT BETWEEN 0 AND 9223372036854775805 LIMIT 1")
     none("SELECT 1 WHERE (SELECT count(*) FROM app_settings) != 1 OR " +
         "NOT EXISTS(SELECT 1 FROM app_settings WHERE id='settings' AND deleted_at IS NULL)")
     none(
         """SELECT 1 FROM workout WHERE status NOT IN ('draft','done','retired_draft') OR revision<0
+           OR revision>=9223372036854775806 OR session_key=9223372036854775807
            OR (status='draft' AND (draft_slot IS NOT 1 OR session_key IS NOT NULL))
            OR (status!='draft' AND (draft_slot IS NOT NULL OR draft_state IS NOT NULL))
            OR (status='done' AND (session_key IS NULL OR saved_at IS NULL OR performed_at IS NULL
@@ -48,7 +51,7 @@ internal fun SupportSQLiteDatabase.validatePortableRows() {
         """SELECT 1 FROM workout_exercise e JOIN workout w ON w.id=e.workout_id
            WHERE e.position<0 OR w.status='retired_draft'
            OR (w.status='draft' AND (w.draft_state!='editing' OR e.draft_exercise_key IS NULL
-               OR e.draft_exercise_key<=0 OR e.deleted_at IS NOT NULL))
+               OR e.draft_exercise_key<=0 OR e.draft_exercise_key=9223372036854775807 OR e.deleted_at IS NOT NULL))
            OR (w.status='done' AND e.exercise_id IS NULL) LIMIT 1""",
     )
     none(

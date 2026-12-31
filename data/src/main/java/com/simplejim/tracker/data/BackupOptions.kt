@@ -6,7 +6,7 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class BackupProblem { Folder, Password, Write, SafetyCopy, Changed, InvalidFile, Recovery, PasswordRequired, Access }
+enum class BackupProblem { Folder, Password, Write, SafetyCopy, Changed, InvalidFile, Recovery, PasswordRequired, Access, Cleanup }
 
 data class BackupStatus(
     val folder: Uri? = null,

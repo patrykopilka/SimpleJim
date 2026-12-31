@@ -83,10 +83,15 @@ internal fun MoreButton(show: () -> Unit) {
 @Composable
 internal fun BackupNotice(model: BackupViewModel, ready: Boolean) {
     val failed = model.status.problem != null
-    if (!failed && !model.status.cloudAvailable) return
+    if (!failed && (!model.status.cloudAvailable || model.status.lastBackup != null)) return
+    val notice = when {
+        model.status.problem == BackupProblem.Cleanup -> R.string.backup_cleanup
+        failed -> R.string.backup_home_error
+        else -> R.string.backup_cloud_notice
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            stringResource(if (failed) R.string.backup_home_error else R.string.backup_cloud_notice),
+            stringResource(notice),
             Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.bodySmall,
@@ -110,6 +115,7 @@ private fun BackupProblem.message() = when (this) {
     BackupProblem.Recovery -> R.string.backup_need_recovery
     BackupProblem.SafetyCopy -> R.string.backup_safety_error
     BackupProblem.Changed -> R.string.backup_changed
+    BackupProblem.Cleanup -> R.string.backup_cleanup
     BackupProblem.Access -> R.string.backup_access
     BackupProblem.Folder -> R.string.backup_need_folder
     BackupProblem.Write -> R.string.backup_error

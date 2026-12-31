@@ -41,6 +41,7 @@
     <string name="backup_consequence">SimpleJim will save and check a separate safety copy in your folder, then replace your history, reviews, draft, profile and appearance. This keeps the backup settings on this phone.</string>
     <string name="backup_retry">Retry</string>
     <string name="backup_home_error">Backup failed. Your saved history is still on this phone.</string>
+    <string name="backup_cleanup">Backup saved. Some older copies couldn’t be removed.</string>
     <string name="backup_error">Couldn’t verify a new copy. Check your folder and free space, then try again.</string>
     <string name="backup_invalid">The file could not be checked. Check the password or try another file. Nothing was replaced.</string>
     <string name="backup_key_error">Couldn’t use the saved password. Set it again on this phone.</string>

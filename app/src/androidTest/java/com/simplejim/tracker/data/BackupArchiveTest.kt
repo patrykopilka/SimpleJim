@@ -150,6 +150,7 @@ class BackupArchiveTest {
                 db.db.execSQL("UPDATE workout SET revision=99")
                 for ((from, to) in listOf(
                     "\"draft_slot\":1" to "\"draft_slot\":2",
+                    "\"revision\":0" to "\"revision\":9223372036854775807",
                     "\"revision\":0" to "\"revision\":9223372036854775808",
                     "\"revision\":0" to "\"revision\":\"0\"",
                     "\"revision\":0" to "\"revision\":0,\"revision\":1",

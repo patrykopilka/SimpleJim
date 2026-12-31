@@ -32,6 +32,7 @@ internal class TestFolder : BackupDocuments, AutoCloseable {
     val files = mutableMapOf<Uri, File>()
     var revoked = false
     var truncated = false
+    var allowDeletion = true
     var onSafety: () -> Unit = {}
 
     fun device() = object : ContextWrapper(target) {
@@ -63,7 +64,10 @@ internal class TestFolder : BackupDocuments, AutoCloseable {
         return if (truncated) file.readBytes().copyOf(3).inputStream() else file.inputStream()
     }
 
-    override fun remove(document: Uri) { check(files.remove(document)!!.delete()) }
+    override fun remove(document: Uri) {
+        check(allowDeletion)
+        check(files.remove(document)!!.delete())
+    }
     override fun close() { root.deleteRecursively() }
 }
 
@@ -305,6 +309,37 @@ class BackupRepositoryTest {
                 assertTrue(it.incoming.recoveryParts > 0)
             }
         }
+    }
+
+    @Test fun deletionFailureIsVisibleAndRetriedAfterAnotherCheckedCopy() = test { _, copies ->
+        copies.chooseFolder(tree)
+        allowDeletion = false
+        repeat(10) { copies.backUpNow() }
+        assertEquals(11, files.size)
+        assertEquals(BackupProblem.Cleanup, copies.status().problem)
+        allowDeletion = true
+        copies.backUpNow()
+        assertEquals(10, files.size)
+        assertNull(copies.status().problem)
+    }
+
+    @Test fun androidCopyIsPreservedOutsideTheStagingPathUntilConfirmed() = test { db, copies ->
+        copies.chooseFolder(tree)
+        val local = device()
+        val staged = File(local.filesDir, "cloud/latest.simplejim")
+        files.values.single().copyTo(staged)
+        db.cardioDao().insert(run)
+        val restored = BackupRepository(local, db, this)
+        assertTrue(restored.status().cloudAvailable)
+        assertFalse(staged.exists())
+        restored.chooseFolder(tree)
+        restored.preview(restored.open(null)).use {
+            assertEquals(0L, it.incoming.cardio)
+            assertEquals(1L, it.current.cardio)
+            restored.restore(it)
+        }
+        assertFalse(restored.status().cloudAvailable)
+        assertTrue(db.cardioDao().entries().isEmpty())
     }
 
     @Test fun pruningSkipsDocumentsThatWereReplacedOutsideSimpleJim() = test { _, copies ->

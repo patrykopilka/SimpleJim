@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.Closeable
 import java.io.File
+import java.io.FileNotFoundException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Instant
@@ -57,6 +58,7 @@ class BackupRepository(
     private val options = BackupOptionsFile(context.noBackupFilesDir)
     private val cache = File(context.cacheDir, "backup-work")
     private val cloud = File(context.filesDir, "cloud/latest.simplejim")
+    private val incomingCloud = File(context.noBackupFilesDir, "android-restore.simplejim")
     private val secrets = BackupSecret(app)
     private val appVersion by lazy {
         app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "unknown"
@@ -66,6 +68,11 @@ class BackupRepository(
         lock.withLock {
             if (cleared.add(cache.absolutePath)) cache.deleteRecursively()
             check(cache.isDirectory || cache.mkdirs())
+            // Reserve Android's incoming copy before any new folder or password can replace it.
+            // A newer folder backup must still be eligible for encrypted system backup.
+            if (cloud.isFile && !incomingCloud.exists() && !options.read().ownsCloudCopy) {
+                Files.move(cloud.toPath(), incomingCloud.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            }
             action()
         }
     }
@@ -81,7 +88,7 @@ class BackupRepository(
         val device = options.read()
         val latest = device.copies.firstOrNull()
         BackupStatus(device.folder, device.automatic, device.secret != null, latest?.date,
-            latest?.encrypted == true, device.problem, !device.ownsCloudCopy && cloud.isFile)
+            latest?.encrypted == true, device.problem, incomingCloud.isFile)
     }
 
     suspend fun observe(onChange: suspend () -> Unit) {
@@ -109,7 +116,13 @@ class BackupRepository(
         }
         val next = if (old.folder == folder) old else old.copy(folder = folder, copies = emptyList())
         options.save(next)
-        if (old.folder != folder) old.folder?.let { runCatching { documents.release(it) } }
+        if (old.folder != folder) old.folder?.let {
+            try {
+                documents.release(it)
+            } catch (_: SecurityException) {
+                // The old folder grant was already revoked.
+            }
+        }
         backup(next)
     }
 
@@ -147,20 +160,34 @@ class BackupRepository(
         try {
             val result = export(device, safety = null)
             val copies = listOf(result.receipt) + device.copies
-            val updated = device.copy(copies = copies.take(10), problem = null, ownsCloudCopy = result.staged)
+            // Record the new good copy before retiring anything. Keep failed deletions for retry.
+            val updated = device.copy(copies = copies, problem = null, ownsCloudCopy = result.staged)
             options.save(updated)
             live { acknowledgeBackup(result.revision.generation) }
-            // A provider may have reassigned the ID or the user may have replaced its contents.
-            for (old in copies.drop(10)) {
-                runCatching {
-                    if (documents.read(old.uri).use { it.checkedCopy() } == old.digest) documents.remove(old.uri)
-                }
-            }
+            if (copies.size > 10) prune(updated)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             fail(options.read(), (failure as? BackupFailure)?.problem ?: BackupProblem.Write)
         }
+    }
+
+    private fun prune(device: BackupOptions) {
+        val pending = device.copies.drop(10).filter { old ->
+            try {
+                // Do not remove a replacement file, even if the provider reused its ID.
+                if (documents.read(old.uri).use { it.checkedCopy() } == old.digest) documents.remove(old.uri)
+                false
+            } catch (_: FileNotFoundException) {
+                false
+            } catch (_: Exception) {
+                true
+            }
+        }
+        options.save(device.copy(
+            copies = device.copies.take(10) + pending,
+            problem = if (pending.isEmpty()) null else BackupProblem.Cleanup,
+        ))
     }
 
     private data class Export(val receipt: CopyReceipt, val revision: BackupRevision, val staged: Boolean)
@@ -212,7 +239,6 @@ class BackupRepository(
 
     private fun stageCloudCopy(file: File, device: BackupOptions): Boolean {
         if (app.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP == 0) return false
-        // On a new installation Android's copy might be the only one left. Keep it until restored.
         if (!device.ownsCloudCopy && cloud.exists()) return false
         check(cloud.parentFile!!.isDirectory || cloud.parentFile!!.mkdirs())
         Files.move(file.toPath(), cloud.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -243,8 +269,7 @@ class BackupRepository(
         val file = File.createTempFile("input", ".simplejim", cache)
         try {
             val source = if (uri == null) {
-                check(!options.read().ownsCloudCopy)
-                cloud.inputStream()
+                incomingCloud.inputStream()
             } else documents.read(uri)
             val digest = source.use { stream -> file.outputStream().use { stream.checkedCopy(it) } }
             BackupInput(file, digest, BackupCipher.encrypted(file), uri == null)
@@ -322,8 +347,12 @@ class BackupRepository(
         }
         // Once committed, never offer a repeat of this operation on a refresh error.
         withContext(NonCancellable) {
-            if (preview.input.fromCloud) runCatching { options.save(device.copy(ownsCloudCopy = true)) }
-            runCatching { database.settings.reload() }
+            if (preview.input.fromCloud) incomingCloud.delete()
+            try {
+                database.settings.reload()
+            } catch (_: Exception) {
+                // reload invalidates the cache on failure. Startup will re-read it before enabling writes.
+            }
             preview.close()
         }
         Unit
