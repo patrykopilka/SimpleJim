@@ -49,9 +49,12 @@ class MainActivity : ComponentActivity() {
     private val reviews: ReviewViewModel by viewModels {
         viewModelFactory {
             initializer {
+                // Reviews survive rotation. Capture the models without retaining this activity.
+                val workouts = viewModel
+                val cardio = cardioViewModel
                 ReviewViewModel(ReviewStore(application)) {
-                    viewModel.reloadRecoveredHistory()
-                    cardioViewModel.reloadRecoveredHistory()
+                    workouts.reloadRecoveredHistory()
+                    cardio.reloadRecoveredHistory()
                 }
             }
         }
