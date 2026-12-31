@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.R
+import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.data.RecoveryStatus
 import com.simplejim.tracker.data.ReviewIssue
 import com.simplejim.tracker.data.ReviewObservation
@@ -73,13 +74,15 @@ internal class ReviewViewModel(
         }
     }
 
-    fun updateRun(run: RunPerformance, choice: RunReview, reload: suspend () -> Unit) {
+    fun updateRun(run: RunPerformance, choice: RunReview, reload: suspend (CardioEntry, Boolean) -> Unit) {
         if (canWrite) commit {
+            var committed = false
             try {
                 store.updateRun(run.entry.id, choice, RunObservation(run.entry, run.review))
+                committed = true
             } finally {
                 // A conflict also needs a fresh copy before another review.
-                reload()
+                reload(run.entry, committed)
             }
         }
     }

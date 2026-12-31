@@ -8,7 +8,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.data.HistoryOnlyCardioDao
 import com.simplejim.tracker.data.CardioDao
 import com.simplejim.tracker.cardio.CardioEntry as CardioEntryEntity
+import com.simplejim.tracker.data.ReviewStore
 import com.simplejim.tracker.data.WorkoutDatabase
+import com.simplejim.tracker.scoring.RunReview
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.job
@@ -59,6 +61,56 @@ class CardioRetryTest {
         reload()
         assertTrue(vm.state.historyReady)
         assertFalse(vm.state.historyUnavailable)
+    }
+
+    @Test fun lostResultThenReviewAcceptsOneSavedRunWithItsChoicesIntact() = withPendingRun { db, vm, run ->
+        val choice = RunReview(confirmed = true, allOut = true)
+        val store = ReviewStore(db)
+        store.updateRun(run.id, choice)
+        vm.saveAndWait {}
+        assertEquals(CardioDraft(), vm.state.draft)
+        assertEquals(run.copy(revision = 1), db.cardioDao().entries().single())
+        assertEquals(choice, store.read().runs[run.id])
+    }
+
+    @Test fun lostResultThenEditOrDeletionCannotAcknowledgeTheOriginalSave() = withPendingRun { db, vm, run ->
+        val dao = db.cardioDao()
+        val draft = vm.state.draft
+        dao.saveEdit(dao.openEdit(run.id), run.copy(durationSeconds = 1440))
+        vm.saveAndWait {}
+        assertEquals(draft, vm.state.draft)
+        assertEquals(run.copy(durationSeconds = 1440, revision = 1), dao.entries().single())
+        dao.delete(dao.openEdit(run.id))
+        vm.saveAndWait {}
+        assertEquals(draft, vm.state.draft)
+        assertTrue(dao.entries().isEmpty())
+    }
+
+    private fun withPendingRun(
+        test: suspend (WorkoutDatabase, CardioViewModel, CardioEntryEntity) -> Unit,
+    ) = runBlocking<Unit> {
+        val db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java)
+            .addCallback(WorkoutDatabase.INITIALIZE)
+            .build()
+        try {
+            val real = db.cardioDao()
+            val dao = object : CardioDao by real {
+                override suspend fun insert(entry: CardioEntryEntity): Long {
+                    val result = real.insert(entry)
+                    if (result != -1L) throw IOException("Lost result")
+                    return result
+                }
+            }
+            val vm = CardioViewModel(app) { dao }
+            vm.saveAndWait {
+                select(CardioKind.OUTDOOR_RUN)
+                edit { it.copy(duration = "25:00", distance = "5", unit = DistanceUnit.KILOMETER) }
+            }
+            assertEquals("5", vm.state.draft.distance)
+            test(db, vm, real.entries().single())
+        } finally {
+            db.close()
+        }
     }
 
     private fun retry(lostResult: Boolean, interleave: Boolean) = runBlocking<Unit> {

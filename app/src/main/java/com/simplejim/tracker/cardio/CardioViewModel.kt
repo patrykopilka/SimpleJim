@@ -76,8 +76,10 @@ internal class CardioViewModel(
         viewModelScope.launch { loadEntries() }
     }
 
-    suspend fun reviewChanged(id: String) {
-        if (undo?.id == id) dismissUndo()
+    suspend fun reloadAfterReview(entry: CardioEntry, committed: Boolean) {
+        // A committed review invalidates the old Undo even if the history read fails.
+        val token = undo
+        if (committed && token?.id == entry.id && token.revision <= entry.revision) dismissUndo()
         loadEntries()
     }
 
@@ -199,7 +201,10 @@ internal class CardioViewModel(
         state = state.copy(saving = true, issues = emptyList(), message = null)
         viewModelScope.launch {
             try {
-                if (dao.insert(pending) == -1L) check(dao.entry(pending.id) == pending)
+                if (dao.insert(pending) == -1L) {
+                    // Reviews advance the revision without changing any field of the original save.
+                    check(dao.entry(pending.id)?.copy(revision = pending.revision) == pending)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -226,6 +231,11 @@ internal class CardioViewModel(
         try {
             val entries = dao.entries()
             if (request == historyRequest) {
+                // After a failed review or a conflict, only discard an Undo that has gone stale.
+                undo?.let { token ->
+                    val expected = token.revision.takeUnless { token.deletion }
+                    if (entries.firstOrNull { it.id == token.id }?.revision != expected) dismissUndo()
+                }
                 state = state.copy(entries = entries, historyUnavailable = false, historyReady = true)
                 if (changeError == CardioChangeError.Refresh) changeError = null
                 pendingFocusId?.let { key ->
