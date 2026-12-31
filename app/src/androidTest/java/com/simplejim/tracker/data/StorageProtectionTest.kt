@@ -74,7 +74,7 @@ class StorageProtectionTest {
 
     @Test fun emptyInterruptedInstallAndTruncatedPreviouslyOpenedFileDiffer() = fixture { name, file ->
         file.createNewFile()
-        open(name, PreservingOpenHelper()) { db -> assertEquals(5, db.version) }
+        open(name, PreservingOpenHelper()) { db -> assertEquals(7, db.version) }
         RandomAccessFile(file, "rw").use { it.setLength(0) }
         assertTrue(runCatching { open(name, PreservingOpenHelper()) {} }.isFailure)
         assertEquals(0L, file.length())
@@ -149,10 +149,10 @@ class StorageProtectionTest {
                 original.copyTo(file)
                 wal.copyTo(File(file.path + "-wal"))
             }
-            val upgraded = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
-                .openHelperFactory(PreservingOpenHelper()).addCallback(WorkoutDatabase.INITIALIZE)
-                .addMigrations(WorkoutDatabase.MIGRATION_4_5, WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, isolatedMigration(context, name))
-                .build()
+            val upgraded = isolatedStorage(
+                context, name,
+                Room.databaseBuilder(context, WorkoutDatabase::class.java, name).openHelperFactory(PreservingOpenHelper()),
+            )
             try {
                 upgraded.openHelper.writableDatabase.query("SELECT notes FROM workout WHERE status='done'").use {
                     assertTrue(it.moveToFirst())

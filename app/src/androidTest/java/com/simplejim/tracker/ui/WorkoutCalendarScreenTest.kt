@@ -29,10 +29,12 @@ import com.simplejim.tracker.model.WorkoutExercise
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
+import java.text.DateFormat
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Date
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,6 +136,19 @@ class WorkoutCalendarScreenTest {
         compose.onNodeWithText("5:00/km").assertIsDisplayed()
         compose.onNodeWithText("Back to workout").performClick()
         compose.onNodeWithText("Outdoor walk · 30:00").assertIsDisplayed()
+    }
+
+    @Test
+    fun calendarShowsOnlyAnActualNoonTime() {
+        val noon = leapDay.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant()
+        val run = CardioEntryEntity("run", noon.toEpochMilli(), "OUTDOOR_RUN", 900, 3000, "KILOMETER")
+        val entry = mutableStateOf(run.copy(hasTime = false))
+        compose.setContent { SimpleJimTheme { CardioHistoryRecord(entry.value, inCalendar = true) {} } }
+        val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date.from(noon))
+        compose.onNodeWithText("Outdoor run · 15:00").assertIsDisplayed()
+        compose.onNodeWithText(time).assertDoesNotExist()
+        compose.runOnIdle { entry.value = run }
+        compose.onNodeWithText(time).assertIsDisplayed()
     }
 
     @Test

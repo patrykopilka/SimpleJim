@@ -6,7 +6,7 @@
 
 Use disposable Android 8 and 16 emulators with invented data only. Keep a separate fixture for in-place updates. The [standard device suite](#run-the-current-debug-suite) starts with an empty editor. For a storage-only run, pass `-e package com.simplejim.tracker.data` to the instrumentation command. The test APK includes the [Room exports](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/). No personal database, catalog or signing key is needed.
 
-- Verify clean creation and upgrades from 1, 2, 3 and 4 through schema 5. Compare schema objects, readable records, exact legacy values, independent reviews and recovery bytes. Include invalid text bytes in cardio IDs, kinds, units and exercise JSON, binary JSON and an invisible exercise name. Check reordering and reuse of a soft-deleted set position with identical measurements. Reviews must follow only their own set IDs. Reopen twice. Test mismatched or corrupt preferences without touching the real settings files.
+- Verify clean creation and upgrades from 1, 2, 3, 4, 5 and 6 through schema 7. Compare schema objects, readable records, exact legacy values, independent reviews and recovery bytes. Include invalid text bytes in cardio IDs, kinds, units and exercise JSON, binary JSON and an invisible exercise name. Check reordering and reuse of a soft-deleted set position with identical measurements. Reviews must follow only their own set IDs. Reopen twice. Test mismatched or corrupt preferences without touching the real settings files.
 - Run `DamagedRecordMigrationTest` on both versions. It flips one bit in each of the three closed test tables. Check that changing only the run ID leaves the index stale and that a collision preserves both rows without transferring reviews. Also test invalid revisions, unreadable workout times, and paired and unpaired JSON escapes. Compare healthy data, warnings and recovery bytes on both opens.
 - Repeat simultaneous first opens with independent fixtures. Verify that every open finds one draft slot, foreign keys are enabled on the writer and a separate reader, and an orphan insert fails.
 - Prepare a Save just before midnight with no date and with today selected. Advance the test clock and change zone before writing. Replay after a lost result. Both saved times must equal the original tap, both labels must include the time and the session count must stay correct. A separately selected earlier day still displays just the date.
@@ -38,6 +38,17 @@ Run the full device suite on both Android versions for this storage change. Use 
 - Try an outdated edit, review and Undo. Interrupt a change or its reversal and check that the change log and workout roll back together. Fail a read after a successful save and confirm that reloading never repeats the write.
 
 **In-place rehearsal for 1.2.** On Android 8 and 16, an isolated debug package on the 1.1 build converted a synthetic version 3 fixture to 4. Updating that package to the 1.2 build and cold opening twice preserved a `102.0625` lb set, a draft at revision 17 with `102.` and blank reps, and a confirmed 5 km run. The checkpoint reached ready, temporary review inputs and old tables were gone, and both database and foreign key checks passed.
+
+## Room 5 → 6 → 7 and saved cardio changes
+
+- Run the full suites on Android 8 and 16. Check fresh creation, skipped versions, interruption and retry, schema equality and retained records. During verification, damage the date, zone, measurements, flags or revision of one converted entry. Healthy entries and logging should remain available. Repair and retry with a failed history read before allowing changes.
+- Exercise each activity in Cardio or the calendar. Check exact units, negative incline, blank versus zero, date changes, Cancel, Back, partial entries, last-card deletion, immediate Undo and a failed refresh after commit. Repeat with a draft open. Check light and dark themes and large text.
+- Verify review choices before and after date and measurement changes. Reject stale edits, reviews, resets and repeated Undo. Check the recent scoring window, calendar day, chart, original IDs and recovery links. Delay the read after deletion and verify that the selected day stays open.
+- Upgrade version 6 with an earlier day, a genuine noon activity, a later measurement edit and an undone date edit. Check an interrupted upgrade and retry. Verify the time in history, the calendar, the delete prompt and run review. Reopen and Undo to check the original precision.
+- Abort a run confirmation and retry the read. Undo must still work. A conflicting or committed review must prevent stale Undo. Lose a save result, review the run and retry. Check that one run and its choices remain, and that an edit or deletion prevents acknowledgment.
+- Recreate the activity and check that recovery retains both current history models without keeping the destroyed activity.
+
+**In-place rehearsal for 1.3, version 6.** On both emulators, a separate 1.2 debug installation converted invented version 3 records and completed cleanup on reopen. Updating it in place to 1.3 and opening twice preserved the confirmed 5 km run, the exact `102.0625` lb set, unfinished `102.` input, review choices, identifiers and recovery state. The new cardio revision started at zero. Database and foreign key checks passed.
 
 ## Exercise chart checks
 

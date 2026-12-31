@@ -66,6 +66,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.simplejim.tracker.ChartWorkout
 import com.simplejim.tracker.WorkoutAction
+import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioState
 import com.simplejim.tracker.model.WorkoutSession
@@ -99,6 +100,7 @@ internal fun WorkoutCalendar(
     undoBar: @Composable () -> Unit,
     onChart: (String) -> Unit,
     onBack: () -> Unit,
+    onCardioChange: ((CardioEntry, WorkoutAction) -> Unit)? = null,
 ) {
     var chartKind by rememberSaveable { mutableStateOf<CardioKind?>(null) }
     val scroll = rememberScrollState()
@@ -171,7 +173,9 @@ internal fun WorkoutCalendar(
     val date = selected
     if (days != null && pendingWorkout == null && date != null) {
         key(date, focus) {
-            WorkoutDayDialog(fullDate.format(date), days[date], focus, onChart, { chartKind = it }, onChange, undoBar) {
+            WorkoutDayDialog(
+                fullDate.format(date), days[date], focus, onChart, { chartKind = it }, onChange, onCardioChange, undoBar,
+            ) {
                 selected = null
                 focus = null
             }
@@ -346,6 +350,7 @@ private fun WorkoutDayDialog(
     onChart: (String) -> Unit,
     onCardioChart: (CardioKind) -> Unit,
     onChange: ((Long, WorkoutAction) -> Unit)?,
+    onCardioChange: ((CardioEntry, WorkoutAction) -> Unit)?,
     undoBar: @Composable () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -380,7 +385,7 @@ private fun WorkoutDayDialog(
                         itemsIndexed(day.cardio, key = { _, entry -> entry.id }) { index, entry ->
                             CardioHistoryRecord(
                                 entry, inCalendar = true, highlighted = day.sessions.size + index == target,
-                                onChart = onCardioChart,
+                                onChange = onCardioChange, onChart = onCardioChart,
                             )
                         }
                     }

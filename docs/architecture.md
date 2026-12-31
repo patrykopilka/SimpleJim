@@ -81,7 +81,7 @@ A small change outside the item's areas, such as adding one navigation entry, is
 
 ## 4. Data model
 
-Every workout, exercise, set, run and bodyweight entry is its own record with a permanent ID. Item 1.1 implements the [seven active tables](architecture-and-data.md#data-model) for existing features. Item 1.2 adds the workout change log and a local [recovery checkpoint](architecture-and-data.md#upgrade-from-version-4) so cleanup can resume after interruption. Add the other tables with their owning features.
+Every workout, exercise, set, run and bodyweight entry is its own record with a permanent ID. Item 1.1 implements the [seven active tables](architecture-and-data.md#data-model) for existing features. Item 1.2 adds the workout change log and a local [recovery checkpoint](architecture-and-data.md#upgrade-from-version-4) so cleanup can resume after interruption. Item 1.3 [adds cardio revisions](architecture-and-data.md#upgrade-from-version-5), [distinguishes date-only entries](architecture-and-data.md#upgrade-from-version-6) and shares the change log. Add the other tables with their owning features.
 
 ### Rules for every table
 
@@ -124,6 +124,7 @@ Allowed values:
 
 - The workout being logged is a `workout` with status `draft`. Every change saves immediately. Half-typed text such as `102.` must survive the app being closed.
 - **Editing a saved workout** uses the same screen as logging. It works on a copy. Saving replaces the original in one transaction and stores the previous version in `change_log`. Closing without saving changes nothing.
+- **Editing saved cardio** uses the normal fields for the activity and a separate copy. Changing performance measurements clears effort and confirmation while preserving exclusions. Date-only edits keep all review choices. A later review or reset invalidates an older Undo for the same entry.
 - **Undo** is offered right after a delete, an edit or an import. A "Recently deleted" screen in the More menu restores anything from the last 30 days.
 - An edited or deleted workout updates scores, charts, records and the calendar at once.
 

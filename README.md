@@ -10,7 +10,7 @@ Android Studio's **app** debug configuration runs **SimpleJim Local** on a devel
 
 Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/themes.md) and set **Follow system**, **Light** or **Dark** independently. SimpleJim remembers both choices across tabs and restarts. **Kilo** is the default. Select **Original** to keep the previous layout.
 
-**Cardio** logs treadmill, stair machine, outdoor run and outdoor walk sessions. Enter duration as `mm:ss` or `hh:mm:ss`. Select miles or kilometres before entering distance. Stairs use floors and an optional level. **Save cardio** adds the activity to Cardio history. Only saved cardio entries survive process death. Track retains its separate strength draft. In **Cardio history**, tap **Chart** to see personal records and trends for that activity.
+**Cardio** logs treadmill, stair machine, outdoor run and outdoor walk sessions. Enter duration as `mm:ss` or `hh:mm:ss`. Select miles or kilometres before entering distance. Stairs use floors and an optional level. **Save cardio** adds the activity to Cardio history. Only saved cardio entries survive process death. Track retains its separate strength draft. In **Cardio history**, tap **Chart** to see personal records and trends for that activity. Open the three-dot menu on the entry or in the calendar to [edit, delete or undo a cardio change](docs/workout-guide.md#edit-delete-and-undo-cardio).
 
 ## Strength logging
 

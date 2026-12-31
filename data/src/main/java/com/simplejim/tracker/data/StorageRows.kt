@@ -190,6 +190,8 @@ internal class CardioEntryRow(
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
+    @ColumnInfo(defaultValue = "0") val revision: Long = 0,
+    @ColumnInfo(name = "has_time", defaultValue = "1") val hasTime: Boolean = true,
 )
 
 @Entity(

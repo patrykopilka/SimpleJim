@@ -37,8 +37,6 @@ import com.simplejim.tracker.scoring.RunPerformance
 import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.scoring.display
 import com.simplejim.tracker.scoring.scoreText
-import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -64,7 +62,7 @@ internal fun RunPerformance.metrics(): String {
 @Composable
 internal fun RunReviewDialog(
     runs: List<RunPerformance>,
-    onReview: (String, RunReview) -> Unit,
+    onReview: (RunPerformance, RunReview) -> Unit,
     onDismiss: () -> Unit,
     enabled: Boolean = true,
     bestRuns: Set<String> = emptySet(),
@@ -107,7 +105,7 @@ internal fun RunReviewDialog(
                     }
                     items(rows, key = { it.entry.id }) { run ->
                         HorizontalDivider()
-                        RunChoice(run, enabled) { onReview(run.entry.id, it) }
+                        RunChoice(run, enabled) { onReview(run, it) }
                     }
                 }
             }
@@ -123,8 +121,7 @@ private fun RunChoice(run: RunPerformance, enabled: Boolean, update: (RunReview)
     val review = run.review
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(run.description(), Modifier.semantics { heading() }, style = type.titleMedium)
-        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).inZone(run.entry.zoneId)
-        Text(date.format(Date(run.entry.recordedAt)), style = type.bodySmall, color = colors.onSurfaceVariant)
+        Text(formatCardioDate(run.entry), style = type.bodySmall, color = colors.onSurfaceVariant)
         Text(run.metrics(), style = type.bodyMedium)
         run.rating?.let {
             Text("${run.scoreLabel()} · ${it.level.title}", style = type.titleMedium, color = colors.secondary)

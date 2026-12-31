@@ -1,5 +1,6 @@
 package com.simplejim.tracker
 
+import android.app.Activity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -17,9 +18,13 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.simplejim.tracker.cardio.CardioViewModel
+import com.simplejim.tracker.ui.ReviewViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +33,33 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CardioNavigationTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test
+    fun recoveryAfterRecreationKeepsBothHistoryModelsWithoutTheOldActivity() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText("Track") and isSelectable()).fetchSemanticsNodes().isNotEmpty()
+            }
+            lateinit var reviews: ReviewViewModel
+            scenario.onActivity { reviews = ViewModelProvider(it)[ReviewViewModel::class.java] }
+
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val models = ViewModelProvider(activity)
+                assertSame(reviews, models[ReviewViewModel::class.java])
+                // Inspect the retained callback directly so the test never depends on garbage collection.
+                val reload = ReviewViewModel::class.java.getDeclaredField("reloadHistory")
+                    .apply { isAccessible = true }.get(reviews) ?: error("No recovery callback")
+                val captures = reload.javaClass.declaredFields.map { field ->
+                    field.isAccessible = true
+                    field.get(reload)
+                }
+                assertTrue(captures.none { it is Activity })
+                assertTrue(models[SimpleJimViewModel::class.java] in captures)
+                assertTrue(models[CardioViewModel::class.java] in captures)
+            }
+        }
+    }
 
     @Test
     fun trackControlsStayInsideSystemBars() {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.DraftExercise
@@ -32,10 +33,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** A migration fixture must not inspect the installed application's preference files. */
-internal fun isolatedMigration(context: Context, name: String) =
-    WorkoutDatabase.MIGRATION_3_4(object : ContextWrapper(context) {
-        override fun getDataDir() = File(context.cacheDir, name)
-    })
+internal fun isolatedStorage(
+    context: Context,
+    name: String,
+    builder: RoomDatabase.Builder<WorkoutDatabase> = Room.databaseBuilder(context, WorkoutDatabase::class.java, name),
+) = WorkoutDatabase.buildStorage(builder, object : ContextWrapper(context) {
+    override fun getDataDir() = File(context.cacheDir, name)
+})
 
 @RunWith(AndroidJUnit4::class)
 class WorkoutDraftMigrationTest {
@@ -414,8 +418,5 @@ class WorkoutDraftMigrationTest {
         .addCallback(WorkoutDatabase.INITIALIZE)
         .build()
 
-    private fun open(name: String) = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
-        .addCallback(WorkoutDatabase.INITIALIZE)
-        .addMigrations(WorkoutDatabase.MIGRATION_4_5, WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3, isolatedMigration(context, name))
-        .build()
+    private fun open(name: String) = isolatedStorage(context, name)
 }

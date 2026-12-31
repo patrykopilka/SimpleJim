@@ -1,12 +1,9 @@
 package com.simplejim.tracker.data
 
-import android.content.ContextWrapper
-import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.WorkoutDraftJson
 import com.simplejim.tracker.cardio.CardioEntry
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -30,9 +27,6 @@ class CardioMigrationTest {
 
     private fun upgrade(version: Int) = runBlocking<Unit> {
         val name = "room-cardio-migration-" + UUID.randomUUID()
-        val source = object : ContextWrapper(context) {
-            override fun getDataDir() = File(context.cacheDir, name)
-        }
         try {
             context.openOrCreateDatabase(name, 0, null).use { db ->
                 db.execSQL(
@@ -63,13 +57,7 @@ class CardioMigrationTest {
             val walk = CardioEntry("walk", 104, "OUTDOOR_WALK", 3750, 3750, "MILE").stamped()
 
             suspend fun reopen(expected: List<CardioEntry>, block: suspend (CardioDao) -> Unit) {
-                val db = Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
-                    .addMigrations(WorkoutDatabase.MIGRATION_4_5,
-                        WorkoutDatabase.MIGRATION_1_2, WorkoutDatabase.MIGRATION_2_3,
-                        WorkoutDatabase.MIGRATION_3_4(source),
-                    )
-                    .addCallback(WorkoutDatabase.INITIALIZE)
-                    .build()
+                val db = isolatedStorage(context, name)
                 try {
                     checkHistoryAndDraft(db, version)
                     val dao = db.cardioDao()
@@ -100,7 +88,7 @@ class CardioMigrationTest {
 
     private suspend fun checkHistoryAndDraft(db: WorkoutDatabase, version: Int) {
         val sql = db.openHelper.readableDatabase
-        assertEquals(5, sql.version)
+        assertEquals(7, sql.version)
         // The three input tables stay intact, even after new cardio writes and reopens.
         sql.query("SELECT id, performed_at, notes, exercises_json FROM workout_sessions").use {
             assertTrue(it.moveToFirst())

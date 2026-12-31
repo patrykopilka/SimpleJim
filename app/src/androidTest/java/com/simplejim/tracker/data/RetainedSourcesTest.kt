@@ -249,7 +249,7 @@ class RetainedSourcesTest {
             }
             assertTrue(f.open().cleanupRecovery(f.source))
             val reopened = f.open()
-            assertEquals(entries, reopened.cardioDao().entries())
+            assertEquals(entries.map { it.copy(revision = 1) }, reopened.cardioDao().entries())
             if (!collision) assertTrue(ReviewStore(reopened).read().runs.getValue("sun-2").confirmed)
         }
     }

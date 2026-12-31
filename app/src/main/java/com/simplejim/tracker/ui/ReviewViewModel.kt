@@ -19,13 +19,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplejim.tracker.R
+import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.data.RecoveryStatus
 import com.simplejim.tracker.data.ReviewIssue
 import com.simplejim.tracker.data.ReviewObservation
 import com.simplejim.tracker.data.ReviewSnapshot
 import com.simplejim.tracker.data.ReviewStore
+import com.simplejim.tracker.data.RunObservation
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.scoring.Confirmation
+import com.simplejim.tracker.scoring.RunPerformance
 import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.scoring.SetKey
 import kotlinx.coroutines.CancellationException
@@ -71,8 +74,17 @@ internal class ReviewViewModel(
         }
     }
 
-    fun updateRun(id: String, choice: RunReview) {
-        if (canWrite) commit { store.updateRun(id, choice) }
+    fun updateRun(run: RunPerformance, choice: RunReview, reload: suspend (CardioEntry, Boolean) -> Unit) {
+        if (canWrite) commit {
+            var committed = false
+            try {
+                store.updateRun(run.entry.id, choice, RunObservation(run.entry, run.review))
+                committed = true
+            } finally {
+                // A conflict also needs a fresh copy before another review.
+                reload(run.entry, committed)
+            }
+        }
     }
 
     private fun commit(write: suspend () -> Unit) {

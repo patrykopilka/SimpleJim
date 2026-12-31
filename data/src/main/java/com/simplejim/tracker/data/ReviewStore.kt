@@ -3,6 +3,7 @@ package com.simplejim.tracker.data
 import android.content.Context
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.model.WorkoutSession
 import com.simplejim.tracker.model.WorkoutSet
 import com.simplejim.tracker.scoring.Confirmation
@@ -21,6 +22,8 @@ data class ReviewObservation(
     val performedAt: Long,
     val choice: Confirmation,
 )
+
+data class RunObservation(val entry: CardioEntry, val choice: RunReview)
 
 internal data class StoredChoice(val session: Long, val choice: Confirmation)
 
@@ -99,15 +102,21 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
             }
         }
         val runs = mutableMapOf<String, RunReview>()
+        val charset = db.textCharset()
         db.query(
-            """SELECT entry_key, all_out, confirmed, counts FROM cardio_entry
+            """SELECT ${cardioText("entry_key")}, all_out=1, confirmed=1, counts=0, from_v3=1 FROM cardio_entry
                WHERE deleted_at IS NULL AND (all_out=1 OR confirmed=1 OR counts=0)""",
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                runs[cursor.getString(0)] = RunReview(
+                val id = cursor.getBlob(0)?.exactText(charset)
+                if (id.isNullOrBlank()) {
+                    check(cursor.getInt(4) == 1 && db.verifyingOriginals())
+                    continue
+                }
+                runs[id] = RunReview(
                     allOut = cursor.getInt(1) == 1,
                     confirmed = cursor.getInt(2) == 1,
-                    excluded = cursor.getInt(3) == 0,
+                    excluded = cursor.getInt(3) == 1,
                 )
             }
         }
@@ -210,20 +219,32 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
         }
     }
 
-    suspend fun updateRun(id: String, value: RunReview) {
+    suspend fun updateRun(id: String, value: RunReview, expected: RunObservation? = null) {
         require(id.isNotBlank())
         transaction { db ->
+            // A corrected run can have the same ID and different measurements. Even
+            // Reset advances the revision, invalidating any already displayed Undo.
+            if (expected != null && db.savedCardio(id).singleOrNull() != expected.entry) {
+                throw WorkoutRevisionConflict()
+            }
+            val previous = if (expected == null) "" else "AND counts=? AND confirmed=? AND all_out=?"
             db.compileStatement(
-                """UPDATE cardio_entry SET counts=?, confirmed=?, all_out=?, updated_at=?
+                """UPDATE cardio_entry SET counts=?, confirmed=?, all_out=?, updated_at=?, revision=revision+1
                    WHERE entry_key=? AND deleted_at IS NULL AND details_incomplete=0
-                     AND kind IN ('OUTDOOR_RUN', 'TREADMILL')""",
+                     AND typeof(revision)='integer' AND revision BETWEEN 0 AND 9223372036854775806
+                     AND kind IN ('OUTDOOR_RUN', 'TREADMILL') $previous""",
             ).use { write ->
                 write.bindLong(1, if (value.excluded) 0 else 1)
                 write.bindLong(2, if (value.confirmed) 1 else 0)
                 write.bindLong(3, if (value.allOut) 1 else 0)
                 write.bindLong(4, System.currentTimeMillis())
                 write.bindString(5, id)
-                check(write.executeUpdateDelete() == 1)
+                if (expected != null) {
+                    write.bindLong(6, if (expected.choice.excluded) 0 else 1)
+                    write.bindLong(7, if (expected.choice.confirmed) 1 else 0)
+                    write.bindLong(8, if (expected.choice.allOut) 1 else 0)
+                }
+                if (write.executeUpdateDelete() != 1) throw WorkoutRevisionConflict()
             }
         }
     }

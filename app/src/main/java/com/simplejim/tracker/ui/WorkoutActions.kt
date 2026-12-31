@@ -35,22 +35,24 @@ import com.simplejim.tracker.R
 import com.simplejim.tracker.SavedWorkoutEditor
 import com.simplejim.tracker.SimpleJimViewModel
 import com.simplejim.tracker.WorkoutAction
-import com.simplejim.tracker.WorkoutChange
 
 @Composable
-internal fun WorkoutOptions(label: String, onAction: (WorkoutAction) -> Unit) {
+internal fun WorkoutOptions(label: String, cardio: Boolean = false, onAction: (WorkoutAction) -> Unit) {
+    val options = if (cardio) R.string.cardio_actions else R.string.workout_actions
+    val edit = if (cardio) R.string.cardio_edit else R.string.workout_edit
+    val delete = if (cardio) R.string.cardio_delete else R.string.workout_delete
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Default.MoreVert, stringResource(R.string.workout_actions, label))
+            Icon(Icons.Default.MoreVert, stringResource(options, label))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.workout_edit)) },
+                text = { Text(stringResource(edit)) },
                 onClick = { expanded = false; onAction(WorkoutAction.Edit) },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.workout_delete), color = MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(delete), color = MaterialTheme.colorScheme.error) },
                 onClick = { expanded = false; onAction(WorkoutAction.Delete) },
             )
         }
@@ -74,15 +76,18 @@ internal fun EditWorkoutHeader(editor: SavedWorkoutEditor, cancel: () -> Unit) {
         )
         TextButton(onClick = ::leave, enabled = !editor.state.draftBusy) { Text(stringResource(R.string.workout_cancel)) }
     }
-    if (discard) {
-        AlertDialog(
-            onDismissRequest = { discard = false },
-            title = { Text(stringResource(R.string.workout_discard_title)) },
-            text = { Text(stringResource(R.string.workout_discard_body)) },
-            confirmButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.workout_discard)) } },
-            dismissButton = { TextButton(onClick = { discard = false }) { Text(stringResource(R.string.workout_keep_editing)) } },
-        )
-    }
+    if (discard) DiscardChangesDialog(cancel) { discard = false }
+}
+
+@Composable
+internal fun DiscardChangesDialog(discard: () -> Unit, keepEditing: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = keepEditing,
+        title = { Text(stringResource(R.string.workout_discard_title)) },
+        text = { Text(stringResource(R.string.workout_discard_body)) },
+        confirmButton = { TextButton(onClick = discard) { Text(stringResource(R.string.workout_discard)) } },
+        dismissButton = { TextButton(onClick = keepEditing) { Text(stringResource(R.string.workout_keep_editing)) } },
+    )
 }
 
 @Composable
@@ -128,11 +133,11 @@ internal fun WorkoutChangeDialogs(model: SimpleJimViewModel, refreshReviews: () 
 }
 
 @Composable
-internal fun WorkoutUndoBar(change: WorkoutChange, undo: () -> Unit, dismiss: () -> Unit) {
+internal fun UndoBar(message: String, undo: () -> Unit, dismiss: () -> Unit, enabled: Boolean = true) {
     Snackbar(
         modifier = Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         action = {
-            TextButton(onClick = undo) {
+            TextButton(onClick = undo, enabled = enabled) {
                 Text(stringResource(R.string.workout_undo), color = MaterialTheme.colorScheme.inversePrimary)
             }
         },
@@ -140,6 +145,6 @@ internal fun WorkoutUndoBar(change: WorkoutChange, undo: () -> Unit, dismiss: ()
             IconButton(onClick = dismiss) { Icon(Icons.Default.Close, stringResource(R.string.workout_dismiss)) }
         },
     ) {
-        Text(stringResource(if (change.deleted) R.string.workout_deleted else R.string.workout_updated))
+        Text(message)
     }
 }

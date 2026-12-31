@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.simplejim.tracker.ChartWorkout
+import com.simplejim.tracker.WorkoutAction
+import com.simplejim.tracker.cardio.CardioDraft
 import com.simplejim.tracker.cardio.CardioEntry
 import com.simplejim.tracker.cardio.CardioError
 import com.simplejim.tracker.cardio.CardioField
@@ -62,9 +64,10 @@ internal fun CardioScreen(
     modifier: Modifier,
     viewModel: CardioViewModel,
     onOpenWorkout: ((ChartWorkout) -> Unit)? = null,
+    onChange: ((CardioEntry, WorkoutAction) -> Unit)? = null,
+    undoBar: @Composable () -> Unit = {},
 ) {
     val state = viewModel.state
-    val draft = state.draft
     val enabled = !state.saving
     LaunchedEffect(viewModel) { viewModel.refresh() }
 
@@ -78,6 +81,15 @@ internal fun CardioScreen(
         return
     }
 
+    val focus = viewModel.focusEntry
+    if (focus != null) {
+        LaunchedEffect(focus) {
+            val index = state.entries.indexOfFirst { it.id == focus.id }
+            // Activity picker, measurements, Save and the history heading precede the cards.
+            if (index >= 0) scroll.scrollToItem(index + 4)
+            viewModel.entryFocused()
+        }
+    }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         state = scroll,
@@ -102,49 +114,7 @@ internal fun CardioScreen(
                 }
             }
         }
-        item {
-            CardioFieldInput(state, CardioField.DURATION, "Duration", draft.duration, KeyboardType.Text, "mm:ss or hh:mm:ss") {
-                viewModel.edit { draft -> draft.copy(duration = it) }
-            }
-        }
-        if (state.kind != CardioKind.STAIRS) {
-            item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DistanceUnit.entries.forEach { unit ->
-                        FilterChip(
-                            selected = draft.unit == unit,
-                            onClick = { viewModel.edit { it.copy(unit = unit) } },
-                            label = { Text(unit.shortLabel()) },
-                            enabled = enabled,
-                        )
-                    }
-                }
-                CardioFieldInput(state, CardioField.DISTANCE, "Distance (${draft.unit.shortLabel()})", draft.distance, KeyboardType.Decimal) {
-                    viewModel.edit { draft -> draft.copy(distance = it) }
-                }
-            }
-            if (state.kind == CardioKind.TREADMILL) {
-                item {
-                    CardioFieldInput(
-                        state, CardioField.INCLINE, "Incline (%) (optional)", draft.incline, KeyboardType.Text,
-                        "Use a steady grade only. Leave blank if it changed.",
-                    ) {
-                        viewModel.edit { draft -> draft.copy(incline = it) }
-                    }
-                }
-            }
-        } else {
-            item {
-                CardioFieldInput(state, CardioField.FLOORS, "Floors", draft.floors, KeyboardType.Decimal) {
-                    viewModel.edit { draft -> draft.copy(floors = it) }
-                }
-            }
-            item {
-                CardioFieldInput(state, CardioField.LEVEL, "Displayed level (optional)", draft.level, KeyboardType.Decimal) {
-                    viewModel.edit { draft -> draft.copy(level = it) }
-                }
-            }
-        }
+        item { CardioFields(state, viewModel::edit) }
         item {
             Button(onClick = viewModel::save, enabled = enabled) { Text(if (enabled) "Save cardio" else "Saving cardio…") }
             state.message?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
@@ -159,7 +129,49 @@ internal fun CardioScreen(
             }
         }
         items(state.entries, key = { it.id }) { entry ->
-            CardioHistoryRecord(entry) { chartKind = it }
+            CardioHistoryRecord(entry, onChange = onChange) { chartKind = it }
+        }
+    }
+    undoBar()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CardioFields(state: CardioState, edit: ((CardioDraft) -> CardioDraft) -> Unit) {
+    val draft = state.draft
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CardioFieldInput(state, CardioField.DURATION, "Duration", draft.duration, KeyboardType.Text, "mm:ss or hh:mm:ss") {
+            edit { draft -> draft.copy(duration = it) }
+        }
+        if (state.kind == CardioKind.STAIRS) {
+            CardioFieldInput(state, CardioField.FLOORS, "Floors", draft.floors, KeyboardType.Decimal) {
+                edit { draft -> draft.copy(floors = it) }
+            }
+            CardioFieldInput(state, CardioField.LEVEL, "Displayed level (optional)", draft.level, KeyboardType.Decimal) {
+                edit { draft -> draft.copy(level = it) }
+            }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DistanceUnit.entries.forEach { unit ->
+                    FilterChip(
+                        selected = draft.unit == unit,
+                        onClick = { edit { it.copy(unit = unit) } },
+                        label = { Text(unit.shortLabel()) },
+                        enabled = !state.saving,
+                    )
+                }
+            }
+            CardioFieldInput(state, CardioField.DISTANCE, "Distance (${draft.unit.shortLabel()})", draft.distance, KeyboardType.Decimal) {
+                edit { draft -> draft.copy(distance = it) }
+            }
+            if (state.kind == CardioKind.TREADMILL) {
+                CardioFieldInput(
+                    state, CardioField.INCLINE, "Incline (%) (optional)", draft.incline, KeyboardType.Text,
+                    "Use a steady grade only. Leave blank if it changed.",
+                ) {
+                    edit { draft -> draft.copy(incline = it) }
+                }
+            }
         }
     }
 }
@@ -234,6 +246,7 @@ internal fun CardioHistoryRecord(
     entry: CardioEntry,
     inCalendar: Boolean = false,
     highlighted: Boolean = false,
+    onChange: ((CardioEntry, WorkoutAction) -> Unit)? = null,
     onChart: (CardioKind) -> Unit,
 ) {
     val kind = CardioKind.entries.firstOrNull { it.name == entry.kind }
@@ -245,6 +258,7 @@ internal fun CardioHistoryRecord(
         Column(Modifier.padding(if (inCalendar) 16.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (highlighted) SelectedWorkoutLabel()
             val title = kind?.label() ?: "Cardio"
+            val whenSaved = formatCardioDate(entry)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (details == null) title else "$title · ${clock(entry.durationSeconds)}",
@@ -252,15 +266,20 @@ internal fun CardioHistoryRecord(
                     style = if (inCalendar) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                 )
                 if (kind != null && entry.canChart(kind)) ProgressButton(title) { onChart(kind) }
+                if (kind != null && onChange != null) {
+                    WorkoutOptions("$title · $whenSaved", cardio = true) { onChange(entry, it) }
+                }
             }
-            val time = Date(entry.recordedAt)
             val summary = details ?: "Details unavailable. The saved entry is unchanged."
             if (inCalendar) {
                 Text(summary, style = MaterialTheme.typography.bodyMedium)
-                Text(DateFormat.getTimeInstance(DateFormat.SHORT).inZone(entry.zoneId).format(time), style = MaterialTheme.typography.bodySmall)
+                if (entry.hasTime) {
+                    val time = DateFormat.getTimeInstance(DateFormat.SHORT).inZone(entry.zoneId)
+                    Text(time.format(Date(entry.recordedAt)), style = MaterialTheme.typography.bodySmall)
+                }
             } else {
                 Text(summary)
-                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).inZone(entry.zoneId).format(time))
+                Text(whenSaved)
             }
         }
     }
@@ -292,7 +311,7 @@ internal fun cardioDetails(entry: CardioEntry, kind: CardioKind?): String? {
     }.filterNotNull().joinToString(" · ")
 }
 
-private fun CardioKind.label() = when (this) {
+internal fun CardioKind.label() = when (this) {
     CardioKind.TREADMILL -> "Treadmill"
     CardioKind.STAIRS -> "Stair machine"
     CardioKind.OUTDOOR_RUN -> "Outdoor run"
