@@ -1,5 +1,7 @@
 package com.simplejim.tracker
 
+import android.content.Intent
+import android.widget.Toast
 import android.database.sqlite.SQLiteFullException
 import android.graphics.Color
 import android.os.Bundle
@@ -32,6 +34,7 @@ import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.data.ReviewInputFailure
 import com.simplejim.tracker.data.ReviewStore
 import com.simplejim.tracker.data.WorkoutStorage
+import com.simplejim.tracker.ui.BackupViewModel
 import com.simplejim.tracker.ui.ReviewViewModel
 import com.simplejim.tracker.ui.SimpleJimApp
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
@@ -46,6 +49,7 @@ class MainActivity : ComponentActivity() {
         SimpleJimViewModel.factory(application)
     }
 
+    private val backups: BackupViewModel by viewModels()
     private val cardioViewModel: CardioViewModel by viewModels()
     private val reviews: ReviewViewModel by viewModels {
         viewModelFactory {
@@ -121,7 +125,16 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+                if (backups.restored) {
+                    // Discard every pre-restore editor, retry ID, Undo and saved navigation state.
+                    LaunchedEffect(Unit) {
+                        Toast.makeText(application, R.string.backup_done, Toast.LENGTH_SHORT).show()
+                        startActivity(Intent.makeRestartActivityTask(componentName))
+                    }
+                    return@SimpleJimTheme
+                }
                 SimpleJimApp(
+                    backups = backups,
                     viewModel = viewModel,
                     cardioViewModel = cardioViewModel,
                     reviews = reviews,
