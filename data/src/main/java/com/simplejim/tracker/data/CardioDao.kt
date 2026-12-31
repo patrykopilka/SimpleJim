@@ -25,7 +25,12 @@ internal class RoomCardioStore(private val database: WorkoutDatabase) : CardioDa
         database.openHelper.writableDatabase.savedCardio(id).singleOrNull()
     }
 
-    override suspend fun insert(entry: CardioEntry) = database.cardioRows().insert(entry.toEntity())
+    override suspend fun insert(entry: CardioEntry) = database.withTransaction {
+        val result = database.cardioRows().insert(entry.toEntity())
+        if (result != -1L) database.openHelper.writableDatabase.markBackupPending()
+        result
+    }
+
     override suspend fun openEdit(id: String) = database.openCardioEdit(id)
     override suspend fun saveEdit(edit: CardioEdit, replacement: CardioEntry) = database.saveCardioEdit(edit, replacement)
     override suspend fun delete(edit: CardioEdit) = database.deleteCardio(edit)

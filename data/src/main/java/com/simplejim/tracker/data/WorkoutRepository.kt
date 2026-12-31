@@ -106,6 +106,7 @@ class WorkoutRepository(private val database: WorkoutDatabase) {
         val key = maxOf(workout.savedAt, Math.addExact(lastKey, 1L))
         saveDraftRows(token.id, draft, workout.savedAt)
         val next = promoteSlot(token, workout, key, day, zone)
+        markBackupPending()
         CommittedWorkout(completedSessions(token.id).single(), next)
     }
 }
