@@ -39,9 +39,12 @@ import com.simplejim.tracker.data.WorkoutRepository
 import com.simplejim.tracker.scoring.RunReview
 import com.simplejim.tracker.ui.theme.Appearance
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
+import java.text.DateFormat
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Date
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -166,6 +169,28 @@ class SavedCardioScreenTest {
         undo()
         await("5 km · 5:00/km average")
         assertEquals(reviewed, reviews.snapshot?.runs?.get("entry"))
+    }
+
+    @Test fun movingANoonRunHidesTheTimeUntilUndoIncludingOptionsAndDelete() = ReviewFixture().use { f ->
+        val noon = LocalDate.of(2024, 3, 1).atTime(12, 0).atZone(ZoneId.systemDefault())
+        f.sql(
+            "INSERT INTO cardio_entries VALUES('entry',?,'OUTDOOR_RUN',1500,5000,'KILOMETER',NULL,NULL,NULL)",
+            noon.toInstant().toEpochMilli(),
+        )
+        f.show(f.convert())
+        choose()
+        val earlier = noon.minusDays(1)
+        compose.runOnIdle { cardio.changeDate(earlier.toLocalDate()) }
+        save()
+        val day = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date.from(earlier.toInstant()))
+        await(day)
+        compose.waitUntil(8_000) { reviews.canWrite && !cardio.changeBusy }
+        compose.onNodeWithContentDescription("Cardio options for Outdoor run · $day").assertExists()
+        choose(delete = true)
+        compose.onNode(dialog and hasText("Outdoor run · $day · 25:00", substring = true)).assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        undo()
+        await(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date.from(noon.toInstant())))
     }
 
     @Test fun calendarFollowsMovedStairsAndKeepsUndoAfterDeletingTheLastCardAtLargeType() = ReviewFixture().use { f ->

@@ -16,8 +16,12 @@ import com.simplejim.tracker.scoring.RunningHistory
 import com.simplejim.tracker.standards.LifterProfile
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import java.math.BigDecimal
+import java.text.DateFormat
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Date
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,6 +57,20 @@ class RunReviewDialogTest {
         compose.waitUntil(8_000) { shown?.cardio == cards && shown?.runReviews == reviews }
         last.assertIsDisplayed()
         compose.onNodeWithText("Excluded from scoring").assertIsDisplayed()
+    }
+
+    @Test
+    fun reviewUsesTheRecordedZoneAndOmitsAnUnknownTime() {
+        val zone = ZoneId.of("Pacific/Kiritimati")
+        val noon = Instant.parse("2024-02-28T22:00:00Z")
+        val run = CardioEntryEntity(
+            "run", noon.toEpochMilli(), "OUTDOOR_RUN", 1500, 5000, "KILOMETER",
+            localDate = noon.atZone(zone).toLocalDate(), zoneId = zone.id, hasTime = false,
+        )
+        val history = RunningHistory(listOf(run), null, noon, ZoneOffset.UTC)
+        compose.setContent { SimpleJimTheme { RunReviewDialog(history.runs, { _, _ -> }, {}) } }
+        val date = DateFormat.getDateInstance(DateFormat.MEDIUM).apply { timeZone = TimeZone.getTimeZone(zone) }
+        compose.onNodeWithText(date.format(Date.from(noon))).assertIsDisplayed()
     }
 
     @Test

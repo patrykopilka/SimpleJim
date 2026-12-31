@@ -36,8 +36,6 @@ import com.simplejim.tracker.cardio.CardioChangeError
 import com.simplejim.tracker.cardio.CardioKind
 import com.simplejim.tracker.cardio.CardioViewModel
 import com.simplejim.tracker.cardio.SavedCardioEditor
-import java.text.DateFormat
-import java.util.Date
 
 @Composable
 internal fun CardioChangeDialogs(model: CardioViewModel, ready: Boolean, refreshReviews: () -> Unit) {
@@ -72,9 +70,8 @@ internal fun CardioChangeDialogs(model: CardioViewModel, ready: Boolean, refresh
         }
         target != null -> {
             val kind = CardioKind.entries.firstOrNull { it.name == target.kind }
-            val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).inZone(target.zoneId)
             val summary = listOfNotNull(
-                kind?.label(), date.format(Date(target.recordedAt)),
+                kind?.label(), formatCardioDate(target),
                 target.durationSeconds.takeIf { it > 0 }?.let(::clock), cardioDetails(target, kind),
             ).joinToString(" · ")
             AlertDialog(

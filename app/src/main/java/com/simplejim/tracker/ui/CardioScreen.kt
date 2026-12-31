@@ -258,8 +258,7 @@ internal fun CardioHistoryRecord(
         Column(Modifier.padding(if (inCalendar) 16.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (highlighted) SelectedWorkoutLabel()
             val title = kind?.label() ?: "Cardio"
-            val time = Date(entry.recordedAt)
-            val whenSaved = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).inZone(entry.zoneId).format(time)
+            val whenSaved = formatCardioDate(entry)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (details == null) title else "$title · ${clock(entry.durationSeconds)}",
@@ -274,7 +273,10 @@ internal fun CardioHistoryRecord(
             val summary = details ?: "Details unavailable. The saved entry is unchanged."
             if (inCalendar) {
                 Text(summary, style = MaterialTheme.typography.bodyMedium)
-                Text(DateFormat.getTimeInstance(DateFormat.SHORT).inZone(entry.zoneId).format(time), style = MaterialTheme.typography.bodySmall)
+                if (entry.hasTime) {
+                    val time = DateFormat.getTimeInstance(DateFormat.SHORT).inZone(entry.zoneId)
+                    Text(time.format(Date(entry.recordedAt)), style = MaterialTheme.typography.bodySmall)
+                }
             } else {
                 Text(summary)
                 Text(whenSaved)
