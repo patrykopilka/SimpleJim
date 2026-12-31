@@ -97,7 +97,7 @@ internal fun BackupNotice(model: BackupViewModel, ready: Boolean) {
                 model.show()
                 if (failed && model.status.folder != null) model.backUp()
             },
-        ) { Text(stringResource(if (failed) R.string.storage_retry else R.string.backup_check)) }
+        ) { Text(stringResource(if (failed) R.string.backup_retry else R.string.backup_check)) }
     }
 }
 

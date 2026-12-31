@@ -33,12 +33,13 @@
     <string name="backup_check">Check file</string>
     <string name="backup_incoming">In the backup · %1$s</string>
     <string name="backup_current">On this phone</string>
-    <string name="backup_count">%1$d strength workouts · %2$d cardio entries</string>
+    <string name="backup_count">Strength workouts · %1$d\nCardio entries · %2$d</string>
     <string name="backup_draft">Includes an unfinished strength workout</string>
     <string name="backup_empty">No unfinished strength workout</string>
     <string name="backup_recovery_rows">Includes retained recovery data</string>
     <string name="backup_confirm">Replace my data</string>
     <string name="backup_consequence">SimpleJim will save and check a separate safety copy in your folder, then replace your history, reviews, draft, profile and appearance. This keeps the backup settings on this phone.</string>
+    <string name="backup_retry">Retry</string>
     <string name="backup_home_error">Backup failed. Your saved history is still on this phone.</string>
     <string name="backup_error">Couldn’t verify a new copy. Check your folder and free space, then try again.</string>
     <string name="backup_invalid">The file could not be checked. Check the password or try another file. Nothing was replaced.</string>
