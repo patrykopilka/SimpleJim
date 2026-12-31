@@ -121,6 +121,7 @@ internal class CardioViewModel(
             is CardioInputResult.Valid -> {
                 val next = parsed.entry.copy(
                     id = old.id, recordedAt = old.recordedAt, localDate = editor.date, zoneId = old.zoneId,
+                    hasTime = old.hasTime,
                 )
                 commit(old.id, refreshReviews) { dao.saveEdit(editor.original, next) }
             }

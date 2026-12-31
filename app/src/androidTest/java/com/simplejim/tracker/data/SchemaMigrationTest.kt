@@ -148,7 +148,7 @@ class SchemaMigrationTest {
         val upgraded = isolatedStorage(context, name)
         try {
             val db = upgraded.openHelper.readableDatabase
-            assertEquals(6, db.version)
+            assertEquals(7, db.version)
             assertEquals(listOf("verify"), db.column("SELECT phase FROM recovery_state"))
             assertEquals(listOf("run"), db.column("SELECT id FROM cardio_entries"))
             assertEquals(listOf(id), db.column("SELECT id FROM cardio_entry WHERE confirmed=1 AND revision=0"))
@@ -159,16 +159,9 @@ class SchemaMigrationTest {
     }
 
     @Test fun exportedFivePreservesReviewsRecoveryAndHistoryAndMatchesFreshSix() = fixture { name, _ ->
-        val fresh = Room.databaseBuilder(context, WorkoutDatabase::class.java, "$name-new")
-            .addCallback(WorkoutDatabase.INITIALIZE).build()
         val schema = try {
-            fresh.openHelper.writableDatabase.run {
-                assertEquals(latest, applicationTables())
-                assertEquals(listOf("ready"), column("SELECT phase FROM recovery_state"))
-                schema(legacy = false)
-            }
+            helper.createDatabase("$name-new", 6).use { it.schema(legacy = false) }
         } finally {
-            fresh.close()
             context.deleteDatabase("$name-new")
         }
         helper.createDatabase(name, 5).use { db ->
@@ -209,6 +202,85 @@ class SchemaMigrationTest {
         }
     }
 
+    @Test fun exportedSixDistinguishesDateChangesFromRealNoonAndMatchesFreshSeven() = fixture { name, _ ->
+        val fresh = Room.databaseBuilder(context, WorkoutDatabase::class.java, "$name-new")
+            .addCallback(WorkoutDatabase.INITIALIZE).build()
+        val schema = try {
+            fresh.openHelper.writableDatabase.run {
+                assertEquals(latest, applicationTables())
+                assertEquals(listOf("ready"), column("SELECT phase FROM recovery_state"))
+                schema(legacy = false)
+            }
+        } finally {
+            fresh.close()
+            context.deleteDatabase("$name-new")
+        }
+        val noon = 1704196800000L // 2024-01-02 12:00 UTC
+        val logs = helper.createDatabase(name, 6).use { db ->
+            db.execSQL("INSERT INTO recovery_state VALUES('checkpoint','ready',NULL,10,11,NULL)")
+            for (id in listOf("moved", "real", "today", "undone")) {
+                db.execSQL(
+                    """INSERT INTO cardio_entry VALUES
+                       (?, ?,0,?,'OUTDOOR_RUN',1500,5000,'KILOMETER',NULL,NULL,NULL,'2024-01-02','UTC',0,
+                        'keep',1,1,0,'manual',NULL,0,?,?,NULL,4)""",
+                    arrayOf<Any>(id, id, noon, noon, noon + 999),
+                )
+            }
+            fun change(id: String, revision: Int, day: String, tap: Long, undone: Boolean = false) {
+                val before = """{"version":1,"deletion":false,"cardio":{"id":"$id","local_date":"$day","revision":$revision}}"""
+                db.execSQL(
+                    "INSERT INTO change_log VALUES(?,'cardio',?,?,?,?,?,?)",
+                    arrayOf<Any?>("$id-$revision", id, before, tap, tap, tap, if (undone) tap + 1 else null),
+                )
+            }
+            change("moved", 0, "2024-01-03", noon + 86400000)
+            change("moved", 1, "2024-01-02", noon + 86401000) // Measurements only.
+            change("real", 0, "2024-01-02", noon + 86400000)
+            change("today", 2, "2024-01-01", noon)
+            change("today", 0, "2024-01-03", noon + 86400000) // Earlier revision, later clock.
+            change("undone", 1, "2024-01-04", noon + 172800000, undone = true)
+            db.column("SELECT before_json FROM change_log ORDER BY id")
+        }
+        helper.runMigrationsAndValidate(name, 7, true, WorkoutDatabase.MIGRATION_6_7).use { db ->
+            assertEquals(schema, db.schema(legacy = false))
+            assertEquals(listOf("moved:0", "real:1", "today:1", "undone:1"), db.column(
+                """SELECT id||':'||has_time FROM cardio_entry WHERE recorded_at=$noon AND revision=4
+                   AND confirmed=1 AND notes='keep' ORDER BY id""",
+            ))
+            assertEquals(logs, db.column("SELECT before_json FROM change_log ORDER BY id"))
+            assertTrue(db.column("PRAGMA foreign_key_check").isEmpty())
+            assertEquals(listOf("ok"), db.column("PRAGMA quick_check"))
+        }
+    }
+
+    @Test fun interruptedTimeUpgradeLeavesSixIntactAndCanRetry() = fixture { name, _ ->
+        helper.createDatabase(name, 6).use { db ->
+            db.execSQL("INSERT INTO recovery_state VALUES('checkpoint','ready',NULL,10,11,NULL)")
+        }
+        var interrupted = false
+        val interrupt = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                WorkoutDatabase.MIGRATION_6_7.migrate(db)
+                interrupted = true
+                error("simulated interruption")
+            }
+        }
+        assertTrue(runCatching { helper.runMigrationsAndValidate(name, 7, true, interrupt).close() }.isFailure)
+        assertTrue(interrupted)
+        SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            assertEquals(6, db.version)
+            db.rawQuery("SELECT * FROM cardio_entry LIMIT 0", null).use { assertEquals(-1, it.getColumnIndex("has_time")) }
+        }
+        val reopened = isolatedStorage(context, name)
+        try {
+            val db = reopened.openHelper.readableDatabase
+            assertEquals(7, db.version)
+            assertEquals(listOf("ready"), db.column("SELECT phase FROM recovery_state"))
+        } finally {
+            reopened.close()
+        }
+    }
+
     @Test fun interruptedRevisionUpgradeKeepsVersionFiveUntilRetry() = fixture { name, _ ->
         helper.createDatabase(name, 5).use { db ->
             db.execSQL("INSERT INTO recovery_state VALUES('checkpoint','ready',NULL,10,11,NULL)")
@@ -230,7 +302,7 @@ class SchemaMigrationTest {
         val reopened = isolatedStorage(context, name)
         try {
             val db = reopened.openHelper.readableDatabase
-            assertEquals(6, db.version)
+            assertEquals(7, db.version)
             assertEquals(listOf("ready"), db.column("SELECT phase FROM recovery_state"))
         } finally {
             reopened.close()
@@ -392,7 +464,7 @@ class SchemaMigrationTest {
                     val storage = isolatedStorage(context, name)
                     try {
                         val db = storage.openHelper.writableDatabase
-                        assertEquals(6, db.version)
+                        assertEquals(7, db.version)
                         assertEquals(if (version == 0) latest else latest + retained, db.applicationTables())
                         val id = db.column("SELECT id FROM workout").single()
                         if (slot == null) slot = id

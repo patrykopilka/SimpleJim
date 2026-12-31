@@ -15,12 +15,13 @@ internal fun cardioText(column: String) =
 // The recovery check and the strict reader must agree before the originals are retired.
 // Reviews can legitimately advance the revision even while verification is pending.
 internal const val CARDIO_STATE_VALID =
-    "typeof(revision)='integer' AND revision>=0 AND counts IN (0,1) AND confirmed IN (0,1) AND all_out IN (0,1)"
+    "typeof(revision)='integer' AND revision>=0 AND has_time IN (0,1) AND " +
+        "counts IN (0,1) AND confirmed IN (0,1) AND all_out IN (0,1)"
 
 private val savedColumns = """${cardioProjection("entry_key")},$optionalCardioDamage,
     ${cardioText("local_date")},${cardioText("zone")},
     CASE WHEN details_incomplete IN (0,1) THEN details_incomplete END,from_v3=1,
-    CASE WHEN $CARDIO_STATE_VALID THEN revision END"""
+    CASE WHEN $CARDIO_STATE_VALID THEN revision END,has_time=1"""
 
 /** Only the history list can skip unreadable converted rows, and only while originals remain. */
 internal fun SupportSQLiteDatabase.savedCardio(id: String? = null): List<CardioEntry> {
@@ -48,7 +49,10 @@ internal fun SupportSQLiteDatabase.savedCardio(id: String? = null): List<CardioE
                     check(verifying && rows.getInt(14) == 1) { "Unreadable cardio entry" }
                     continue
                 }
-                add(checkNotNull(entry).copy(localDate = day, zoneId = zone, detailsIncomplete = incomplete, revision = rows.getLong(15)))
+                add(checkNotNull(entry).copy(
+                    localDate = day, zoneId = zone, detailsIncomplete = incomplete,
+                    revision = rows.getLong(15), hasTime = rows.getInt(16) == 1,
+                ))
             }
         }
     }

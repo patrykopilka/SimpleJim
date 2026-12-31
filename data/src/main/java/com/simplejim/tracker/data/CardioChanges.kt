@@ -18,10 +18,11 @@ class CardioEdit internal constructor(val entry: CardioEntry, internal val rowId
 
 class CardioUndo internal constructor(val id: String, internal val change: LoggedChange) {
     val deletion: Boolean get() = change.deletion
+    val revision: Long get() = change.revision
 }
 
 private val cardioFields = listOf(
-    "recorded_at", "local_date", "duration_seconds", "distance_thousandths", "distance_unit",
+    "recorded_at", "local_date", "has_time", "duration_seconds", "distance_thousandths", "distance_unit",
     "incline_thousandths", "floor_thousandths", "level_thousandths", "details_incomplete",
     "counts", "confirmed", "all_out",
 )
@@ -76,7 +77,9 @@ private fun CardioEntry.changes(next: CardioEntry, tap: Instant): ContentValues 
     val activity = CardioKind.valueOf(kind)
     val parsed = next.toCardioDraft().toCardioEntry(activity)
     require(parsed is CardioInputResult.Valid)
-    val checked = parsed.entry.copy(id = id, recordedAt = recordedAt, localDate = day, zoneId = zoneId)
+    val checked = parsed.entry.copy(
+        id = id, recordedAt = recordedAt, localDate = day, zoneId = zoneId, hasTime = hasTime,
+    )
     require(checked == next.copy(detailsIncomplete = false, revision = 0))
 
     return ContentValues().apply {
@@ -102,6 +105,7 @@ private fun CardioEntry.changes(next: CardioEntry, tap: Instant): ContentValues 
             val zone = ZoneId.of(requireNotNull(zoneId))
             put("recorded_at", requireNotNull(workoutPerformedAt(day, tap, zone)))
             put("local_date", day.toString())
+            put("has_time", day == tap.atZone(zone).toLocalDate())
         }
     }
 }

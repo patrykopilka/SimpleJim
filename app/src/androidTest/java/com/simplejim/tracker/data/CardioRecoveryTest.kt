@@ -21,7 +21,7 @@ class CardioRecoveryTest {
     @Test fun damagedConvertedActivityCannotHideHealthyEntriesOrPreventNewSaves() = runBlocking<Unit> {
         val problems = listOf(
             "local_date='broken'", "zone='not/a/zone'", "duration_seconds=x'ff'",
-            "revision=x'ff'", "revision=-1", "all_out=2", "counts=x'ff'", "zone=CAST(zone AS BLOB)",
+            "revision=x'ff'", "revision=-1", "has_time=2", "all_out=2", "counts=x'ff'", "zone=CAST(zone AS BLOB)",
             "distance_thousandths=x'ff'", "kind=CAST(zeroblob(4194305) AS TEXT)",
             "distance_unit=CAST(x'ff' AS TEXT)", "entry_key=x'ff'",
         )

@@ -106,6 +106,38 @@ class CardioChangesTest {
     }
 
     @Test
+    fun realNoonAndDateOnlySurviveReopenMeasurementChangeDeletionAndUndo() = runBlocking<Unit> {
+        ReviewFixture().use { fixture ->
+            var db = fixture.cleaned()
+            val noon = Instant.parse("2024-01-02T12:00:00Z").toEpochMilli()
+            val run = CardioEntry("noon", noon, "OUTDOOR_RUN", 1500, 5000, "KILOMETER", zoneId = "UTC")
+            check(db.cardioDao().insert(run) > 0)
+            val original = db.openCardioEdit(run.id)
+            assertTrue(original.entry.hasTime)
+            val day = LocalDate.of(2024, 1, 1)
+            val undoMove = db.saveCardioEdit(original, original.entry.copy(localDate = day))
+            db = fixture.open()
+            val moved = db.openCardioEdit(run.id)
+            assertFalse(moved.entry.hasTime)
+            assertEquals(day, moved.entry.localDate)
+            assertEquals(Instant.parse("2024-01-01T12:00:00Z").toEpochMilli(), moved.entry.recordedAt)
+            db.undoCardio(undoMove)
+            assertEquals(original.entry.copy(revision = 2), db.cardioDao().entry(run.id))
+
+            val again = db.openCardioEdit(run.id)
+            db.saveCardioEdit(again, again.entry.copy(localDate = day))
+            val edit = db.openCardioEdit(run.id)
+            db.saveCardioEdit(edit, edit.entry.copy(durationSeconds = 1490))
+            val changed = db.openCardioEdit(run.id)
+            assertFalse(changed.entry.hasTime)
+            val undoDeletion = db.deleteCardio(changed)
+            db = fixture.open()
+            db.undoCardio(undoDeletion)
+            assertEquals(changed.entry.copy(revision = 6), db.cardioDao().entry(run.id))
+        }
+    }
+
+    @Test
     fun movingARunUsesItsOriginalZoneAndChangesOnlyTheRecentBest() = runBlocking<Unit> {
         ReviewFixture().use { fixture ->
             val db = fixture.cleaned()
@@ -235,7 +267,7 @@ class CardioChangesTest {
             val edit = db.openCardioEdit("r")
             val old = edit.entry
             val invalid = listOf(
-                old.copy(id = "other"), old.copy(recordedAt = 1), old.copy(kind = "OUTDOOR_WALK"),
+                old.copy(hasTime = false), old.copy(id = "other"), old.copy(recordedAt = 1), old.copy(kind = "OUTDOOR_WALK"),
                 old.copy(durationSeconds = 0), old.copy(distanceUnit = "BAD"), old.copy(distanceThousandths = -1),
                 old.copy(localDate = LocalDate.of(9999, 1, 1)), old.copy(floorThousandths = 1000),
             )
