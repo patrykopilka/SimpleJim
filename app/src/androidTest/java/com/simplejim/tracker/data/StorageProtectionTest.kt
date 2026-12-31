@@ -1,5 +1,6 @@
 package com.simplejim.tracker.data
 
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +25,8 @@ class StorageProtectionTest {
         } finally {
             context.deleteDatabase(name)
             File(context.noBackupFilesDir, "$name.opened").delete()
+            File(context.noBackupFilesDir, "$name.before8").deleteRecursively()
+            File(context.noBackupFilesDir, "$name.before8.partial").deleteRecursively()
         }
     }
 
@@ -151,7 +154,8 @@ class StorageProtectionTest {
             }
             val upgraded = isolatedStorage(
                 context, name,
-                Room.databaseBuilder(context, WorkoutDatabase::class.java, name).openHelperFactory(PreservingOpenHelper()),
+                Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
+                    .openHelperFactory(PreservingOpenHelper { File(context.cacheDir, "$name/shared_prefs") }),
             )
             try {
                 upgraded.openHelper.writableDatabase.query("SELECT notes FROM workout WHERE status='done'").use {
@@ -160,6 +164,14 @@ class StorageProtectionTest {
                 }
             } finally {
                 upgraded.close()
+            }
+            val copy = File(context.noBackupFilesDir, "$name.before8/$name")
+            SQLiteDatabase.openDatabase(copy.path, null, SQLiteDatabase.OPEN_READONLY).use { snapshot ->
+                assertEquals(1, snapshot.version)
+                snapshot.rawQuery("SELECT notes FROM workout_sessions", null).use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("only in wal", it.getString(0))
+                }
             }
         } finally {
             context.deleteDatabase(source)

@@ -2,6 +2,7 @@ package com.simplejim.tracker.data
 
 import android.content.ContextWrapper
 import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -35,6 +36,9 @@ class SettingsStorageTest {
         } finally {
             context.deleteDatabase(name)
             directory.deleteRecursively()
+            File(context.noBackupFilesDir, "$name.opened").delete()
+            File(context.noBackupFilesDir, "$name.before8").deleteRecursively()
+            File(context.noBackupFilesDir, "$name.before8.partial").deleteRecursively()
         }
     }
 
@@ -49,6 +53,55 @@ class SettingsStorageTest {
 
     private fun WorkoutDatabase.scalar(sql: String) =
         openHelper.readableDatabase.compileStatement(sql).use { it.simpleQueryForString() }
+
+    @Test fun failedPreUpgradeCopyNeverOpensTheSourceAndRetryPublishesVerifiedSeven() = fixture { name, prefs ->
+        helper.createDatabase(name, 7).use { db ->
+            db.execSQL("INSERT INTO recovery_state VALUES('checkpoint','ready',NULL,10,11,NULL)")
+            db.execSQL("INSERT INTO change_log VALUES('original','workout','w','{}',12,12,12,NULL)")
+        }
+        val before = context.getDatabasePath(name).readBytes()
+        val copy = File(context.noBackupFilesDir, "$name.before8")
+        val pending = File(context.noBackupFilesDir, "$name.before8.partial")
+        val input = File(prefs, "comparison.xml")
+        check(input.mkdir()) // A present but unreadable preference file must block the snapshot.
+        fun open() = isolatedStorage(
+            context, name, Room.databaseBuilder(context, WorkoutDatabase::class.java, name)
+                .openHelperFactory(PreservingOpenHelper { prefs }),
+        )
+        val first = open()
+        try {
+            assertTrue(runCatching { first.openHelper.writableDatabase }.isFailure)
+        } finally {
+            first.close()
+        }
+        assertArrayEquals(before, context.getDatabasePath(name).readBytes())
+        assertFalse(copy.exists())
+        assertFalse(pending.exists())
+        check(input.delete())
+        input.writeText("""<map><string name="group">F</string></map>""")
+        val backup = File(prefs, "appearance.xml.bak").apply {
+            writeText("""<map><string name="theme">dark</string></map>""")
+        }
+        check(pending.mkdir())
+        File(pending, name).writeBytes(before.copyOf(100)) // Interrupted scratch file.
+        val retry = open()
+        try {
+            retry.settings.reload()
+            assertEquals("dark", retry.settings.values.value.themeKey)
+            assertEquals("F", retry.settings.values.value.group)
+            assertEquals(8, retry.openHelper.readableDatabase.version)
+        } finally {
+            retry.close()
+        }
+        assertFalse(pending.exists())
+        assertArrayEquals(input.readBytes(), File(copy, "shared_prefs/comparison.xml").readBytes())
+        assertArrayEquals(backup.readBytes(), File(copy, "shared_prefs/appearance.xml.bak").readBytes())
+        SQLiteDatabase.openDatabase(File(copy, name).path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            assertEquals(7, db.version)
+            assertEquals("original", db.compileStatement("SELECT id FROM change_log").use { it.simpleQueryForString() })
+            assertEquals("ok", db.compileStatement("PRAGMA quick_check").use { it.simpleQueryForString() })
+        }
+    }
 
     @Test fun interruptedUpgradeLeavesSevenAndPreferencesUntouchedUntilSuccessfulRetry() = fixture { name, prefs ->
         helper.createDatabase(name, 7).use { db ->

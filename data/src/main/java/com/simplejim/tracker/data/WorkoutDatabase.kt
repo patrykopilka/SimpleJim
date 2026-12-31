@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.io.File
 
 @Database(
     entities = [
@@ -86,7 +87,7 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
         @Volatile
         private var instance: WorkoutDatabase? = null
-        private val safeOpen = PreservingOpenHelper()
+        private val safeOpen = PreservingOpenHelper { File(it.dataDir, "shared_prefs") }
         val unavailable = safeOpen.unavailable
 
         fun getInstance(context: Context): WorkoutDatabase {
