@@ -30,7 +30,7 @@ The app uses plain models for workouts, drafts and cardio. Integration tests in 
 
 ## Data model
 
-[Room version 6](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/6.json) adds cardio revisions to the nine tables in [version 5](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/5.json). Each has a permanent UUID and creation, update and optional deletion times.
+[Room version 7](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/7.json) records whether a cardio time is known. [Version 6](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/6.json) adds cardio revisions to the nine tables in [version 5](../data/schemas/com.simplejim.tracker.data.WorkoutDatabase/5.json). Each has a permanent UUID and creation, update and optional deletion times.
 
 | Table | What is stored |
 | --- | --- |
@@ -39,7 +39,7 @@ The app uses plain models for workouts, drafts and cardio. Integration tests in 
 | `workout` | Completed workouts and exactly one editor slot. A retired draft can hold a recovery reference. History reads only live completed rows. |
 | `workout_exercise` | A name as recorded, its position and any historical bench eligibility. Draft exercises can have blank names. |
 | `set_entry` | Ordered sets with a raw draft input or completed load and reps. Each completed set owns its technique and effort choices. |
-| `cardio_entry` | Original activity key, time, day, zone, measurements in entered units and independent run review flags. A revision covers changes and reviews. Unsaved cardio stays in memory. |
+| `cardio_entry` | Original activity key, time, whether it was measured, day, zone, measurements in entered units and independent run review flags. A revision covers changes and reviews. Unsaved cardio stays in memory. |
 | `legacy_unreadable` | Linked or unlinked recovery bytes, split into parts up to 512 KiB. Also holds temporary copies of the three review inputs, separate from warnings. |
 | `change_log` | Versioned JSON for the previous workout and its exercises and sets, or the previous cardio entry. Includes reviews, record type, permanent ID and change time. |
 | `recovery_state` | One local checkpoint for verification and pending file removal. |
@@ -97,6 +97,14 @@ The only schema change adds a non-null integer revision to `cardio_entry`, start
 Cardio history and the calendar use the same copy of the selected entry in memory. Each live form keeps its own input and retry ID. Edits preserve the activity type, permanent row ID, public entry key, source, notes, zone and creation time. Date changes follow the workout date rules in that zone. Performance changes clear effort and confirmation and keep explicit exclusions. A date change alone cannot make an incomplete activity count.
 
 `CardioChanges.kt` and `ChangeLog.kt` store the previous values and apply the edit or mark the row deleted in one transaction. Undo restores the previous measurements and choices, advances the revision and consumes the receipt. Reviews check the observed entry and choices, then advance the same revision, even on Reset. Failed refreshes retry the read without repeating the change.
+
+A failed review refreshes history but keeps Undo if the saved revision is unchanged. A committed review invalidates the earlier Undo even if the refresh fails. If saving a new run succeeded but the app missed the result, retrying the same form accepts the existing record when all original fields match. A later review may advance its revision. The retry leaves the review in place and rejects changed or missing records.
+
+## Upgrade from version 6
+
+Build 62 used version 6. Version 7 adds `cardio_entry.has_time`. Original entries have a recorded time, even when the time is exactly noon. For changes made in version 6 the upgrade checks the latest date change still in effect, ordered by revision. Moving an activity to the day of the edit used the exact save time. An earlier date used local noon for ordering only. With no readable evidence of a date change the upgrade preserves the recorded time. It leaves existing timestamps, reviews and change history intact.
+
+Changing only measurements preserves this flag. Undo restores it with the original values. History, calendar entries, delete prompts and run reviews only display a time when it is known. After rotation the recovery callback holds the two history models without retaining the old screen.
 
 ## Database migration 1 → 2
 

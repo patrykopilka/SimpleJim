@@ -81,7 +81,7 @@ A small change outside the item's areas, such as adding one navigation entry, is
 
 ## 4. Data model
 
-Every workout, exercise, set, run and bodyweight entry is its own record with a permanent ID. Item 1.1 implements the [seven active tables](architecture-and-data.md#data-model) for existing features. Item 1.2 adds the workout change log and a local [recovery checkpoint](architecture-and-data.md#upgrade-from-version-4) so cleanup can resume after interruption. Item 1.3 [adds cardio revisions](architecture-and-data.md#upgrade-from-version-5) and shares the change log. Add the other tables with their owning features.
+Every workout, exercise, set, run and bodyweight entry is its own record with a permanent ID. Item 1.1 implements the [seven active tables](architecture-and-data.md#data-model) for existing features. Item 1.2 adds the workout change log and a local [recovery checkpoint](architecture-and-data.md#upgrade-from-version-4) so cleanup can resume after interruption. Item 1.3 [adds cardio revisions](architecture-and-data.md#upgrade-from-version-5), [distinguishes date-only entries](architecture-and-data.md#upgrade-from-version-6) and shares the change log. Add the other tables with their owning features.
 
 ### Rules for every table
 
