@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_title">Export spreadsheets</string>
+    <string name="export_contents">Save three CSV files in a new dated folder. They contain saved sets, runs and other cardio, and your current profile weight if available. Profile weight has no measurement date.</string>
+    <string name="export_exclusions">Exports leave out notes, drafts and deleted entries. To restore your data later, use Backup and restore.</string>
+    <string name="export_privacy">CSV files are plain text, even if your backups are encrypted. Anyone with access to the files can read them. Choose a private folder.</string>
+    <string name="export_choose">Choose folder and export</string>
+    <string name="export_need_recovery">Finish recovery on Home before exporting.</string>
+    <string name="export_cancelled">Export cancelled. No files were created.</string>
+    <string name="export_picker_failed">Couldn’t open the folder picker. Check your file manager and try again.</string>
+    <string name="export_failed">Couldn’t save and check all three files. The folder may contain incomplete files. Check free space or try another folder.</string>
+    <string name="export_writing">Saving and checking the CSV files…</string>
+    <string name="export_saved">Saved three CSV files in %1$s</string>
+    <string name="export_rows">Data rows\nsets.csv · %1$d\ncardio.csv · %2$d\nbodyweight.csv · %3$d</string>
+    <string name="export_incomplete">Some details were missing from the saved history.\nIncomplete strength workouts · %1$d\nIncomplete cardio entries · %2$d</string>
+    <string name="export_invalid_weight">The profile weight or unit was unreadable. The bodyweight file contains only column headings.</string>
+</resources>

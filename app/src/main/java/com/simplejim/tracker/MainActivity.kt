@@ -37,6 +37,7 @@ import com.simplejim.tracker.data.WorkoutStorage
 import com.simplejim.tracker.ui.BackupViewModel
 import com.simplejim.tracker.ui.ReviewViewModel
 import com.simplejim.tracker.ui.SimpleJimApp
+import com.simplejim.tracker.ui.SpreadsheetExportViewModel
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
 import com.simplejim.tracker.ui.theme.appearance
 import com.simplejim.tracker.ui.theme.design
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val backups: BackupViewModel by viewModels()
+    private val spreadsheets: SpreadsheetExportViewModel by viewModels()
     private val cardioViewModel: CardioViewModel by viewModels()
     private val reviews: ReviewViewModel by viewModels {
         viewModelFactory {
@@ -135,6 +137,7 @@ class MainActivity : ComponentActivity() {
                 }
                 SimpleJimApp(
                     backups = backups,
+                    spreadsheets = spreadsheets,
                     viewModel = viewModel,
                     cardioViewModel = cardioViewModel,
                     reviews = reviews,
