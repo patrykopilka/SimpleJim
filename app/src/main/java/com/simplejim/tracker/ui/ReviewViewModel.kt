@@ -60,6 +60,12 @@ internal class ReviewViewModel(
         if (canWrite) commit { store.dismiss(issue) }
     }
 
+    fun refreshAfterRestore() {
+        // Read both histories before publishing the restored reviews. Keep this obligation on retry.
+        historyReloadPending = true
+        refresh()
+    }
+
     fun refresh() {
         // A saved workout may now contain different values with the same set IDs.
         // Invalidate old confirmations before publishing new scores, even during a write.

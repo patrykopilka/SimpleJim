@@ -1,0 +1,37 @@
+<resources>
+    <string name="deleted_title">Recently deleted</string>
+    <string name="deleted_intro">You can restore workouts and cardio for 30 days after deletion.</string>
+    <string name="deleted_empty">No recently deleted activities</string>
+    <string name="deleted_lift">Strength workout</string>
+    <string name="deleted_cardio">Cardio</string>
+    <string name="deleted_unreadable">This activity can’t be read or restored.</string>
+    <string name="deleted_missing">Some details are missing.</string>
+    <string name="deleted_at">Deleted %1$s · %2$s</string>
+    <plurals name="deleted_days">
+        <item quantity="one">1 day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <plurals name="deleted_exercises">
+        <item quantity="one">1 exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
+    <plurals name="deleted_sets">
+        <item quantity="one">1 set</item>
+        <item quantity="other">%1$d sets</item>
+    </plurals>
+    <string name="deleted_action">Restore %1$s</string>
+    <string name="deleted_restore">Restore activity</string>
+    <string name="deleted_confirm">Restore this activity?</string>
+    <string name="deleted_explain">It will return to its original day. Your current drafts will stay as they are.</string>
+    <string name="deleted_need_recovery">Finish recovery on Home before restoring activities.</string>
+    <string name="deleted_loading">Loading deleted activities…</string>
+    <string name="deleted_read_error">Couldn’t load deleted activities.</string>
+    <string name="deleted_restoring">Restoring activity…</string>
+    <string name="deleted_refreshing">Updating history…</string>
+    <string name="deleted_refresh_error">Couldn’t refresh history. Reload to see the latest changes.</string>
+    <string name="deleted_success">Activity restored.</string>
+    <string name="deleted_failed">Couldn’t restore this activity. Please try again.</string>
+    <string name="deleted_changed">That activity changed or expired. Check the updated list.</string>
+    <string name="deleted_expired">The 30 days have passed for this activity.</string>
+    <string name="deleted_cleanup_error">Some expired entries couldn’t be removed. SimpleJim will try again the next time you open it.</string>
+</resources>

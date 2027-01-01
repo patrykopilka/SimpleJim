@@ -3,7 +3,7 @@
     <string name="workout_edit">Edit workout</string>
     <string name="workout_delete">Delete workout</string>
     <string name="workout_delete_title">Delete this workout?</string>
-    <string name="workout_delete_prompt">%1$s\n\nThis removes the whole workout from History, scores and charts. You can undo it right away.</string>
+    <string name="workout_delete_prompt">%1$s\n\nThis removes the whole workout from History, scores and charts. You can undo it right away or restore it from More → Recently deleted for 30 days.</string>
     <string name="workout_delete_confirm">Delete</string>
     <string name="workout_cancel">Cancel</string>
     <string name="workout_edit_hint">Save changes to update this workout. Changing a lift, weight or reps resets the review for the affected sets.</string>

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -118,7 +120,12 @@ internal fun WorkoutChangeDialogs(model: SimpleJimViewModel, refreshReviews: () 
             AlertDialog(
                 onDismissRequest = model::cancelChange,
                 title = { Text(stringResource(R.string.workout_delete_title)) },
-                text = { Text(stringResource(R.string.workout_delete_prompt, summary)) },
+                text = {
+                    Text(
+                        stringResource(R.string.workout_delete_prompt, summary),
+                        Modifier.verticalScroll(rememberScrollState()),
+                    )
+                },
                 confirmButton = {
                     TextButton(onClick = { model.confirmDelete(refreshReviews) }) {
                         Text(stringResource(R.string.workout_delete_confirm), color = MaterialTheme.colorScheme.error)
