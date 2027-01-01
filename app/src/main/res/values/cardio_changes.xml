@@ -6,7 +6,7 @@
     <string name="cardio_edit_issues">Check the highlighted fields before saving.</string>
     <string name="cardio_delete">Delete cardio</string>
     <string name="cardio_delete_title">Delete this entry?</string>
-    <string name="cardio_delete_prompt">%1$s\n\nThis removes the entry from history, charts and scores. You can undo it right away.</string>
+    <string name="cardio_delete_prompt">%1$s\n\nThis removes the entry from history, charts and scores. You can undo it right away or restore it from More → Recently deleted for 30 days.</string>
     <string name="cardio_updated">Cardio updated.</string>
     <string name="cardio_deleted">Cardio deleted.</string>
     <string name="cardio_conflict">This entry or its review changed. Your action was not applied. Reopen the entry to see the latest version.</string>

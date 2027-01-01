@@ -53,7 +53,7 @@ Your unfinished Track draft stays separate. The saved workout opens as a tempora
 1. Open **Cardio history** in Cardio, or choose a day in **History → Calendar**. Tap the three dots on a treadmill, stair machine, outdoor run or outdoor walk entry.
 2. Choose **Edit cardio**. Correct the date or measurements and tap **Save changes**. Use **Cancel** or Back to leave the original alone. If asked, choose **Discard changes**. Your unfinished cardio forms and Track draft stay separate.
 3. To remove an activity, choose **Delete cardio**, check the date and measurements and confirm **Delete**.
-4. Choose **Undo** right away to restore the previous entry and review choices. It works even after deleting the last entry on a day. Dismissing the message, another change or closing the app can end the offer. A longer-term **Recently deleted** screen is planned for item 1.6.
+4. Choose **Undo** right away to restore the previous entry and review choices. It works even after deleting the last entry on a day. Dismissing the message, another change or closing the app can end the offer.
 
 A date correction keeps the original time zone and review choices. Changing a run’s measurements clears **All-out effort** and **Confirm**. An excluded run stays excluded. Use **Review run** on Athlete to check it again. Charts, records, scores and calendar days refresh after each change.
 
@@ -62,6 +62,16 @@ A date correction keeps the original time zone and review choices. Changing a ru
 If the menu is missing after an upgrade, check **Cardio**, **History** or **Home** for a notice. Restart the app if prompted so it can compare the old and new records. If the check fails, you can still log workouts and read healthy history. Use **Retry check**. If the warning persists, keep the installation and its data intact.
 
 **Review recovery issues** explains any older set, run or bench choices the app could not verify. You can dismiss each warning separately after checking it. Dismissing keeps the original data and leaves your current choices alone.
+
+## Recently deleted
+
+If the Undo message has gone, open **More → Recently deleted**. The newest deletions come first. Find the activity by its original day and summary, tap **Restore** and confirm. You can do this after restarting the app. Finish any recovery or pending save first.
+
+If history fails to refresh, tap **Reload history**. You can also use **Close** or Back and retry later. Reloading never restores the activity twice.
+
+The entry returns to its original day with the measurements, notes and reviews it had when you deleted it. History, the calendar, charts, scores and future spreadsheet exports reflect the restored entry. Your unfinished Track workout and cardio forms stay separate. This list covers whole saved workouts, outdoor runs, walks, treadmill sessions and stairs. Use immediate Undo for an edit such as removing a set. Clearing a draft does not put it here.
+
+The 30 days start when you delete the entry, even if the workout happened years ago. The remaining days round up. Deleting a restored entry starts a new period. The phone clock determines the deadline. Once it passes, the entry leaves this list and SimpleJim removes expired data on its next safe opening. It keeps records needed for recovery or where deletion cannot be verified. [Older backup files](backup.md) may still contain the entry.
 
 ## Workout calendar
 

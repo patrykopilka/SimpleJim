@@ -35,6 +35,7 @@ import com.simplejim.tracker.data.ReviewInputFailure
 import com.simplejim.tracker.data.ReviewStore
 import com.simplejim.tracker.data.WorkoutStorage
 import com.simplejim.tracker.ui.BackupViewModel
+import com.simplejim.tracker.ui.RecentlyDeletedViewModel
 import com.simplejim.tracker.ui.ReviewViewModel
 import com.simplejim.tracker.ui.SimpleJimApp
 import com.simplejim.tracker.ui.SpreadsheetExportViewModel
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     private val backups: BackupViewModel by viewModels()
     private val spreadsheets: SpreadsheetExportViewModel by viewModels()
+    private val deleted: RecentlyDeletedViewModel by viewModels()
     private val cardioViewModel: CardioViewModel by viewModels()
     private val reviews: ReviewViewModel by viewModels {
         viewModelFactory {
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
                 SimpleJimApp(
                     backups = backups,
                     spreadsheets = spreadsheets,
+                    deleted = deleted,
                     viewModel = viewModel,
                     cardioViewModel = cardioViewModel,
                     reviews = reviews,

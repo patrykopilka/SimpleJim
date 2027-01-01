@@ -126,6 +126,7 @@ internal fun SimpleJimApp(
     onDesignChange: (Design) -> Unit,
     backups: BackupViewModel? = null,
     spreadsheets: SpreadsheetExportViewModel? = null,
+    deleted: RecentlyDeletedViewModel? = null,
 ) {
     val catalog = rememberExerciseCatalog()
     val state = viewModel.uiState
@@ -186,7 +187,8 @@ internal fun SimpleJimApp(
         )
     }
 
-    if (backups?.visible == true || spreadsheets?.visible == true) {
+    if (deleted != null) ExpiredActivityCleanup(deleted, reviews)
+    if (backups?.visible == true || spreadsheets?.visible == true || deleted?.visible == true) {
         val draftSaved = state.pendingDraftWrites == 0 && !state.draftBusy &&
             (state.canDiscardUnreadableDraft || state.draftReady && state.draftStorageError == null)
         val idle = reviews.canWrite && !viewModel.changeBusy && !cardioViewModel.changeBusy &&
@@ -197,14 +199,23 @@ internal fun SimpleJimApp(
                 listOf(it.distance, it.duration, it.floors, it.incline, it.level).any(String::isNotEmpty)
             }
             BackupScreen(backups, reviews.recoveryReady, idle && draftSaved, unsavedCardio)
-        } else if (spreadsheets != null) {
+        } else if (spreadsheets?.visible == true) {
             SpreadsheetExportScreen(spreadsheets, reviews.recoveryReady, idle && draftSaved)
+        } else if (deleted != null) {
+            RecentlyDeletedScreen(
+                deleted, reviews.recoveryReady, idle && draftSaved, reviews.failed, reviews::refresh,
+            ) {
+                // As with a new save, retire the single immediate Undo across both tabs.
+                viewModel.dismissUndo()
+                cardioViewModel.dismissUndo()
+                reviews.refreshAfterRestore()
+            }
         }
     }
     val actions: @Composable () -> Unit = {
         Row {
             AppearanceButton(appearance, onDesignChange, onAppearanceChange)
-            if (backups != null) MoreButton(backups::show, spreadsheets?.let { it::show })
+            if (backups != null) MoreButton(backups::show, spreadsheets?.let { it::show }, deleted?.let { it::show })
         }
     }
     Scaffold(

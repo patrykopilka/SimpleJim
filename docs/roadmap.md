@@ -63,7 +63,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
   *Done when:* a full backup restores onto a freshly installed app with identical data, a wrong password or damaged file changes nothing, a failed backup shows on Home, and Google backup happens only when encrypted.
 - [x] **1.5 Spreadsheet export.** Areas: `backup`. Needs: 1.4.
   *Done when:* sets, runs and bodyweight open correctly in a spreadsheet app, with units in their own column.
-- [ ] **1.6 Recently deleted.** Areas: `storage`, `shell-ui`. Needs: 1.3, 1.4.
+- [x] **1.6 Recently deleted.** Areas: `storage`, `shell-ui`. Needs: 1.3, 1.4.
   *Done when:* anything deleted in the last 30 days can be restored from the More menu.
 
 ## Stage 2: great logging
