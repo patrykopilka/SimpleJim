@@ -62,7 +62,7 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun MoreButton(show: () -> Unit) {
+internal fun MoreButton(show: () -> Unit, export: (() -> Unit)? = null) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -76,6 +76,15 @@ internal fun MoreButton(show: () -> Unit) {
                     show()
                 },
             )
+            if (export != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.export_title)) },
+                    onClick = {
+                        expanded = false
+                        export()
+                    },
+                )
+            }
         }
     }
 }

@@ -2,6 +2,8 @@
 
 Open **More** (the three dots beside Appearance) → **Backup and restore**.
 
+For analysis in a spreadsheet, use [Export spreadsheets](spreadsheet-export.md). Those CSV files are unencrypted and cannot be restored.
+
 ## Make a copy
 
 1. For a protected backup, choose **Set password** before selecting a folder. Enter it twice. Keep a separate record of it. **A forgotten password cannot be recovered.** Anyone with an unprotected file can read the history, notes and profile inside it.

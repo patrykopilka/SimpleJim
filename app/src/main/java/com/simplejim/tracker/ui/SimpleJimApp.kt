@@ -125,6 +125,7 @@ internal fun SimpleJimApp(
     onAppearanceChange: (Appearance) -> Unit,
     onDesignChange: (Design) -> Unit,
     backups: BackupViewModel? = null,
+    spreadsheets: SpreadsheetExportViewModel? = null,
 ) {
     val catalog = rememberExerciseCatalog()
     val state = viewModel.uiState
@@ -185,21 +186,25 @@ internal fun SimpleJimApp(
         )
     }
 
-    if (backups != null && backups.visible) {
+    if (backups?.visible == true || spreadsheets?.visible == true) {
         val draftSaved = state.pendingDraftWrites == 0 && !state.draftBusy &&
             (state.canDiscardUnreadableDraft || state.draftReady && state.draftStorageError == null)
         val idle = reviews.canWrite && !viewModel.changeBusy && !cardioViewModel.changeBusy &&
             !cardioViewModel.state.saving && editor == null && cardioViewModel.editing == null &&
             viewModel.deleting == null && cardioViewModel.deleting == null && state.pendingDraftReplacement == null
-        val unsavedCardio = cardioViewModel.state.fieldValues.values.any {
-            listOf(it.distance, it.duration, it.floors, it.incline, it.level).any(String::isNotEmpty)
+        if (backups?.visible == true) {
+            val unsavedCardio = cardioViewModel.state.fieldValues.values.any {
+                listOf(it.distance, it.duration, it.floors, it.incline, it.level).any(String::isNotEmpty)
+            }
+            BackupScreen(backups, reviews.recoveryReady, idle && draftSaved, unsavedCardio)
+        } else if (spreadsheets != null) {
+            SpreadsheetExportScreen(spreadsheets, reviews.recoveryReady, idle && draftSaved)
         }
-        BackupScreen(backups, reviews.recoveryReady, idle && draftSaved, unsavedCardio)
     }
     val actions: @Composable () -> Unit = {
         Row {
             AppearanceButton(appearance, onDesignChange, onAppearanceChange)
-            if (backups != null) MoreButton(backups::show)
+            if (backups != null) MoreButton(backups::show, spreadsheets?.let { it::show })
         }
     }
     Scaffold(
