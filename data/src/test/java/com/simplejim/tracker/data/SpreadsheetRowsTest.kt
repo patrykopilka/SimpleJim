@@ -86,11 +86,14 @@ class SpreadsheetRowsTest {
     }
 
     @Test fun formulaLikeTextStaysLiteralEvenAfterWhitespaceAndControlCharacters() {
-        for (name in listOf("=1+1", "+5", "-1", " @test", "\t=SUM(A1)", "\uFEFF＋9", "\u0001-2")) {
+        for (name in listOf("=1+1", "+5", "-1", " @test", "\uFEFF＋9", "\u0001-2")) {
             assertEquals("'$name", csvText(name))
         }
         assertEquals("\"'\r\n=SUM(1,2)\"", csvText("\r\n=SUM(1,2)"))
         assertEquals("\"A,\"\"B\"\"\"", csvText("A,\"B\""))
+        assertEquals("\"'\t=SUM(A1)\"", csvText("\t=SUM(A1)"))
+        assertEquals("\"Row;=1+1\"", csvText("Row;=1+1"))
+        assertEquals("\"Row\t@name\"", csvText("Row\t@name"))
         assertEquals("Pull Ups", csvText("Pull Ups"))
     }
 }

@@ -97,10 +97,10 @@ internal fun SpreadsheetExportScreen(model: SpreadsheetExportViewModel, ready: B
 }
 
 @Composable
-private fun ExportSummary(result: SpreadsheetResult, notice: Modifier) {
+private fun ExportSummary(result: SpreadsheetResult, modifier: Modifier = Modifier) {
     Text(
         stringResource(R.string.export_saved, result.folder),
-        notice.semantics { heading() },
+        modifier.semantics { heading() },
         style = MaterialTheme.typography.titleMedium,
     )
     Text(stringResource(R.string.export_rows, result.sets, result.cardio, result.bodyweight))

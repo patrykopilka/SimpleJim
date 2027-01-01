@@ -125,5 +125,6 @@ private fun Writer.row(vararg cells: Any?) {
 internal fun csvText(value: String): String {
     val first = value.firstOrNull { !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT }
     val text = if (first != null && first in "=+-@＝＋－＠") "'$value" else value
-    return if (text.any { it in ",\"\r\n" }) "\"" + text.replace("\"", "\"\"") + "\"" else text
+    // Some readers also accept semicolons or tabs as separators. Keep the whole cell together.
+    return if (text.any { it in ",;\t\"\r\n" }) "\"" + text.replace("\"", "\"\"") + "\"" else text
 }
