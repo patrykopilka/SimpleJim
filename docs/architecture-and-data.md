@@ -68,6 +68,8 @@ Room stays at version 8 and the archive at format 1. The [30-day list](workout-g
 
 After recovery, `RecentlyDeleted` rechecks the deadline, permanent ID, revision and deletion time inside the write transaction. It unhides only the parent, advances its revision and reads the restored data through the normal history reader before committing. The last saved sets, review flags and recovery links remain on their original rows. Prior edits stay applied. A stale Undo cannot replay the deletion. The transaction also queues a backup.
 
+Workout restoration also checks the stored session key and the review flags on the sets returning to history. An unreadable key or invalid review rolls back the restore, leaving the deletion, Undo and backup generation intact. After a successful write, the review model owns the history refresh. Closing the list leaves a pending refresh in place. Retrying reads history without repeating the restore.
+
 On a safe foreground opening, `DeletedActivityCleanup` checks for a matching deletion record and revision. Cleanup removes the expired activity, its dependent sets and workout exercises, and its change history together. It preserves shared exercise definitions, drafts, records linked to recovery originals and entries with insufficient evidence. A failed cleanup rolls back and can retry on a later opening. Expiry does not guarantee physical erasure or remove independent backup files.
 
 ## Upgrade from version 3

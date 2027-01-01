@@ -180,6 +180,47 @@ class RecentlyDeletedTest {
         }
     }
 
+    @Test fun damagedSessionKeyCannotBreakReviewsOnRestore() = runBlocking {
+        rejectDamagedReview("UPDATE workout SET session_key='bad' WHERE deleted_at IS NOT NULL")
+    }
+
+    @Test fun damagedSetReviewCannotBreakReviewsOnRestore() = runBlocking {
+        rejectDamagedReview("UPDATE set_entry SET technique_ok=X'01' WHERE technique_ok IS NOT NULL")
+        rejectDamagedReview("UPDATE set_entry SET to_failure=X'01' WHERE technique_ok IS NOT NULL")
+        rejectDamagedReview("UPDATE set_entry SET technique_ok=0 WHERE to_failure=1")
+    }
+
+    private suspend fun rejectDamagedReview(damage: String) {
+        ReviewFixture().use { f ->
+            f.session(3, lifts)
+            f.session(4, lifts)
+            val db = f.cleaned()
+            val history = WorkoutRepository(db)
+            val reviews = ReviewStore(db)
+            val set = history.loadWorkouts().single { it.id == 3L }.exercises.first().sets.first()
+            reviews.updateSet(3, checkNotNull(set.setId), Confirmation(true, true))
+            history.deleteWorkout(history.openEdit(3))
+            val bin = RecentlyDeleted(db)
+            val item = bin.entries().single()
+            val generation = "SELECT generation FROM backup_state"
+            val before = db.number(generation)
+            db.openHelper.writableDatabase.execSQL(damage)
+            assertTrue(reviews.read().confirmations(history.loadWorkouts()).isEmpty())
+            assertThrows(IllegalStateException::class.java) { runBlocking { bin.restore(item) } }
+            assertEquals(before, db.number(generation))
+            assertEquals(1L, db.number("SELECT count(*) FROM change_log WHERE deleted_at IS NULL"))
+            val reopened = f.open()
+            assertEquals(item, RecentlyDeleted(reopened).entries().single())
+            val healthy = WorkoutRepository(reopened).loadWorkouts()
+            assertEquals(4L, healthy.single().id)
+            val store = ReviewStore(reopened)
+            assertTrue(store.read().confirmations(healthy).isEmpty())
+            val healthySet = healthy.single().exercises.first().sets.first()
+            store.updateSet(4, checkNotNull(healthySet.setId), Confirmation(true))
+            assertEquals(Confirmation(true), store.read().confirmations(healthy).values.single())
+        }
+    }
+
     @Test fun eligibilityUsesElapsedTimeAndIsCheckedAgainInsideTheRestore() = runBlocking<Unit> {
         ReviewFixture().use { f ->
             f.run("r")

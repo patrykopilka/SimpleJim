@@ -72,7 +72,7 @@ internal fun RecentlyDeletedScreen(
     refreshHistory: () -> Unit,
 ) {
     val state = model.state
-    val available = ready && idle
+    val available = ready && idle && !historyFailed
     LaunchedEffect(model, state, available) {
         if (available && (state == DeletedState.Waiting || state == DeletedState.Refreshing)) model.load()
     }
@@ -95,10 +95,10 @@ internal fun RecentlyDeletedScreen(
                 if (state == DeletedState.Ready) {
                     DeletedItems(model, ready, idle, refreshHistory)
                 } else {
-                    val refreshing = state == DeletedState.Refreshing
+                    val retryRefresh = historyFailed && (state == DeletedState.Refreshing || state == DeletedState.Waiting)
                     val notice = when {
-                        refreshing && historyFailed -> R.string.deleted_refresh_error
-                        refreshing -> R.string.deleted_refreshing
+                        retryRefresh -> R.string.deleted_refresh_error
+                        state == DeletedState.Refreshing -> R.string.deleted_refreshing
                         state == DeletedState.Restoring -> R.string.deleted_restoring
                         !ready -> R.string.deleted_need_recovery
                         !idle -> R.string.backup_need_idle
@@ -107,7 +107,7 @@ internal fun RecentlyDeletedScreen(
                     }
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
                         Text(stringResource(notice), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        if (refreshing && historyFailed) {
+                        if (retryRefresh) {
                             Button(onClick = retryHistory) { Text(stringResource(R.string.workout_retry)) }
                         } else if (state == DeletedState.Failed && available) {
                             Button(onClick = model::load) { Text(stringResource(R.string.backup_retry)) }

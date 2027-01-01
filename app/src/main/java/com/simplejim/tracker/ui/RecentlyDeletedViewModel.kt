@@ -36,7 +36,9 @@ internal class RecentlyDeletedViewModel(
     var cleanupFailed by mutableStateOf(false)
         private set
     val visible get() = state != DeletedState.Closed
-    val busy get() = state == DeletedState.Restoring || state == DeletedState.Refreshing || state == DeletedState.Loading
+    // History refresh belongs to ReviewViewModel. Closing this list cannot cancel it or
+    // drop its pending retry, even when the read keeps failing after a successful write.
+    val busy get() = state == DeletedState.Restoring || state == DeletedState.Loading
 
     suspend fun removeExpired() {
         cleanupFailed = try {

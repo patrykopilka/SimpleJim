@@ -67,6 +67,8 @@ If the menu is missing after an upgrade, check **Cardio**, **History** or **Home
 
 If the Undo message has gone, open **More → Recently deleted**. The newest deletions come first. Find the activity by its original day and summary, tap **Restore** and confirm. You can do this after restarting the app. Finish any recovery or pending save first.
 
+If history fails to refresh, tap **Reload history**. You can also use **Close** or Back and retry later. Reloading never restores the activity twice.
+
 The entry returns to its original day with the measurements, notes and reviews it had when you deleted it. History, the calendar, charts, scores and future spreadsheet exports reflect the restored entry. Your unfinished Track workout and cardio forms stay separate. This list covers whole saved workouts, outdoor runs, walks, treadmill sessions and stairs. Use immediate Undo for an edit such as removing a set. Clearing a draft does not put it here.
 
 The 30 days start when you delete the entry, even if the workout happened years ago. The remaining days round up. Deleting a restored entry starts a new period. The phone clock determines the deadline. Once it passes, the entry leaves this list and SimpleJim removes expired data on its next safe opening. It keeps records needed for recovery or where deletion cannot be verified. [Older backup files](backup.md) may still contain the entry.

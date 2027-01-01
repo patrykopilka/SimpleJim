@@ -1,5 +1,6 @@
 package com.simplejim.tracker.ui
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.Density
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.simplejim.tracker.DraftExercise
 import com.simplejim.tracker.DraftSet
 import com.simplejim.tracker.PendingWorkoutSave
@@ -88,6 +90,7 @@ class RecentlyDeletedScreenTest {
         read: suspend () -> List<DeletedActivity> = { rows },
         restore: suspend (DeletedActivity) -> Unit = {},
         refresh: () -> Unit = {},
+        retry: () -> Unit = { historyFailed.value = false; ready.value = true },
     ): StateRestorationTester {
         model = RecentlyDeletedViewModel(
             compose.activity.application, read, { writes += it; restore(it) }, { 0 }, { now },
@@ -100,7 +103,7 @@ class RecentlyDeletedScreenTest {
                     if (model.visible) {
                         RecentlyDeletedScreen(
                             model, ready.value, idle.value, historyFailed.value,
-                            retryHistory = { historyFailed.value = false; ready.value = true },
+                            retryHistory = retry,
                             refreshHistory = refresh,
                         )
                     }
@@ -192,6 +195,51 @@ class RecentlyDeletedScreenTest {
         compose.onNodeWithText("Reload history").performClick()
         waitFor("No recently deleted activities")
         compose.onNodeWithText("Activity restored.").assertIsDisplayed()
+        assertEquals(listOf(lift), writes)
+    }
+
+    @Test fun closeAfterRepeatedHistoryFailuresAllowsReadOnlyRecovery() {
+        dismissAfterFailedRefresh {
+            compose.onNodeWithText("Close").assertIsEnabled().performClick()
+        }
+    }
+
+    @Test fun backAfterRepeatedHistoryFailuresAllowsReadOnlyRecovery() {
+        dismissAfterFailedRefresh {
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        }
+    }
+
+    private fun dismissAfterFailedRefresh(dismiss: () -> Unit) {
+        var retries = 0
+        var reads = 0
+        show(
+            read = { reads++; rows },
+            restore = { rows = emptyList() },
+            refresh = { historyFailed.value = true; ready.value = false },
+            retry = {
+                retries++
+                if (retries == 2) {
+                    historyFailed.value = false
+                    ready.value = true
+                }
+            },
+        )
+        selectWorkout()
+        compose.onNodeWithText("Restore activity").performClick()
+        waitFor("Couldn’t refresh")
+        compose.onNodeWithText("Reload history").performClick()
+        compose.onNodeWithText("Reload history").assertIsDisplayed()
+        dismiss()
+        compose.waitUntil(10_000) { !model.visible }
+        compose.onNodeWithText("Close").assertDoesNotExist()
+        open()
+        compose.onNodeWithText("Restore activity").assertDoesNotExist()
+        assertEquals(1, reads)
+        compose.onNodeWithText("Reload history").performClick()
+        waitFor("No recently deleted activities")
+        assertEquals(2, reads)
+        assertEquals(2, retries)
         assertEquals(listOf(lift), writes)
     }
 

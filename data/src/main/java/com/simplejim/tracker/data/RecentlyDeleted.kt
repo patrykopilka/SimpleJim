@@ -87,6 +87,7 @@ class RecentlyDeleted(
         // Hidden data isn't exercised by the ordinary history readers. Roll back if
         // making this row visible would prevent a subsequent open of History.
         if (workout) {
+            requireReadableWorkoutReviews(item.id)
             val saved = completedSessions(item.id).single()
             check(saved.localDate == item.date)
         } else {
@@ -101,6 +102,24 @@ class RecentlyDeleted(
         }, "entity=? AND entity_id=? AND deleted_at IS NULL", arrayOf(entity, item.id))
         markBackupPending()
     }
+}
+
+// History doesn't read reviews, and Cursor.getLong can silently turn a damaged key into zero.
+// Check the stored types before decoding. Migrated workouts keep their original integer keys.
+private fun SupportSQLiteDatabase.requireReadableWorkoutReviews(id: String) {
+    val sql = """SELECT 1 FROM workout w
+                 WHERE w.id=? AND typeof(w.session_key)='integer'
+                   AND (w.from_v3=1 OR w.session_key>0) AND w.session_key<9223372036854775807
+                   AND NOT EXISTS (
+                       SELECT 1 FROM workout_exercise e JOIN set_entry s ON s.workout_exercise_id=e.id
+                       WHERE e.workout_id=w.id AND e.deleted_at IS NULL AND s.deleted_at IS NULL AND s.done=1
+                         AND NOT (
+                             (s.technique_ok IS NULL AND s.to_failure IS NULL) OR
+                             (typeof(s.technique_ok)='integer' AND typeof(s.to_failure)='integer'
+                              AND s.technique_ok IN (0,1) AND s.to_failure BETWEEN 0 AND s.technique_ok)
+                         )
+                   )"""
+    check(query(sql, arrayOf(id)).use { it.moveToFirst() }) { "Unreadable workout review data" }
 }
 
 // Check storage types before Android tries to coerce an oversized or damaged value.
