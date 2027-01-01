@@ -102,14 +102,21 @@ class SpreadsheetDocuments(private val provider: Provider) {
 
     private fun removePartials(root: Uri, folder: Document, created: List<Document>) {
         // A grant can disappear mid-copy. Leave anything we can no longer identify alone.
-        runCatching {
+        try {
             if (folder !in provider.children(root)) return
             val children = provider.children(folder.uri)
             for (file in created) {
-                if (file in children) runCatching { provider.remove(file.uri) }
+                if (file !in children) continue
+                try {
+                    provider.remove(file.uri)
+                } catch (_: Exception) {
+                    // The remaining documents may still be removable.
+                }
             }
             // Some providers delete directories recursively, including unrelated files.
             if (provider.children(folder.uri).isEmpty()) provider.remove(folder.uri)
+        } catch (_: Exception) {
+            // Preserve the original failure if the provider is no longer accessible.
         }
     }
 
