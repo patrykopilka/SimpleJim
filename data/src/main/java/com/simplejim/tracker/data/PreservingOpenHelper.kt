@@ -1,5 +1,6 @@
 package com.simplejim.tracker.data
 
+import android.content.Context
 import android.database.sqlite.SQLiteDatabaseCorruptException
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
@@ -10,7 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** A corrupt file is evidence. AndroidX's default error handler deletes it, separately
  * from Room's destructive migration option. Both the framework and helper may retry. */
-class PreservingOpenHelper : SupportSQLiteOpenHelper.Factory {
+class PreservingOpenHelper(
+    private val upgradePreferences: ((Context) -> File)? = null,
+) : SupportSQLiteOpenHelper.Factory {
     private val blocked = MutableStateFlow(false)
     val unavailable = blocked.asStateFlow()
 
@@ -29,6 +32,7 @@ class PreservingOpenHelper : SupportSQLiteOpenHelper.Factory {
         val name = requireNotNull(configuration.name)
         val file = context.getDatabasePath(name)
         val marker = File(context.noBackupFilesDir, "$name.opened")
+        var copiedVersion: Int? = null
         val guarded = object : SupportSQLiteOpenHelper.Callback(delegate.version) {
             override fun onCorruption(db: SupportSQLiteDatabase) = stop()
             override fun onConfigure(db: SupportSQLiteDatabase) {
@@ -50,6 +54,7 @@ class PreservingOpenHelper : SupportSQLiteOpenHelper.Factory {
             }
             override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
                 checkAvailable()
+                if (upgradePreferences != null) check(copiedVersion == oldVersion)
                 delegate.onUpgrade(db, oldVersion, newVersion)
             }
             override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -77,6 +82,9 @@ class PreservingOpenHelper : SupportSQLiteOpenHelper.Factory {
                 if (!checked && file.length() == 0L && (
                     marker.exists() || listOf("-wal", "-shm", "-journal").any { File(file.path + it).length() > 0 }
                 )) stop()
+                if (!checked && upgradePreferences != null && copiedVersion == null) {
+                    copiedVersion = saveBeforeEight(file, upgradePreferences(context), context.noBackupFilesDir)
+                }
                 val result = if (writable) helper.writableDatabase else helper.readableDatabase
                 checkAvailable()
                 if (!checked) {

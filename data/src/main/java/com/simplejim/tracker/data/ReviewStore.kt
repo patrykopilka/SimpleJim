@@ -165,6 +165,7 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
             it.bindString(4, issue.key)
             check(it.executeUpdateDelete() == parts)
         }
+        if (parts > 0) db.markBackupPending()
     }
 
     suspend fun updateSet(
@@ -216,6 +217,7 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
                 it.bindLong(2, session)
                 check(it.executeUpdateDelete() == 1)
             }
+            db.markBackupPending()
         }
     }
 
@@ -246,6 +248,7 @@ class ReviewStore(private val database: WorkoutDatabase, private val source: Con
                 }
                 if (write.executeUpdateDelete() != 1) throw WorkoutRevisionConflict()
             }
+            db.markBackupPending()
         }
     }
 }

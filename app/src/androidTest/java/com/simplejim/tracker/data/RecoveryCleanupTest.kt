@@ -74,7 +74,13 @@ class RecoveryCleanupTest {
             val main = f.prefs.resolve("set_reviews.xml")
             val backup = main.copyTo(f.prefs.resolve("set_reviews.xml.bak"))
             main.writeText("<map>")
-            val other = f.prefs.resolve("appearance.xml").apply { writeText("untouched") }
+            // Version 8 now imports appearance. Keep the same interrupted file and a
+            // committed Android backup, neither of which review cleanup may change.
+            f.preference("appearance") { putString("theme", "dark") }
+            val other = f.prefs.resolve("appearance.xml")
+            val committed = other.readBytes()
+            val appearanceBackup = other.copyTo(f.prefs.resolve("appearance.xml.bak"))
+            other.writeText("untouched")
             f.open().openHelper.writableDatabase
             val db = f.open()
             val sql = db.openHelper.writableDatabase
@@ -99,6 +105,9 @@ class RecoveryCleanupTest {
             val next = f.open()
             assertTrue(next.cleanupRecovery(f.source))
             assertEquals("untouched", other.readText())
+            assertTrue(committed.contentEquals(appearanceBackup.readBytes()))
+            next.settings.reload()
+            assertEquals("dark", next.settings.values.value.themeKey)
             assertEquals(1L, WorkoutRepository(next).openEdit(1).sessionId)
         }
     }

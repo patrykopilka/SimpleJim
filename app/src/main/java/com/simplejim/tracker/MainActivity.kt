@@ -1,5 +1,7 @@
 package com.simplejim.tracker
 
+import android.content.Intent
+import android.widget.Toast
 import android.database.sqlite.SQLiteFullException
 import android.graphics.Color
 import android.os.Bundle
@@ -12,6 +14,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -28,14 +31,15 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.simplejim.tracker.cardio.CardioViewModel
-import com.simplejim.tracker.data.AppearancePreferences
 import com.simplejim.tracker.data.ReviewInputFailure
 import com.simplejim.tracker.data.ReviewStore
 import com.simplejim.tracker.data.WorkoutStorage
+import com.simplejim.tracker.ui.BackupViewModel
 import com.simplejim.tracker.ui.ReviewViewModel
 import com.simplejim.tracker.ui.SimpleJimApp
-import com.simplejim.tracker.ui.theme.AppearanceSettings
 import com.simplejim.tracker.ui.theme.SimpleJimTheme
+import com.simplejim.tracker.ui.theme.appearance
+import com.simplejim.tracker.ui.theme.design
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,6 +49,7 @@ class MainActivity : ComponentActivity() {
         SimpleJimViewModel.factory(application)
     }
 
+    private val backups: BackupViewModel by viewModels()
     private val cardioViewModel: CardioViewModel by viewModels()
     private val reviews: ReviewViewModel by viewModels {
         viewModelFactory {
@@ -62,20 +67,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val appearance = AppearanceSettings(AppearancePreferences(this))
+        val settings = WorkoutStorage.settings(application)
         // Let the app's own background show through even in three-button navigation.
         val transparent = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = transparent, navigationBarStyle = transparent)
         val bars = WindowCompat.getInsetsController(window, window.decorView)
 
         setContent {
-            val mode = appearance.current
+            val choices by settings.values.collectAsState()
+            val mode = choices.appearance
             val dark = mode.isDark(isSystemInDarkTheme())
             SideEffect {
                 bars.isAppearanceLightStatusBars = !dark
                 bars.isAppearanceLightNavigationBars = !dark
             }
-            SimpleJimTheme(darkTheme = dark, design = appearance.design) {
+            SimpleJimTheme(darkTheme = dark, design = choices.design) {
                 val unavailable by WorkoutStorage.unavailable.collectAsState()
                 var failureMessage by remember { mutableStateOf(R.string.open_failed) }
                 var ready by remember { mutableStateOf<Boolean?>(null) }
@@ -109,13 +115,32 @@ class MainActivity : ComponentActivity() {
                     }
                     return@SimpleJimTheme
                 }
+                val saveFailed by settings.saveFailed.collectAsState()
+                if (saveFailed) {
+                    AlertDialog(
+                        onDismissRequest = {},
+                        text = { Text(stringResource(R.string.settings_save_failed)) },
+                        confirmButton = {
+                            Button(onClick = settings::retry) { Text(stringResource(R.string.storage_retry)) }
+                        },
+                    )
+                }
+                if (backups.restored) {
+                    // Discard every pre-restore editor, retry ID, Undo and saved navigation state.
+                    LaunchedEffect(Unit) {
+                        Toast.makeText(application, R.string.backup_done, Toast.LENGTH_SHORT).show()
+                        startActivity(Intent.makeRestartActivityTask(componentName))
+                    }
+                    return@SimpleJimTheme
+                }
                 SimpleJimApp(
+                    backups = backups,
                     viewModel = viewModel,
                     cardioViewModel = cardioViewModel,
                     reviews = reviews,
                     appearance = mode,
-                    onAppearanceChange = appearance::select,
-                    onDesignChange = appearance::selectDesign,
+                    onAppearanceChange = { settings.saveTheme(it.key) },
+                    onDesignChange = { settings.saveDesign(it.key) },
                 )
             }
         }

@@ -124,6 +124,7 @@ internal fun SimpleJimApp(
     appearance: Appearance,
     onAppearanceChange: (Appearance) -> Unit,
     onDesignChange: (Design) -> Unit,
+    backups: BackupViewModel? = null,
 ) {
     val catalog = rememberExerciseCatalog()
     val state = viewModel.uiState
@@ -184,6 +185,23 @@ internal fun SimpleJimApp(
         )
     }
 
+    if (backups != null && backups.visible) {
+        val draftSaved = state.pendingDraftWrites == 0 && !state.draftBusy &&
+            (state.canDiscardUnreadableDraft || state.draftReady && state.draftStorageError == null)
+        val idle = reviews.canWrite && !viewModel.changeBusy && !cardioViewModel.changeBusy &&
+            !cardioViewModel.state.saving && editor == null && cardioViewModel.editing == null &&
+            viewModel.deleting == null && cardioViewModel.deleting == null && state.pendingDraftReplacement == null
+        val unsavedCardio = cardioViewModel.state.fieldValues.values.any {
+            listOf(it.distance, it.duration, it.floors, it.incline, it.level).any(String::isNotEmpty)
+        }
+        BackupScreen(backups, reviews.recoveryReady, idle && draftSaved, unsavedCardio)
+    }
+    val actions: @Composable () -> Unit = {
+        Row {
+            AppearanceButton(appearance, onDesignChange, onAppearanceChange)
+            if (backups != null) MoreButton(backups::show)
+        }
+    }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
     ) { innerPadding ->
@@ -197,16 +215,15 @@ internal fun SimpleJimApp(
             if (editor != null) {
                 EditWorkoutHeader(editor, viewModel::cancelChange)
             } else if (LocalDesign.current != Design.Classic) {
-                Masthead(selected, keyboardVisible, viewModel::selectTab) {
-                    AppearanceButton(appearance, onDesignChange, onAppearanceChange)
-                }
+                Masthead(selected, keyboardVisible, viewModel::selectTab, actions)
             } else {
-                CompactHeader(appearance, onAppearanceChange, onDesignChange)
+                CompactHeader(actions)
                 AppTabs(selected, viewModel::selectTab)
             }
 
             when (selected) {
                 SimpleJimTab.Home -> {
+                    if (backups != null) BackupNotice(backups, reviews.recoveryReady)
                     ReviewNotice(reviews, showHistory = true)
                     var reviewing by rememberSaveable { mutableStateOf(false) }
                     if (reviewing && reviews.snapshot != null) SetReviewDialog(state.history, reviews, state.legacyBenchSessionIds) { reviewing = false }
@@ -364,14 +381,10 @@ internal fun SimpleJimApp(
 }
 
 @Composable
-private fun CompactHeader(
-    appearance: Appearance,
-    onAppearanceChange: (Appearance) -> Unit,
-    onDesignChange: (Design) -> Unit,
-) {
+private fun CompactHeader(actions: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale
-        val showStamp = maxWidth >= 392.dp * scale
+        val showStamp = maxWidth >= 440.dp * scale
         val largeTitle = maxWidth >= (if (showStamp) 446.dp else 340.dp) * scale
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
@@ -384,7 +397,7 @@ private fun CompactHeader(
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
             if (showStamp) LiftLogStamp()
-            AppearanceButton(appearance, onDesignChange, onAppearanceChange)
+            actions()
         }
     }
 }

@@ -138,6 +138,7 @@ private fun SupportSQLiteDatabase.advanceWorkout(
     val expected = if (deleted) "IS NOT NULL" else "IS NULL"
     val where = "id=? AND status='done' AND deleted_at $expected AND COALESCE(revision,0)=?"
     if (update("workout", 0, values, where, arrayOf<Any>(id, revision)) != 1) throw WorkoutRevisionConflict()
+    markBackupPending()
 }
 
 private fun SupportSQLiteDatabase.checkedText(text: String): String {

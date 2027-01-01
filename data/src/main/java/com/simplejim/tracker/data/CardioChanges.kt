@@ -130,4 +130,5 @@ private fun SupportSQLiteDatabase.advanceCardio(
     if (update("cardio_entry", 0, fields, where, arrayOf<Any>(rowId, key, revision)) != 1) {
         throw WorkoutRevisionConflict()
     }
+    markBackupPending()
 }

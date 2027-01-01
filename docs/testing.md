@@ -165,3 +165,13 @@ adb -s "$FIXTURE_SERIAL" shell am instrument -w -r \
 ```
 
 Record source or APK hashes, version codes, device and API level, force-stops, checks performed, and failures. Use synthetic input and keep personal device logs and records out of the report.
+
+## Room 7 → 8 and backup files
+
+Use disposable installations with invented history. Run the full Android 8 and 16 suites, including the following checks.
+
+- `SettingsStorageTest`, `StorageProtectionTest` and `SchemaMigrationTest` cover previous and skipped versions, the private recovery point, interrupted migration, malformed and partial settings, schema equality and reopens.
+- `BackupArchiveTest` checks large fields, soft deletions, exact loads, linked recovery bytes, blocked and incomplete drafts, malformed archives with recomputed checksums and the cleanup gate.
+- `BackupRepositoryTest` restores on a fresh database, compares reviews, settings and history, and simulates interrupted replacement, stale previews, incorrect passwords, changed files, failed readback, lost grants, retention and retries. It also checks the local handoff of a staged Android file. Switch from a full folder A to B, reopen and return to A. Check that each folder keeps its own ten regular copies and that safety files, replacements and another installation’s copies survive.
+- `BackupScreenTest` checks large text, password warnings, blocked controls, Home retry, preview and Cancel. Check both header layouts, rotate during preview and verify a real folder grant survives a cold launch.
+- On another emulator, update the signed schema 7 test build in place. Compare the synthetic workout, run, unfinished weight and appearance after opening twice. Use [the file guide](backup.md) to restore into a fresh installation and check the safety file. Verify [system backup rules](android-backup.md) separately. A local file round trip does not exercise a real cloud transport.

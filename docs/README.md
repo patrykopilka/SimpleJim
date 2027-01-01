@@ -3,6 +3,7 @@
 | Start here if you want to… | Read |
 | --- | --- |
 | Log a lift, repeat a set, or resume unfinished work | [Workout guide](workout-guide.md) |
+| Save a copy, send it or restore on another phone | [Backup and restore](backup.md) and [Android system backup](android-backup.md) |
 | Try a pull request on your phone | [Install SimpleJim Test](install-test-build.md) |
 | Run the app for the first time and change one word | [First steps in Android Studio](first-steps-in-android-studio.md) |
 | Build, install, or update without uninstalling | [Build and update](build-and-update.md) |

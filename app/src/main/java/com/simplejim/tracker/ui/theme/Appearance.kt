@@ -1,6 +1,5 @@
 package com.simplejim.tracker.ui.theme
 
-import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.simplejim.tracker.data.AppearancePreferences
+import com.simplejim.tracker.data.AppSettings
 
 internal enum class Appearance(val key: String, val label: String) {
     System("system", "Follow system"),
@@ -60,30 +59,10 @@ internal enum class Appearance(val key: String, val label: String) {
     }
 }
 
-internal class AppearanceSettings(private val preferences: AppearancePreferences) {
-    constructor(preferences: SharedPreferences) : this(AppearancePreferences(preferences))
+internal val AppSettings.appearance: Appearance
+    get() = Appearance.entries.firstOrNull { it.key == themeKey } ?: Appearance.System
 
-    var current by mutableStateOf(readAppearance())
-        private set
-
-    var design by mutableStateOf(Design.fromKey(preferences.designKey))
-        private set
-
-    fun selectDesign(value: Design) {
-        preferences.saveDesign(value.key)
-        design = value
-    }
-
-    private fun readAppearance(): Appearance {
-        val key = preferences.themeKey
-        return Appearance.entries.firstOrNull { it.key == key } ?: Appearance.System
-    }
-
-    fun select(appearance: Appearance) {
-        preferences.saveTheme(appearance.key)
-        current = appearance
-    }
-}
+internal val AppSettings.design: Design get() = Design.fromKey(designKey)
 
 @Composable
 internal fun AppearanceButton(

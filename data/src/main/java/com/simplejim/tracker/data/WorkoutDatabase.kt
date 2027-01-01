@@ -6,14 +6,16 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.io.File
 
 @Database(
     entities = [
         ChangeRow::class, RecoveryRow::class,
+        SettingsRow::class, BackupStateRow::class,
         ExerciseRow::class, ExerciseAliasRow::class, WorkoutRow::class,
         WorkoutExerciseRow::class, SetEntryRow::class, CardioEntryRow::class, LegacyUnreadableRow::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class WorkoutDatabase : RoomDatabase() {
@@ -21,6 +23,8 @@ abstract class WorkoutDatabase : RoomDatabase() {
     internal val needsReopen: Boolean get() = conversion?.converted == true
 
     internal abstract fun cardioRows(): CardioRowDao
+    internal abstract fun settingsDao(): SettingsDao
+    val settings by lazy { AppSettingsStore(this) }
 
     fun cardioDao(): CardioDao = RoomCardioStore(this)
 
@@ -49,6 +53,7 @@ abstract class WorkoutDatabase : RoomDatabase() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 db.initializeDraft()
                 db.initializeRecovery("ready")
+                db.initializeSettings()
             }
         }
 
@@ -64,11 +69,14 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
         val MIGRATION_6_7: Migration = UpgradeToSeven
 
+        fun MIGRATION_7_8(context: Context): Migration = UpgradeToEight(context)
+
         /** The framework may reopen SQLite during migration. Require a new Room instance after import. */
         fun buildStorage(builder: Builder<WorkoutDatabase>, context: Context): WorkoutDatabase {
             val upgrade = UpgradeToFour(context)
             return builder.addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, upgrade, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+                MIGRATION_7_8(context),
             )
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) = upgrade.opened()
@@ -79,7 +87,7 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
         @Volatile
         private var instance: WorkoutDatabase? = null
-        private val safeOpen = PreservingOpenHelper()
+        private val safeOpen = PreservingOpenHelper { File(it.dataDir, "shared_prefs") }
         val unavailable = safeOpen.unavailable
 
         fun getInstance(context: Context): WorkoutDatabase {
@@ -98,8 +106,12 @@ abstract class WorkoutDatabase : RoomDatabase() {
 object WorkoutStorage {
     val unavailable = WorkoutDatabase.unavailable
 
+    fun settings(context: Context): AppSettingsStore = WorkoutDatabase.getInstance(context).settings
+
     fun prepare(context: Context) {
-        WorkoutDatabase.getInstance(context).openHelper.writableDatabase
+        val database = WorkoutDatabase.getInstance(context)
+        database.openHelper.writableDatabase
+        database.settings.load()
     }
 
     fun close(context: Context) {
