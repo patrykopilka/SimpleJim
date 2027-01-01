@@ -114,7 +114,7 @@ class BackupRepository(
         } catch (_: Exception) {
             fail(old, BackupProblem.Access)
         }
-        val next = if (old.folder == folder) old else old.copy(folder = folder, copies = emptyList())
+        val next = old.selectFolder(folder)
         options.save(next)
         if (old.folder != folder) old.folder?.let {
             try {

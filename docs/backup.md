@@ -11,7 +11,7 @@ Open **More** (the three dots beside Appearance) → **Backup and restore**.
 
 If a copy fails, Home shows a warning. Check free space and folder access, then tap **Retry**. The workout is already saved locally. You can also select the folder again. If Android interrupts a pending automatic copy, SimpleJim tries again on reopening.
 
-SimpleJim keeps the ten newest checked regular copies created by this installation in the selected folder. Changing folders leaves the old folder alone. Old files keep their original passwords or lack of protection. Look for files ending in `.simplejim`. Separate `simplejim-safety-` files stay until you remove them. Check those files as well when deciding who can access an old folder.
+SimpleJim keeps the ten newest checked regular copies created by this installation in the selected folder. Changing folders leaves the old folder alone. If you choose it again, SimpleJim resumes the ten-copy limit there after checking the new backup. It leaves files it can no longer identify as its own untouched. Old files keep their original passwords or lack of protection. Look for files ending in `.simplejim`. Separate `simplejim-safety-` files stay until you remove them. Check those files as well when deciding who can access an old folder.
 
 ## Restore onto a new or existing installation
 

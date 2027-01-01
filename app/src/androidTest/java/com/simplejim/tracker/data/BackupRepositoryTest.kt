@@ -342,6 +342,50 @@ class BackupRepositoryTest {
         assertTrue(db.cardioDao().entries().isEmpty())
     }
 
+    @Test fun returningToAFolderAfterReopenResumesOnlyItsOwnTenCopyLimit() = test { db, otherInstall ->
+        val local = device()
+        val first = BackupRepository(local, db, this)
+        val secondFolder = Uri.parse("content://test/second")
+        first.chooseFolder(tree)
+        repeat(9) { first.backUpNow() }
+        val original = files.keys.toList()
+        assertEquals(10, original.size)
+
+        // Neither the safety copy nor another installation's backup belongs in rotation.
+        first.restore(first.preview(first.open(original.last())))
+        val safety = files.keys.last()
+        assertTrue(safety.lastPathSegment!!.startsWith("simplejim-safety-"))
+        otherInstall.chooseFolder(tree)
+        val foreign = files.keys.last()
+        val inFirst = files.keys.toSet()
+
+        first.chooseFolder(secondFolder)
+        repeat(9) { first.backUpNow() }
+        val inSecond = files.keys - inFirst
+        assertEquals(10, inSecond.size)
+        assertTrue(files.keys.containsAll(inFirst))
+        val replaced = original[1]
+        files.getValue(replaced).writeText("replaced outside SimpleJim")
+
+        val reopened = BackupRepository(local, db, this)
+        reopened.chooseFolder(tree)
+        assertFalse(original.first() in files)
+        assertTrue(files.keys.containsAll(original.drop(1)))
+        repeat(20) { reopened.backUpNow() }
+        val preserved = setOf(safety, foreign, replaced)
+        val newest = files.keys - inSecond - preserved
+        assertEquals(10, newest.size)
+        assertTrue(newest.none { it in original })
+        assertTrue(files.keys.containsAll(inSecond + preserved))
+        assertEquals("replaced outside SimpleJim", files.getValue(replaced).readText())
+
+        // The second folder must also resume its own rotation on the next switch.
+        BackupRepository(local, db, this).chooseFolder(secondFolder)
+        assertFalse(inSecond.first() in files)
+        assertTrue(files.keys.containsAll(inSecond.drop(1) + newest + preserved))
+        assertEquals(20 + preserved.size, files.size)
+    }
+
     @Test fun pruningSkipsDocumentsThatWereReplacedOutsideSimpleJim() = test { _, copies ->
         copies.chooseFolder(tree)
         val original = files.values.single()
