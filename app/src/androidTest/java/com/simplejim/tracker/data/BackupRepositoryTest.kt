@@ -14,6 +14,10 @@ import com.simplejim.tracker.scoring.RunReview
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.UUID
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -144,6 +148,77 @@ class BackupRepositoryTest {
         } finally {
             targetDb.close()
         }
+    }
+
+    @Test fun restoringOneEntryFromAnArchiveInvalidatesOlderPreviewsAndSchedulesANewCopy() = test { db, copies ->
+        val cardio = db.cardioDao()
+        cardio.insert(run)
+        val reviews = ReviewStore(db)
+        reviews.updateRun(run.id, RunReview(confirmed = true))
+        val original = cardio.entries().single()
+        cardio.delete(cardio.openEdit(run.id))
+        copies.chooseFolder(tree)
+        val file = files.keys.single()
+        val deleted = RecentlyDeleted(db).entries().single()
+        val targetDb = fresh()
+        try {
+            val imported = BackupRepository(device(), targetDb, this)
+            imported.chooseFolder(Uri.parse("content://test/other"))
+            imported.restore(imported.preview(imported.open(file)))
+            imported.automaticIfDue()
+            val before = files.size
+            val bin = RecentlyDeleted(targetDb)
+            imported.preview(imported.open(file)).use { preview ->
+                assertEquals(0L, preview.incoming.cardio)
+                val restoredDeletion = bin.entries().single()
+                assertEquals(deleted, restoredDeletion)
+                bin.restore(restoredDeletion)
+                expected(BackupProblem.Changed) { imported.restore(preview) }
+            }
+            assertEquals(original.copy(revision = deleted.revision + 1), targetDb.cardioDao().entries().single())
+            assertEquals(RunReview(confirmed = true), ReviewStore(targetDb).read().runs[run.id])
+            imported.automaticIfDue()
+            assertEquals(before + 1, files.size)
+            imported.preview(imported.open(files.keys.last())).use { assertEquals(1L, it.incoming.cardio) }
+        } finally {
+            targetDb.close()
+        }
+    }
+
+    @Test fun importingAnOldBackupKeepsTheOriginalExpiryAndCleanupLeavesARestorableCopy() = test { db, copies ->
+        val history = WorkoutRepository(db)
+        val request = checkNotNull(PendingWorkoutSave().prepare(saved) { error(it) })
+        val result = history.commitWorkout(request, history.readDraft().token, saved)
+        history.writeDraft(result.token, draft)
+        val edit = history.openEdit(result.workout.id)
+        history.undoWorkout(history.saveEdit(edit, edit.draft.copy(notes = "edited")))
+        history.deleteWorkout(history.openEdit(result.workout.id))
+        val deleted = RecentlyDeleted(db).entries().single()
+        val cutoff = Instant.ofEpochMilli(deleted.deletedAt).plus(Duration.ofDays(30))
+        val before = RecentlyDeleted(db, Clock.fixed(cutoff.minusMillis(1), ZoneOffset.UTC))
+        val expired = RecentlyDeleted(db, Clock.fixed(cutoff, ZoneOffset.UTC))
+        copies.chooseFolder(tree)
+        val original = files.keys.single()
+        val bytes = files.getValue(original).readBytes()
+
+        assertEquals(1, expired.cleanup())
+        copies.restore(copies.preview(copies.open(original)))
+        assertEquals(deleted, before.entries().single())
+        assertTrue(expired.entries().isEmpty())
+        copies.automaticIfDue()
+        val count = files.size
+        copies.preview(copies.open(original)).use { preview ->
+            assertEquals(1, expired.cleanup())
+            expected(BackupProblem.Changed) { copies.restore(preview) }
+        }
+        copies.automaticIfDue()
+        assertEquals(count + 1, files.size)
+        // Archive validation rejects orphaned edit and deletion logs, including consumed Undo records.
+        copies.restore(copies.preview(copies.open(files.keys.last())))
+        assertTrue(before.entries().isEmpty())
+        assertTrue(history.loadWorkouts().isEmpty())
+        assertEquals(draft, history.readDraft().draft)
+        assertArrayEquals(bytes, files.getValue(original).readBytes())
     }
 
     @Test fun badReadbackAndAccessLossKeepLastGoodFileAndRetryNeverSavesTwice() = test { db, copies ->

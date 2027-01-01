@@ -79,6 +79,36 @@ class SpreadsheetExporterTest {
         assertEquals(draft, history.readDraft())
     }
 
+    @Test fun restoringOneActivityAtATimeReturnsOnlyItsOriginalRowsToCsv() = test { db ->
+        val history = WorkoutRepository(db)
+        val request = checkNotNull(PendingWorkoutSave().prepare(lift) { error(it) })
+        val saved = history.commitWorkout(request, history.readDraft().token, lift)
+        history.writeDraft(saved.token, WorkoutDraft("Hidden", listOf(
+            DraftExercise(2, "Private draft", listOf(DraftSet("102.", ""))),
+        )))
+        val draft = history.readDraft()
+        val cardio = db.cardioDao()
+        cardio.insert(run)
+        val export = SpreadsheetExporter(target, db, SpreadsheetDocuments(this))
+        val original = export.export(tree)
+        history.deleteWorkout(history.openEdit(saved.workout.id))
+        cardio.delete(cardio.openEdit(run.id))
+        val hidden = export.export(tree)
+        assertEquals(0, hidden.sets)
+        assertEquals(0, hidden.cardio)
+
+        val bin = RecentlyDeleted(db)
+        bin.restore(bin.entries().single { it.workout != null })
+        val partial = export.export(tree)
+        assertEquals(text(original, "sets"), text(partial, "sets"))
+        assertEquals(text(hidden, "cardio"), text(partial, "cardio"))
+        bin.restore(bin.entries().single())
+        val restored = export.export(tree)
+        assertEquals(text(original, "cardio"), text(restored, "cardio"))
+        assertEquals(text(original, "sets"), text(restored, "sets"))
+        assertEquals(draft, history.readDraft())
+    }
+
     @Test fun flushedProfileAndHistoryShareOneSnapshotEvenWhenTheProviderTriggersAnEdit() = test { db ->
         val export = SpreadsheetExporter(target, db, SpreadsheetDocuments(this))
         db.settings.saveProfile(LifterProfile("M", 29, "72.500".toBigDecimal(), "kg"))
