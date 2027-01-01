@@ -61,7 +61,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
   Require [successful recovery cleanup](work/1.1.md#before-real-history-or-later-features) before enabling backup or restore, even if 1.2 has not shipped.
   Automatic files, chosen folder, "Send a copy", optional password. See [section 6](architecture.md#6-backup-export-and-privacy).
   *Done when:* a full backup restores onto a freshly installed app with identical data, a wrong password or damaged file changes nothing, a failed backup shows on Home, and Google backup happens only when encrypted.
-- [ ] **1.5 Spreadsheet export.** Areas: `backup`. Needs: 1.4.
+- [x] **1.5 Spreadsheet export.** Areas: `backup`. Needs: 1.4.
   *Done when:* sets, runs and bodyweight open correctly in a spreadsheet app, with units in their own column.
 - [ ] **1.6 Recently deleted.** Areas: `storage`, `shell-ui`. Needs: 1.3, 1.4.
   *Done when:* anything deleted in the last 30 days can be restored from the More menu.

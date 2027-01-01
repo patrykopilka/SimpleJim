@@ -175,3 +175,12 @@ Use disposable installations with invented history. Run the full Android 8 and 1
 - `BackupRepositoryTest` restores on a fresh database, compares reviews, settings and history, and simulates interrupted replacement, stale previews, incorrect passwords, changed files, failed readback, lost grants, retention and retries. It also checks the local handoff of a staged Android file. Switch from a full folder A to B, reopen and return to A. Check that each folder keeps its own ten regular copies and that safety files, replacements and another installation’s copies survive.
 - `BackupScreenTest` checks large text, password warnings, blocked controls, Home retry, preview and Cancel. Check both header layouts, rotate during preview and verify a real folder grant survives a cold launch.
 - On another emulator, update the signed schema 7 test build in place. Compare the synthetic workout, run, unfinished weight and appearance after opening twice. Use [the file guide](backup.md) to restore into a fresh installation and check the safety file. Verify [system backup rules](android-backup.md) separately. A local file round trip does not exercise a real cloud transport.
+
+## Spreadsheet export
+
+Use only invented data in a disposable installation. Run the full Android 8 and 16 suites.
+
+- `SpreadsheetRowsTest` covers separators, quotes, newlines, Unicode, formula-like names, exact decimal loads, mixed units, date-only entries and absent profile values.
+- `SpreadsheetExporterTest` checks recovery and failed settings writes, committed edits and Undo, drafts, partial migrated records, pending backups and a concurrent change during publication.
+- `SpreadsheetDocumentsTest` checks repeated exports, reused document IDs, cancellation, interrupted writes, lost access and bad readback. `SpreadsheetExportScreenTest` checks the warning, large text, disabled controls, picker results, retry and restoring the screen while busy.
+- Follow the [export guide](spreadsheet-export.md) with a real Android folder picker. Cancel once and export twice into the same parent. Compare both folders. Open each file in a spreadsheet app and check actual numeric cells, including a fractional load, a negative incline, miles and kilometres. Check that the draft stays in Track and the backup folder is unchanged.

@@ -14,6 +14,8 @@ Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/the
 
 **More → Backup and restore** lets you [choose a folder, protect files with a password, send a copy or restore](docs/backup.md). SimpleJim checks the file before showing a preview and makes a separate safety copy before replacing data.
 
+**More → Export spreadsheets** saves [three CSV files](docs/spreadsheet-export.md) with separate columns for values and units. Pick a private folder. The files are readable even when backups have a password.
+
 ## Strength logging
 
 - **Track:** quick-add common lifts, name custom exercises, log sets in pounds, and optionally add workout notes.

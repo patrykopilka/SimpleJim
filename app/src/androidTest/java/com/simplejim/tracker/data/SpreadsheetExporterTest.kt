@@ -139,7 +139,7 @@ class SpreadsheetExporterTest {
     @Test fun retainedRecoveryBytesAreNeverExportedAndAnUnusableWeightIsFlagged() = runBlocking<Unit> {
         ReviewFixture().use { f ->
             f.session(1, """[{"name":"Squat","sets":[{"weight":42,"reps":3},{"private":"secret"}]}]""")
-            f.sql("INSERT INTO cardio_entries VALUES('id',1700000000000,'STAIRS',900,NULL,NULL,NULL,NULL)")
+            f.sql("INSERT INTO cardio_entries(id,recorded_at,kind,duration_seconds) VALUES('id',1700000000000,'STAIRS',900)")
             f.preference("comparison") { putString("bodyweight", "60.500") }
             f.open().openHelper.writableDatabase
             val db = f.open()

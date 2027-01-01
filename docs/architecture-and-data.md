@@ -132,6 +132,12 @@ Before the first production open of an older database, the app copies the closed
 
 Version 8 reads the committed comparison and appearance XML during migration. A pending Android preference backup takes precedence. Unreadable files stop the upgrade. Missing choices keep their defaults and valid siblings of a partial profile are preserved. Existing history, reviews, draft, recovery state and change records stay in place. The old preferences never override newly restored settings. There is no downgrade migration.
 
+## Spreadsheet export
+
+[Export spreadsheets](spreadsheet-export.md) uses the existing version 8 database. The exporter drains pending settings writes outside Room, checks recovery inside a single transaction and reads the live completed sessions, saved cardio and current weight fields. It releases the transaction before formatting CSV files in private cache. Export never copies the archive tables wholesale, acknowledges a pending backup or retains the picker grant.
+
+The writer creates a new dated folder, checks document identities and reads all three completed files back to compare lengths and checksums. On failure it attempts to remove its partial files. Folder access can disappear mid-write. The app clears its private staging directory after the attempt and before the next export.
+
 ## Backup format and restore
 
 Format 1 is independent of Room versions. The ZIP holds a manifest and nine UTF-8 JSON Lines tables in a fixed parent-first order. It includes soft deletions, change snapshots, exact integer keys, original draft strings and recovery links. The manifest records format, app version, creation time, protection, row counts and SHA-256 digests. A ZIP comment checks the preceding bytes. Checksums catch damage. Only password protection authenticates a file. Archive size is bounded at 128 MiB before the envelope, with 256 MiB inflated and 24 Mi characters per row. Oversized data fails explicitly.
