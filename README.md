@@ -12,6 +12,8 @@ Tap the sun icon in the header to open **Appearance**. Choose a [theme](docs/the
 
 **Cardio** logs treadmill, stair machine, outdoor run and outdoor walk sessions. Enter duration as `mm:ss` or `hh:mm:ss`. Select miles or kilometres before entering distance. Stairs use floors and an optional level. **Save cardio** adds the activity to Cardio history. Only saved cardio entries survive process death. Track retains its separate strength draft. In **Cardio history**, tap **Chart** to see personal records and trends for that activity. Open the three-dot menu on the entry or in the calendar to [edit, delete or undo a cardio change](docs/workout-guide.md#edit-delete-and-undo-cardio).
 
+**More → Recently deleted** lets you [restore a deleted workout or cardio entry](docs/workout-guide.md#recently-deleted) for 30 days, even after closing the app.
+
 **More → Backup and restore** lets you [choose a folder, protect files with a password, send a copy or restore](docs/backup.md). SimpleJim checks the file before showing a preview and makes a separate safety copy before replacing data.
 
 **More → Export spreadsheets** saves [three CSV files](docs/spreadsheet-export.md) with separate columns for values and units. Pick a private folder. The files are readable even when backups have a password.

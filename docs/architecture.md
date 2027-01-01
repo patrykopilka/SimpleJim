@@ -87,7 +87,7 @@ Every workout, exercise, set, run and bodyweight entry is its own record with a 
 
 1. IDs are random UUIDs created on the phone. They never change and are never reused.
 2. Saved numbers are kept as typed, in the unit typed. Conversions happen when calculating or displaying. Weights, distances and inclines are whole thousandths plus a unit, as cardio does today, so `102.5 lb` stays exact. Use decimal text only when thousandths would change the observed value.
-3. Rows carry `created_at`, `updated_at` and `deleted_at`. Deleting sets `deleted_at`, so undo is always possible. Rows are erased 30 days later. *(Builder's call)*
+3. Rows carry `created_at`, `updated_at` and `deleted_at`. Deletion sets `deleted_at`. Whole saved activities can be restored for 30 days. On the next safe opening after expiry, [cleanup](architecture-and-data.md#recently-deleted) removes them unless recovery links or uncertain deletion evidence require retention. *(Builder's call)*
 4. Scores, records and estimates are calculated, never stored as facts. A cache may exist only if deleting it changes nothing.
 5. A workout stores its local date and time zone. Travelling must not move it to another day.
 

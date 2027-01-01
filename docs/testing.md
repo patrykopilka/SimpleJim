@@ -184,3 +184,12 @@ Use only invented data in a disposable installation. Run the full Android 8 and 
 - `SpreadsheetExporterTest` checks recovery and failed settings writes, committed edits and Undo, drafts, partial migrated records, pending backups and a concurrent change during publication.
 - `SpreadsheetDocumentsTest` checks repeated exports, reused document IDs, cancellation, interrupted writes, lost access and bad readback. `SpreadsheetExportScreenTest` checks the warning, large text, disabled controls, picker results, retry and restoring the screen while busy.
 - Follow the [export guide](spreadsheet-export.md) with a real Android folder picker. Cancel once and export twice into the same parent. Compare both folders. Open each file in a spreadsheet app and check actual numeric cells, including a fractional load, a negative incline, miles and kilometres. Check that the draft stays in Track and the backup folder is unchanged.
+
+## Recently deleted
+
+Use invented data on disposable devices. Run the full Android 8 and 16 suites, including migration, corruption and recovery. Keep upgrade fixtures separate.
+
+- Delete an edited workout with a previously removed set. Reopen without an Undo receipt and restore from More. Check exact loads, original set IDs, dates, zone, reviews, notes and a separate half-typed draft. Repeat for all four cardio types including a date-only entry.
+- Use a fixed clock just before, at and after 30 elapsed days. Check a stale confirmation, a second tap, immediate Undo and deletion after a restore. Interrupt a restore and a cleanup. Verify rollback, retry, recovery links, shared exercises, backup generation and unrelated history.
+- Restore an archive containing deletions. Verify the deadline, stale preview rejection, valid backups after cleanup and CSV contents before and after individual restores.
+- Update a disposable signed build 68 fixture in place. Dismiss Undo before updating. Verify the entries after relaunch, restore them from More, then check History, Cardio, calendar, scores and Track. Check large text, rotation, light and dark themes, cancellation and empty state.

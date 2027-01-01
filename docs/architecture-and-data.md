@@ -60,7 +60,15 @@ History and the calendar open an in-memory copy with its own Track inputs. Closi
 
 `WorkoutChanges.kt` checks recovery and the current workout revision inside the transaction. `WorkoutVersions.kt` records the prior version before the edit or soft deletion. Unchanged rows keep their UUIDs, recorded names, exact loads and reviews. New sets get fresh IDs. Changing a lift, weight or reps clears the affected reviews. Only original sets in an eligible legacy occurrence retain the bench exception. Date changes use the recorded zone. Other changes preserve the time and day.
 
-Delete marks the workout with `deleted_at` and keeps its children and recovery links. Edits mark removed rows the same way. Undo checks the receipt, snapshot and revision, restores the previous live rows and consumes the receipt in one transaction. A review, reset, later edit or Undo advances the revision. The current screen offers one immediate Undo. The 30-day restoration screen belongs to item 1.6.
+Delete marks the workout with `deleted_at` and keeps its children and recovery links. Edits mark removed rows the same way. Undo checks the receipt, snapshot and revision, restores the previous live rows and consumes the receipt in one transaction. A review, reset, later edit or Undo advances the revision. The current screen offers one immediate Undo.
+
+## Recently deleted
+
+Room stays at version 8 and the archive at format 1. The [30-day list](workout-guide.md#recently-deleted) reads deleted completed workouts and cardio entries. It uses the deletion instant, independent of the activity day, travel and calendar changes. At exactly 30 elapsed days the entry is no longer eligible. The phone clock is the time source.
+
+After recovery, `RecentlyDeleted` rechecks the deadline, permanent ID, revision and deletion time inside the write transaction. It unhides only the parent, advances its revision and reads the restored data through the normal history reader before committing. The last saved sets, review flags and recovery links remain on their original rows. Prior edits stay applied. A stale Undo cannot replay the deletion. The transaction also queues a backup.
+
+On a safe foreground opening, `DeletedActivityCleanup` checks for a matching deletion record and revision. Cleanup removes the expired activity, its dependent sets and workout exercises, and its change history together. It preserves shared exercise definitions, drafts, records linked to recovery originals and entries with insufficient evidence. A failed cleanup rolls back and can retry on a later opening. Expiry does not guarantee physical erasure or remove independent backup files.
 
 ## Upgrade from version 3
 
@@ -144,7 +152,7 @@ Format 1 is independent of Room versions. The ZIP holds a manifest and nine UTF-
 
 Optional encryption uses PBKDF2-HMAC-SHA256 with 600,000 iterations and a fresh 16-byte salt. The SJLOCK01 header also includes an 8-byte random nonce prefix and an 8-byte big-endian ZIP length. Each 64 KiB chunk uses AES-256-GCM, the prefix plus a 4-byte big-endian chunk index as nonce, the header as associated data and a 16-byte tag. The phone keeps a Keystore-wrapped secret outside backups. The password itself opens a protected file on a different phone.
 
-The generation counter advances in the transaction that saves a finished entry, edit, deletion, Undo, review or settings change. Room notifications and initial open drive copies while the app runs. Draft typing alone never schedules one. Failed or interrupted writes leave the generation pending. Folder output uses a unique suffix after the local minute to avoid collisions. The writer reopens each file and compares its digest before acknowledging it or retiring older copies. Only tracked documents that still match their receipts are eligible for removal. A removal failure remains visible for retry.
+The generation counter advances in the transaction that saves a finished entry, edit, deletion, Undo, single-entry restore, expiry cleanup, review or settings change. Room notifications and initial open drive copies while the app runs. Draft typing alone never schedules one. Failed or interrupted writes leave the generation pending. Folder output uses a unique suffix after the local minute to avoid collisions. The writer reopens each file and compares its digest before acknowledging it or retiring older copies. Only tracked documents that still match their receipts are eligible for removal. A removal failure remains visible for retry.
 
 Restore stages the selected bytes privately. It validates the archive by restoring into a scratch database, then previews the counts beside the live data. Confirmation requires a successful independent safety copy, a matching generation and draft revision, completed recovery and flushed settings. Replacement uses one transaction followed by a fresh activity so old editors and Undo handles cannot survive. [See the full workflow](backup.md).
 

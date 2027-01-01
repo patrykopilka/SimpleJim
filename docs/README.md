@@ -3,6 +3,7 @@
 | Start here if you want to… | Read |
 | --- | --- |
 | Log a lift, repeat a set, or resume unfinished work | [Workout guide](workout-guide.md) |
+| Recover a workout or cardio entry deleted in the last 30 days | [Recently deleted](workout-guide.md#recently-deleted) |
 | Save a copy, send it or restore on another phone | [Backup and restore](backup.md) and [Android system backup](android-backup.md) |
 | Open saved sets, cardio and profile weight in a spreadsheet | [Export spreadsheets](spreadsheet-export.md) |
 | Try a pull request on your phone | [Install SimpleJim Test](install-test-build.md) |
