@@ -57,6 +57,13 @@ class RecentlyDeleted(
             .sortedWith(compareByDescending<DeletedActivity> { it.deletedAt }.thenBy { it.id })
     }
 
+    /** Only on a safe foreground opening. Expiry in the list never depends on cleanup succeeding. */
+    suspend fun cleanup(): Int = transaction { now ->
+        val removed = purgeExpired(deletionCutoff(now))
+        if (removed > 0) markBackupPending()
+        removed
+    }
+
     suspend fun restore(item: DeletedActivity) = transaction { now ->
         if (item.daysLeft(now) == 0 || item.revision !in 1..Long.MAX_VALUE - 3 ||
             item.date == null || (item.workout == null) == (item.cardio == null)

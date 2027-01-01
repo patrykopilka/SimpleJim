@@ -200,4 +200,105 @@ class RecentlyDeletedTest {
             assertNotNull(db.cardioDao().entry("r"))
         }
     }
+
+    @Test fun expiryPurgesOnlyTheDeletedParentsAndTheirOwnRowsOnce() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(1, lifts)
+            f.session(2, lifts)
+            f.run("expired")
+            f.run("current")
+            val db = f.cleaned()
+            val history = WorkoutRepository(db)
+            val edit = history.openEdit(1)
+            history.saveEdit(edit, edit.draft.copy(exercises = edit.draft.exercises.take(1)))
+            history.deleteWorkout(history.openEdit(1))
+            db.deleteCardio(db.openCardioEdit("expired"))
+            // Save a live edit of a second workout using the same exercise definitions.
+            val current = history.openEdit(2)
+            val previous = history.saveEdit(current, current.draft.copy(notes = "new"))
+            val items = RecentlyDeleted(db).entries()
+            val end = items.maxOf { it.deletedAt } + 30 * 86_400_000L
+            val before = items.minOf { it.deletedAt } + 30 * 86_400_000L - 1
+            val generation = "SELECT generation FROM backup_state"
+            val start = db.number(generation)
+            assertEquals(0, db.at(before).cleanup())
+            assertEquals(start, db.number(generation))
+            assertEquals(2, db.at(end).cleanup())
+            assertEquals(0, db.at(end).cleanup())
+            assertEquals(start + 1, db.number(generation))
+            assertEquals(1L, db.number("SELECT count(*) FROM workout WHERE status='done'"))
+            assertEquals(2L, db.number("SELECT count(*) FROM workout_exercise"))
+            assertEquals(3L, db.number("SELECT count(*) FROM set_entry"))
+            assertEquals(1L, db.number("SELECT count(*) FROM change_log"))
+            assertEquals("current", db.cardioDao().entries().single().id)
+            assertEquals("new", history.loadWorkouts().single().notes)
+            history.undoWorkout(previous)
+            assertEquals(2L, history.loadWorkouts().single().id)
+            assertEquals(2, history.loadWorkouts().single().exercises.size)
+            assertFalse(db.openHelper.readableDatabase.query("PRAGMA foreign_key_check").use { it.moveToFirst() })
+        }
+    }
+
+    @Test fun expiryDefersLinkedOriginalsAndUnprovenDeletionsWithoutExtendingTheWindow() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(1, "[bad")
+            f.session(2, lifts)
+            f.run("broken")
+            f.sql("UPDATE cardio_entries SET duration_seconds=0")
+            f.run("healthy")
+            val db = f.cleaned()
+            val history = WorkoutRepository(db)
+            val retained = db.number("SELECT count(*) FROM legacy_unreadable")
+            assertTrue(retained >= 2)
+            for (id in 1L..2L) history.deleteWorkout(history.openEdit(id))
+            for (entry in db.cardioDao().entries()) db.deleteCardio(db.openCardioEdit(entry.id))
+            val bin = RecentlyDeleted(db)
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("""UPDATE change_log SET before_json='{}' WHERE entity_id IN
+                (SELECT id FROM workout WHERE session_key=2)""")
+            val end = bin.entries().maxOf { it.deletedAt } + 30 * 86_400_000L
+            val expired = db.at(end)
+            sql.execSQL("UPDATE recovery_state SET phase='verify'")
+            assertThrows(IllegalStateException::class.java) { runBlocking { expired.cleanup() } }
+            sql.execSQL("UPDATE recovery_state SET phase='ready'")
+            assertEquals(1, expired.cleanup())
+            assertTrue(expired.entries().isEmpty())
+            assertEquals(3, bin.entries().size)
+            assertEquals(retained, db.number("SELECT count(*) FROM legacy_unreadable"))
+            val incomplete = bin.entries().single { it.workout?.incomplete == true }
+            val damaged = bin.entries().single { it.cardio?.detailsIncomplete == true }
+            bin.restore(incomplete)
+            bin.restore(damaged)
+            assertTrue(history.loadWorkouts().single().hasUnreadableDetails)
+            assertTrue(db.cardioDao().entries().single().detailsIncomplete)
+            assertEquals(retained, db.number("SELECT count(*) FROM legacy_unreadable"))
+        }
+    }
+
+    @Test fun interruptedExpiryRollsBackChildrenLogsAndGenerationUntilTheNextAttempt() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(1, lifts)
+            f.run("r")
+            val db = f.cleaned()
+            val history = WorkoutRepository(db)
+            history.deleteWorkout(history.openEdit(1))
+            db.deleteCardio(db.openCardioEdit("r"))
+            val items = RecentlyDeleted(db).entries()
+            val expired = db.at(items.maxOf { it.deletedAt } + 30 * 86_400_000L)
+            val sql = db.openHelper.writableDatabase
+            val counter = "SELECT generation FROM backup_state"
+            val before = db.number(counter)
+            sql.execSQL("""CREATE TRIGGER fail_purge BEFORE DELETE ON cardio_entry
+                           BEGIN SELECT RAISE(ABORT,'interrupted'); END""")
+            assertThrows(android.database.SQLException::class.java) { runBlocking { expired.cleanup() } }
+            assertEquals(items, RecentlyDeleted(db).entries())
+            assertEquals(3L, db.number("SELECT count(*) FROM set_entry"))
+            assertEquals(2L, db.number("SELECT count(*) FROM change_log"))
+            assertEquals(before, db.number(counter))
+            sql.execSQL("DROP TRIGGER fail_purge")
+            assertEquals(2, expired.cleanup())
+            assertEquals(0L, db.number("SELECT count(*) FROM change_log"))
+            assertEquals(before + 1, db.number(counter))
+        }
+    }
 }
