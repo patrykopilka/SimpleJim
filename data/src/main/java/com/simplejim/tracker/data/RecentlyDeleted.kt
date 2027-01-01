@@ -103,11 +103,21 @@ class RecentlyDeleted(
     }
 }
 
+// Check storage types before Android tries to coerce an oversized or damaged value.
+internal fun deletionId(field: String) =
+    "CASE WHEN typeof($field)='text' AND length(CAST($field AS BLOB)) BETWEEN 1 AND 256 THEN CAST($field AS BLOB) END"
+
 private fun SupportSQLiteDatabase.deletedWorkouts(cutoff: Long): List<DeletedActivity> {
     // Never read long notes, recovery material or earlier versions to render this list.
     val live = "e.workout_id=w.id AND e.deleted_at IS NULL"
-    val sql = """SELECT w.id, w.revision, w.deleted_at, substr(w.local_date,1,32), w.details_incomplete,
-                (SELECT substr(e.recorded_name,1,64) FROM workout_exercise e WHERE $live
+    val charset = textCharset()
+    val sql = """SELECT ${deletionId("w.id")},
+                CASE WHEN typeof(w.revision)='integer' THEN w.revision END, w.deleted_at,
+                CASE WHEN typeof(w.local_date)='text' AND length(CAST(w.local_date AS BLOB))<=64
+                     THEN CAST(w.local_date AS BLOB) END,
+                CASE WHEN w.details_incomplete IN (0,1) THEN w.details_incomplete END,
+                (SELECT CASE WHEN typeof(e.recorded_name)='text' THEN substr(e.recorded_name,1,64) END
+                   FROM workout_exercise e WHERE $live
                    ORDER BY e.position,e.id LIMIT 1),
                 (SELECT count(*) FROM workout_exercise e WHERE $live),
                 (SELECT count(*) FROM workout_exercise e JOIN set_entry s ON s.workout_exercise_id=e.id
@@ -116,15 +126,16 @@ private fun SupportSQLiteDatabase.deletedWorkouts(cutoff: Long): List<DeletedAct
     return query(sql, arrayOf(cutoff)).use { rows ->
         buildList {
             while (rows.moveToNext()) {
+                val id = rows.getBlob(0)?.exactText(charset)
                 val day = try {
-                    rows.getString(3)?.let(LocalDate::parse)
+                    rows.getBlob(3)?.exactText(charset)?.let(LocalDate::parse)
                 } catch (_: DateTimeException) {
                     null
                 }
-                val summary = if (day != null && rows.getLong(1) > 0) {
+                val summary = if (id != null && day != null && rows.getLong(1) > 0 && !rows.isNull(4)) {
                     DeletedWorkout(rows.getString(5), rows.getInt(6), rows.getInt(7), rows.getInt(4) == 1)
                 } else null
-                add(DeletedActivity(rows.getString(0), rows.getLong(1), rows.getLong(2), day, workout = summary))
+                add(DeletedActivity(id.orEmpty(), rows.getLong(1), rows.getLong(2), day, workout = summary))
             }
         }
     }
@@ -132,13 +143,14 @@ private fun SupportSQLiteDatabase.deletedWorkouts(cutoff: Long): List<DeletedAct
 
 private fun SupportSQLiteDatabase.deletedCardio(cutoff: Long): List<DeletedActivity> {
     val charset = textCharset()
-    val sql = """SELECT rowid,$savedCardioColumns,id,deleted_at FROM cardio_entry
+    val sql = """SELECT rowid,$savedCardioColumns,${deletionId("id")},deleted_at FROM cardio_entry
                  WHERE typeof(deleted_at)='integer' AND deleted_at>?"""
     return query(sql, arrayOf(cutoff)).use { rows ->
         buildList {
             while (rows.moveToNext()) {
-                val entry = rows.savedEntry(charset)?.takeIf { it.revision > 0 }
-                add(DeletedActivity(rows.getString(17), rows.getLong(15), rows.getLong(18),
+                val id = rows.getBlob(17)?.exactText(charset)
+                val entry = rows.savedEntry(charset)?.takeIf { id != null && it.revision > 0 }
+                add(DeletedActivity(id.orEmpty(), rows.getLong(15), rows.getLong(18),
                     entry?.localDate, cardio = entry))
             }
         }

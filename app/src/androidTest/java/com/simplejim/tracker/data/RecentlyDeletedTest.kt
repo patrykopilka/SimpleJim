@@ -301,4 +301,47 @@ class RecentlyDeletedTest {
             assertEquals(before + 1, db.number(counter))
         }
     }
+
+    @Test fun malformedWorkoutHeaderCannotPreventRestorationOfANeighbour() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(1, lifts)
+            f.session(2, lifts)
+            val db = f.cleaned()
+            val repo = WorkoutRepository(db)
+            for (id in 1L..2L) repo.deleteWorkout(repo.openEdit(id))
+            db.openHelper.writableDatabase.execSQL("UPDATE workout SET revision=X'01' WHERE session_key=1")
+            val bin = RecentlyDeleted(db)
+            val items = bin.entries()
+            assertEquals(2, items.size)
+            val broken = items.single { it.workout == null }
+            assertThrows(WorkoutRevisionConflict::class.java) { runBlocking { bin.restore(broken) } }
+            bin.restore(items.single { it.workout != null })
+            assertEquals(2L, repo.loadWorkouts().single().id)
+            assertEquals(broken, bin.entries().single())
+        }
+    }
+
+    @Test fun duplicateOrSplitLogFieldsCannotAuthorizePermanentDeletion() = runBlocking<Unit> {
+        ReviewFixture().use { f ->
+            f.session(1, lifts)
+            val db = f.cleaned()
+            val repo = WorkoutRepository(db)
+            repo.deleteWorkout(repo.openEdit(1))
+            val bin = RecentlyDeleted(db)
+            val item = bin.entries().single()
+            val expired = db.at(item.deletedAt + 30 * 86_400_000L)
+            val header = """{"id":"${item.id}","revision":0}"""
+            val duplicate = """{"version":1,"deletion":false,"deletion":true,"workout":$header}"""
+            val split = """{"version":1,"deletion":true,"workout":{"id":"${item.id}"},"workout":{"revision":0}}"""
+            val mixed = """{"version":1,"deletion":true,"workout":{"id":"other","id":"${item.id}","revision":0}}"""
+            for (bad in listOf(duplicate, split, mixed)) {
+                db.openHelper.writableDatabase.execSQL("UPDATE change_log SET before_json=?", arrayOf(bad))
+                assertEquals(0, expired.cleanup())
+                assertEquals(item, bin.entries().single())
+            }
+            // Restoration before the cutoff uses the intact rows even when the log is unusable.
+            bin.restore(item)
+            assertEquals(1L, repo.loadWorkouts().single().id)
+        }
+    }
 }

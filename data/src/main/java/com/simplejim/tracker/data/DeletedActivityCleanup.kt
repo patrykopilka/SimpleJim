@@ -15,16 +15,25 @@ private fun matchesDeletion(body: String, entity: String, id: String, revision: 
             var deletion = false
             var sameId = false
             var previousRevision = false
+            val fields = mutableSetOf<String>()
             reader.beginObject()
             while (reader.hasNext()) {
-                when (reader.nextName()) {
+                val field = reader.nextName()
+                if (!fields.add(field)) return false
+                when (field) {
                     "version" -> version = reader.integer() == 1L
                     "deletion" -> deletion = reader.nextBoolean()
                     entity -> {
+                        val header = mutableSetOf<String>()
                         reader.beginObject()
                         while (reader.hasNext()) {
-                            when (reader.nextName()) {
-                                "id" -> sameId = reader.nextString() == id
+                            val name = reader.nextName()
+                            if (!header.add(name)) return false
+                            when (name) {
+                                "id" -> {
+                                    if (reader.peek() != JsonToken.STRING) return false
+                                    sameId = reader.nextString() == id
+                                }
                                 "revision" -> {
                                     // The first edit of a migrated workout advances null to 1.
                                     if (reader.peek() == JsonToken.NULL) {
@@ -57,18 +66,21 @@ private fun SupportSQLiteDatabase.expiredIds(entity: String, cutoff: Long): Set<
     val table = if (workout) "workout" else "cardio_entry"
     val scope = if (workout) "a.status='done' AND a.draft_slot IS NULL" else "1"
     // Keep both the recovery bytes and their original links, even for dismissed warnings.
-    val sql = """SELECT a.id, a.revision, l.id FROM $table a JOIN change_log l ON l.entity_id=a.id
+    val sql = """SELECT ${deletionId("a.id")}, a.revision, ${deletionId("l.id")}
+                 FROM $table a JOIN change_log l ON l.entity_id=a.id
                  WHERE $scope AND typeof(a.deleted_at)='integer' AND a.deleted_at<=?
                    AND a.deleted_at=a.updated_at AND typeof(a.revision)='integer' AND a.revision>0
                    AND l.entity=? AND l.deleted_at IS NULL AND l.changed_at=a.deleted_at
                    AND l.created_at=l.changed_at AND l.updated_at=l.changed_at
                    AND NOT EXISTS(SELECT 1 FROM legacy_unreadable r WHERE r.${entity}_id=a.id)"""
+    val charset = textCharset()
     return query(sql, arrayOf<Any>(cutoff, entity)).use { rows ->
         buildSet {
             while (rows.moveToNext()) {
-                val id = rows.getString(0)
+                val id = rows.getBlob(0)?.exactText(charset) ?: continue
+                val logId = rows.getBlob(2)?.exactText(charset) ?: continue
                 // The same upper bound as a portable backup. Defer unsafe or oversized evidence.
-                val body = largeText("change_log", "before_json", rows.getString(2), 16 * 1024 * 1024) ?: continue
+                val body = largeText("change_log", "before_json", logId, 16 * 1024 * 1024) ?: continue
                 if (matchesDeletion(body, entity, id, rows.getLong(1))) add(id)
             }
         }
