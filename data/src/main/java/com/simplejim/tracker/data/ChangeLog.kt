@@ -83,9 +83,12 @@ internal fun SupportSQLiteDatabase.logChange(
 
 internal fun SupportSQLiteDatabase.readChange(entity: String, change: LoggedChange): JSONObject {
     val available = query(
-        "SELECT 1 FROM change_log WHERE id=? AND entity=? AND entity_id=? AND deleted_at IS NULL",
+        "SELECT changed_at FROM change_log WHERE id=? AND entity=? AND entity_id=? AND deleted_at IS NULL",
         arrayOf(change.changeId, entity, change.entityId),
-    ).use { it.moveToFirst() }
+    ).use {
+        // An open screen may outlive the recovery window, even when cleanup was deferred.
+        it.moveToFirst() && (!change.deletion || it.getLong(0) > deletionCutoff(System.currentTimeMillis()))
+    }
     if (!available) throw WorkoutRevisionConflict()
     // A workout can exceed both one CursorWindow and the limit for a single field.
     // Bound the read by the original size and reject a damaged log before any write.
