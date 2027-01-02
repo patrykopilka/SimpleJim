@@ -71,7 +71,7 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 - [x] **2.1 Learn what people like.** Areas: `docs`. Needs: nothing.
   Read [what people like and dislike about FitNotes, Strong and Hevy](logging-research.md).
   *Done when:* a one-page summary lists what people love, what they hate and what that means for the mockups, with links.
-- [ ] **2.2 Clickable mockups.** Areas: `docs`. Needs: 2.1.
+- [x] **2.2 Clickable mockups.** Areas: `docs`. Needs: 2.1.
   [Try Home, Log and Progress](work/2.2.md#try-it-on-your-phone) in Kilo, light and dark, with large text.
   *Done when:* **Owner:** approves them. Nothing else in this stage that changes screens starts before that.
 - [ ] **2.3 Four tabs and the More menu.** Areas: all `-ui` areas. Needs: 2.2, 1.6. Runs alone.
