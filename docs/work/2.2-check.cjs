@@ -3,6 +3,28 @@ const assert = require('node:assert/strict');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
 
+async function checkShortScreens(browser) {
+  const page = await browser.newPage({ offline: true, isMobile: true, hasTouch: true, colorScheme: 'light' });
+  page.setDefaultTimeout(4000);
+  const button = name => page.getByRole('button', { name, exact: true });
+  // Exercise the compact footer breakpoint on both sides, plus short portrait and landscape.
+  for (const [width, height] of [[320, 568], [360, 570], [360, 571], [640, 360]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(pathToFileURL('docs/SimpleJim-2.2.html').href);
+    // A size check on visible controls alone would miss a hidden header.
+    await button('Large text').tap();
+    assert.equal(await button('Large text').getAttribute('aria-pressed'), 'true');
+    await button('Use dark mode').tap();
+    assert(await button('Use light mode').isVisible());
+    await button('More').tap();
+    await button('Try another example').tap();
+    await page.getByRole('button', { name: /^Unfinished set/ }).tap();
+    assert.match(await page.locator('main').innerText(), /Set 2 unfinished/);
+    console.log('Short-screen controls passed', { width, height });
+  }
+  await page.close();
+}
+
 async function exercisePreview(browser, width, dark, large) {
   const context = await browser.newContext({
     offline: true, isMobile: true, hasTouch: true, deviceScaleFactor: 1,
@@ -123,6 +145,7 @@ async function exercisePreview(browser, width, dark, large) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   try {
+    await checkShortScreens(browser);
     for (const [width, dark, large] of [[390, false, false], [320, true, true], [390, true, false], [502, false, true]]) {
       await exercisePreview(browser, width, dark, large);
     }
