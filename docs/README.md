@@ -13,6 +13,7 @@
 | Run checks or decide what remains unverified | [Testing and evidence](testing.md) |
 | Rehearse an in-place upgrade with synthetic data | [Android smoke and migration protocol](android-smoke.md) |
 | Read per-exercise strength history and understand estimates | [Strength history calculations](strength-history.md) |
+| See what lifters like and dislike about FitNotes, Strong and Hevy | [Research for the logging mockups](logging-research.md) |
 | See the overall plan and every product decision | [Architecture](architecture.md) |
 | See what is being built next, and what is not planned | [Roadmap](roadmap.md) |
 | Start or prompt an AI agent | [AI prompts](ai-prompts.md) and [AGENTS.md](../AGENTS.md) |

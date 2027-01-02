@@ -68,8 +68,8 @@ What to build, in order. The [architecture](architecture.md) explains how each p
 
 ## Stage 2: great logging
 
-- [ ] **2.1 Learn what people like.** Areas: `docs`. Needs: nothing.
-  Read reviews of FitNotes, Strong and Hevy.
+- [x] **2.1 Learn what people like.** Areas: `docs`. Needs: nothing.
+  Read [what people like and dislike about FitNotes, Strong and Hevy](logging-research.md).
   *Done when:* a one-page summary lists what people love, what they hate and what that means for the mockups, with links.
 - [ ] **2.2 Clickable mockups.** Areas: `docs`. Needs: 2.1.
   Home, Log and Progress, in Kilo, light and dark, with large text.
